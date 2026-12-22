@@ -17,7 +17,7 @@ const STATUS: Record<Activity['state'], string> = {
   idle: '',
   thinking: '想一下…',
   loading: '正在載入模型…',
-  speaking: '',
+  speaking: '正在說話…',
   yielding: '顯示卡先讓給全螢幕的程式',
 };
 
@@ -193,9 +193,14 @@ export class Desk {
     this.parts.pet({type: 'note', text});
   }
 
+  /** She answers, or her voice can still be heard. */
+  private get busy(): boolean {
+    return this.conversation.busy || this.activity === 'speaking';
+  }
+
   private status(): void {
     const text = this.agent.starting ? '正在啟動…' : STATUS[this.activity];
-    this.parts.chat({type: 'status', text, busy: this.conversation.busy, listening: false});
+    this.parts.chat({type: 'status', text, busy: this.busy, listening: false});
   }
 
   // ── What Python says ──
