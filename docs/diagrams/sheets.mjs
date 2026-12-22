@@ -165,17 +165,17 @@ function local() {
   s.card({id: 'P4', x: P, y: p[3], w: PW, h: 140, title: 'Interruption policy', pills: ['X3'],
     body: ['Proposals wait for focus and cooldown.', 'Reminders always ring on time.', 'User away: sends a phone notice.'], example: 'Says once that the build is done'});
   s.card({id: 'P5', x: P, y: p[4], w: PW, h: H, title: 'Events & timers',
-    body: ['Notices a new or full-screen program.', 'Keeps reminders without a loaded model.'], example: '“Your tea is ready” in 3 minutes'});
+    body: ['Notices programs that start or end.', 'Keeps reminders without a loaded model.'], example: '“Your tea is ready” in 3 minutes'});
 
   // Desktop. The shell is a wide strip above the other three.
   const wide = c3 + W - c1;
   s.card({id: 'A4', x: c1, y: 190, w: wide, h: 82, title: 'Window shell & supervisor',
     inner: g => {
-      g.text('Places the pet window on a monitor and shows the tray menu.', c1 + 470, 190 + 34);
+      g.text('Shows the tray menu and lets her walk and stand on windows.', c1 + 470, 190 + 34);
       g.text('Restarts Python after a crash and sends the open turn again.', c1 + 470, 190 + 60);
     }, example: 'Up to 3 restarts in 5 minutes'});
   s.card({id: 'A1', x: c1, y: 286, w: W, h: H, title: 'Desktop input', status: 'partly',
-    body: ['Takes text, voice and approvals.', 'Owns source grants. Cancels at once.'], example: 'Electron  ·  desktopCapturer'});
+    body: ['Takes text, voice, pictures and approvals.', 'Owns source grants. Cancels at once.'], example: 'Electron  ·  desktopCapturer'});
   s.card({id: 'A2', x: c2, y: 286, w: W, h: H, title: 'Character controller',
     body: ['Checks each cue against the loaded rig.', 'Clicks first, then replies, then idle.'], example: 'CharacterCue → wave'});
   s.card({id: 'A3', x: c3, y: 286, w: W, h: H, title: 'Player & audio', pills: ['D1'],

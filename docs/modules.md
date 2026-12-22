@@ -41,15 +41,15 @@
 | P2 讀取來源 | [observing.py](../partnerai/core/observing.py)、[windows.py](../partnerai/adapters/windows.py)、[sources.ts](../desktop/input/sources.ts)、[eye.ts](../desktop/shell/eye.ts) | 每次讀取前後都核對授權和私人視窗清單。只擷取指定的那一個來源，圖片只留在記憶體，用完就丟 | 瀏覽器的網頁事件 |
 | P3 解讀 | [observing.py](../partnerai/core/observing.py) | 模型只說出畫面的狀態，由程式和上次比較。原本在跑的事情結束了，才算新消息 | |
 | P4 能不能打擾 | [policy.py](../partnerai/core/policy.py)、[phone.py](../partnerai/adapters/phone.py) | 提醒準時響。觀察要等專注結束、5 分鐘沒說話、距離上次 20 分鐘。說「安靜一點」就安靜兩小時。人不在時，提醒和結果改發到手機 | |
-| P5 事件和計時 | [timers.py](../partnerai/core/timers.py)、[app.py](../partnerai/app.py) | 提醒存在 SQLite，重開後照樣會響。換了程式就提早觀察，全螢幕 5 秒後讓出顯示卡 | 「幫我看著這個程式，跑完告訴我」和網頁事件 |
+| P5 事件和計時 | [timers.py](../partnerai/core/timers.py)、[app.py](../partnerai/app.py)、[watching.py](../partnerai/skills/watching.py)、[programs.py](../partnerai/adapters/programs.py) | 提醒存在 SQLite，重開後照樣會響。換了程式就提早觀察，全螢幕 5 秒後讓出顯示卡。看著一個程式或下載直到結束，重開後接著看。命令列只留程式名和最多兩個像檔名或子指令的字 | 網頁事件 |
 
 ## 本機 Agent
 
 | 節點 | 檔案 | 做得到 | 還缺 |
 |---|---|---|---|
-| L1 對話做事 | [commands.py](../partnerai/core/commands.py)、[app.py](../partnerai/app.py) | 執行句子裡的要求：提醒、待辦、記住、技能，再把真實結果交給她說 | 圖片、桌面工具 |
-| B1 輸入 | [intents.py](../partnerai/core/intents.py)、[words.py](../partnerai/core/words.py)、[hearing.py](../partnerai/core/hearing.py)、[stdio.py](../partnerai/adapters/stdio.py) | 規則辨認明確的要求，日期和時間由程式計算。使用者說的話和主動提議分開處理。錄音在 CPU 上轉成文字，之後和打字走同一條路 | 圖片輸入 |
-| B2 回合 | [turns.py](../partnerai/core/turns.py)、[dialogue.py](../partnerai/adapters/dialogue.py) | 一次一個回合，使用者可以插話。技能和換裝先做完再開口，她主動說話前會先通知桌面 | |
+| L1 對話做事 | [commands.py](../partnerai/core/commands.py)、[app.py](../partnerai/app.py) | 執行句子裡的要求：提醒、待辦、記住、技能，再把真實結果交給她說 | 桌面工具 |
+| B1 輸入 | [intents.py](../partnerai/core/intents.py)、[words.py](../partnerai/core/words.py)、[hearing.py](../partnerai/core/hearing.py)、[stdio.py](../partnerai/adapters/stdio.py) | 規則辨認明確的要求，日期和時間由程式計算。使用者說的話和主動提議分開處理。錄音在 CPU 上轉成文字，之後和打字走同一條路。圖片只給模型看一次 | |
+| B2 回合 | [turns.py](../partnerai/core/turns.py)、[dialogue.py](../partnerai/adapters/dialogue.py) | 一次一個回合，使用者可以插話。技能和換裝先做完再開口，她主動說話前會先通知桌面。看圖時先寫下看到什麼，那段文字留在對話裡，下一句才接得上 | |
 | B3 回覆 | [turns.py](../partnerai/core/turns.py)、[speech.py](../partnerai/core/speech.py)、[acting.py](../partnerai/adapters/acting.py)、[touch.py](../partnerai/core/touch.py)、[shelf.py](../partnerai/adapters/shelf.py)、[voice.toml](../character/voice.toml) | 邊寫邊顯示文字。第一句寫完就翻成日文念出來，桌面播完一段才送下一段。語音失敗時文字照常。點擊的台詞做好一次就存在 `data/voice/lines` | |
 | B4 本機記憶 | [database.py](../partnerai/adapters/database.py)、[recall.py](../partnerai/core/recall.py) | 一端一個 SQLite 檔，每個模組只寫自己的表。對話和心情留在本機。提到以前的事時，從原始對話找出那一段，索引只在記憶體裡 | 摘要、接手舊版的記憶 |
 | B5 模型排程 | [models.py](../partnerai/core/models.py)、[llama.py](../partnerai/adapters/llama.py)、[speech.py](../partnerai/adapters/speech.py)、[process.py](../partnerai/adapters/process.py) | 使用者優先，觀察立刻讓位。模型在 10500 MiB 內載入和卸載，閒置 10 分鐘就離開。語音可以和對話或視覺模型同時載入，辨識只用 CPU | ComfyUI |
@@ -60,10 +60,10 @@
 
 | 節點 | 檔案 | 做得到 | 還缺 |
 |---|---|---|---|
-| A1 輸入 | [input](../desktop/input)、[chat](../desktop/chat) | 打字、語音聊天、按 Esc 停止、選擇她可以看什麼、回答核准問題。麥克風只在要求時打開，她說話時會關上 | 聊天傳圖、「看我的螢幕」 |
+| A1 輸入 | [input](../desktop/input)、[chat](../desktop/chat) | 打字、語音聊天、傳圖片、按 Esc 停止、選擇她可以看什麼、回答核准問題。麥克風只在要求時打開，她說話時會關上。圖片在聊天視窗裡縮小並轉成 JPEG，只留最近五張給你看 | 「看我的螢幕」 |
 | A2 角色控制 | [controller.ts](../desktop/character/controller.ts) | 點擊優先於對話，對話優先於待機。做不到的動作或搭配就不做，換裝後會告訴 Python 現在穿什麼 | |
 | A3 播放 | [character](../desktop/character)、[library.ts](../desktop/shell/library.ts)、[pet](../desktop/pet) | Spine 4.3 動作、表情、換裝、頭髮物理和字幕。依序播放她的聲音，嘴型跟著音量，插話就立刻停。自動換上新發布的版本，載入失敗就保留原來的角色 | 官方 Spine 4.2 服裝 |
-| A4 視窗和重啟 | [windows.ts](../desktop/shell/windows.ts)、[menu.ts](../desktop/shell/menu.ts)、[place.ts](../desktop/shell/place.ts)、[supervisor.ts](../desktop/shell/supervisor.ts)、[python.ts](../desktop/shell/python.ts)、[store.ts](../desktop/shell/store.ts) | 透明視窗、多螢幕、選單。Python 當掉時角色留在畫面上，重開後補送沒回答的那一句 | 走路、坐在視窗上 |
+| A4 視窗和重啟 | [windows.ts](../desktop/shell/windows.ts)、[menu.ts](../desktop/shell/menu.ts)、[place.ts](../desktop/shell/place.ts)、[wander.ts](../desktop/shell/wander.ts)、[supervisor.ts](../desktop/shell/supervisor.ts)、[python.ts](../desktop/shell/python.ts)、[store.ts](../desktop/shell/store.ts) | 透明視窗、多螢幕、選單。她偶爾走幾步或站上最前面的視窗，腳步和視窗的速度一致，離家最多 240 像素，你一有動作就停。Python 當掉時角色留在畫面上，重開後補送沒回答的那一句 | |
 
 ## 角色製作
 
