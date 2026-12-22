@@ -4,5 +4,6 @@ from ..core.catalog import Catalog
 from .calendar import CALENDAR
 from .companion import SAY
 from .game import GAME
+from .watching import WATCH
 
-CATALOG = Catalog([CALENDAR, GAME, SAY])
+CATALOG = Catalog([CALENDAR, GAME, SAY, WATCH])

@@ -231,7 +231,7 @@ async def test_whether_a_sentence_asks_for_a_skill_is_a_question_of_its_own(room
     messages, schema, options = room.engine.calls[-1]
     assert len(messages) == 1 and "野犬傭兵" not in messages[0]["content"], "no character here"
     assert "「你有空嗎」→ none" in messages[0]["content"] and options["temperature"] == 0
-    assert schema["properties"]["skill"]["enum"] == ["none", "calendar.lookup", "game.play"]
+    assert schema["properties"]["skill"]["enum"] == ["none", *skills]
     room.engine.answer = {"kind": "分享或抱怨", "skill": "none"}
     assert await room.dialogue.wanted("會開好久", skills) is None
     await room.models.close()
