@@ -9,9 +9,11 @@ function talk() {
     it.receive({schema_version: 1, type: 'Reply', turn_id, seq, text, final, caption: null});
   const cue = (turn_id: string, seq: number) =>
     it.receive({schema_version: 1, type: 'CharacterCue', turn_id, seq, intent: 'reply', emotion: 'calm', animation: null, outfit: null});
+  const voice = (turn_id: string, seq: number) =>
+    it.receive({schema_version: 1, type: 'AudioChunk', turn_id, seq, audio: 'AAA=', rate: 48000, caption: '嗨'});
   const opened = (turn_id: string) =>
     it.receive({schema_version: 1, type: 'TurnOpened', turn_id, source: 'remark'});
-  return {it, shown, reply, cue, opened, texts: () => it.lines.map((line) => `${line.who}: ${line.text}`)};
+  return {it, shown, reply, cue, voice, opened, texts: () => it.lines.map((line) => `${line.who}: ${line.text}`)};
 }
 
 test('a growing answer stays one line', () => {
@@ -39,6 +41,29 @@ test('stopping cancels once and silences the rest', () => {
   reply('t-1', 0, '從前');
   expect(it.stop()).toEqual({schema_version: 1, type: 'Cancel', turn_id: 't-1'});
   expect([it.stop(), reply('t-1', 1, '從前有')]).toEqual([null, false]);
+});
+
+test('voice shares the numbering of the words and can be stopped after the last line', () => {
+  const {it, cue, reply, voice, texts} = talk();
+  it.say('嗨');
+  cue('t-1', 0);
+  reply('t-1', 1, '嗨');
+  expect([voice('t-1', 1), voice('t-1', 2), voice('t-1', 2)]).toEqual([false, true, false]);
+  expect([reply('t-1', 2, '晚了'), cue('t-1', 1)]).toEqual([false, false]);
+  reply('t-1', 3, '嗨，回來啦', true);
+  expect([it.busy, voice('t-1', 4)]).toEqual([false, true]);
+  expect(it.stop()).toEqual({schema_version: 1, type: 'Cancel', turn_id: 't-1'});
+  expect([voice('t-1', 5), it.stop()]).toEqual([false, null]);
+  expect(texts()).toEqual(['me: 嗨', 'her: 嗨，回來啦']);
+});
+
+test('an answer to a click stays out of the chat, including its first words', () => {
+  const {it, reply, voice, shown} = talk();
+  it.receive({schema_version: 1, type: 'TurnOpened', turn_id: 'n', source: 'touch'});
+  expect(reply('n', 0, '嗯')).toBe(true);
+  expect(voice('n', 1)).toBe(true);
+  expect(reply('n', 2, '嗯？', true)).toBe(true);
+  expect([it.busy, shown, it.lines]).toEqual([false, [], []]);
 });
 
 test('the agent may open a turn, but not while the user waits', () => {

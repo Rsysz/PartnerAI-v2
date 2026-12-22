@@ -65,8 +65,12 @@ class Room {
     this.desk.fromChat({type: 'say', text});
   }
 
-  reply(turn_id: string, seq: number, text: string, final = false) {
-    this.python({type: 'Reply', turn_id, seq, text, final});
+  reply(turn_id: string, seq: number, text: string, final = false, caption: string | null = null) {
+    this.python({type: 'Reply', turn_id, seq, text, final, caption});
+  }
+
+  voice(turn_id: string, seq: number) {
+    this.python({type: 'AudioChunk', turn_id, seq, audio: 'AAABAP//', rate: 24000, caption: '嗨'});
   }
 
   get types() {
@@ -123,7 +127,7 @@ describe('a turn', () => {
     room.python({type: 'TurnOpened', turn_id: 'n-1', source: 'reminder'});
     room.reply('n-1', 0, '關火，時間到了！', true);
     expect(room.calls).toEqual(['appear']);
-    expect(room.pet).toEqual([{type: 'begin'}, {type: 'say', text: '關火，時間到了！', final: true}]);
+    expect(room.pet).toEqual([{type: 'begin'}, {type: 'say', text: '關火，時間到了！', final: true, caption: null}]);
   });
 
   test('stops at once, also if Python never answers', () => {
@@ -146,9 +150,72 @@ describe('a turn', () => {
     room.ready();
     expect(room.types).toEqual(['SourceGrants', 'Settings', 'UserInput']);
     room.reply('t-1', 0, '嗨', true);
-    expect(room.pet.at(-1)).toEqual({type: 'say', text: '嗨', final: true});
+    expect(room.pet.at(-1)).toEqual({type: 'say', text: '嗨', final: true, caption: null});
     expect(room.status).toMatchObject({text: '', busy: false});
   });
+});
+
+describe('while she speaks', () => {
+  beforeEach(() => {
+    room.ready();
+    room.say('在嗎');
+    room.reply('t-1', 1, '嗨，回來啦', true, '嗨');
+    room.python({type: 'Activity', state: 'speaking', note: ''});
+    room.voice('t-1', 2);
+  });
+
+  test('the chat already has the whole answer and Python hears how each piece went', () => {
+    expect(room.status).toMatchObject({text: '正在說話…', busy: true});
+    expect(room.chat.findLast((m) => m.type === 'line')?.line.text).toBe('嗨，回來啦');
+    expect(room.pet.slice(-2)).toEqual([
+      {type: 'say', text: '嗨，回來啦', final: true, caption: '嗨'},
+      {type: 'voice', piece: {
+        turn_id: 't-1', seq: 2, audio: new Uint8Array([0, 0, 1, 0, 255, 255]), rate: 24000, caption: '嗨',
+      }},
+    ]);
+    for (const state of ['started', 'finished'] as const) {
+      room.desk.fromPet({type: 'played', turn_id: 't-1', seq: 2, state});
+      expect(room.sent.at(-1)).toEqual({schema_version: 1, type: 'PlaybackStatus', turn_id: 't-1', seq: 2, state});
+    }
+    room.python({type: 'Activity', state: 'idle', note: ''});
+    expect(room.status?.busy).toBe(false);
+  });
+
+  test('typing cuts her off and a late piece cannot follow the new sentence', () => {
+    room.say('等一下');
+    room.voice('t-1', 3);
+    room.desk.fromPet({type: 'played', turn_id: 't-1', seq: 2, state: 'finished'});
+    expect(room.sent.at(-1)).toMatchObject({type: 'UserInput', turn_id: 't-2'});
+    expect(room.pet.at(-1)).toEqual({type: 'begin'});
+  });
+
+  test('stop still works after the text is complete', () => {
+    room.desk.fromChat({type: 'stop'});
+    room.voice('t-1', 3);
+    expect(room.pet.at(-1)).toEqual({type: 'quiet'});
+    expect(room.sent.at(-1)).toMatchObject({type: 'Cancel', turn_id: 't-1'});
+    expect(room.status).toMatchObject({text: '', busy: false});
+  });
+
+  test('a crash cuts off the sound and the restart does not repeat the answer', () => {
+    room.on.exit(1);
+    expect(room.pet).toContainEqual({type: 'quiet'});
+    expect(room.status).toMatchObject({text: '正在啟動…', busy: false});
+    room.timers.shift()!();
+    room.ready();
+    room.voice('t-1', 3);
+    expect(room.types).toEqual(['SourceGrants', 'Settings']);
+    expect(room.pet.filter((m) => m.type === 'voice')).toHaveLength(1);
+  });
+});
+
+test('she answers a click aloud without leaving a chat line', () => {
+  room.ready();
+  room.python({type: 'TurnOpened', turn_id: 'n', source: 'touch'});
+  room.reply('n', 1, '嗨', true, '嗨');
+  room.voice('n', 2);
+  expect(room.pet.map((m) => m.type)).toEqual(['begin', 'say', 'voice']);
+  expect(room.chat.some((m) => m.type === 'line')).toBe(false);
 });
 
 describe('the character', () => {

@@ -6,6 +6,7 @@ import {Stage} from '../character/stage';
 import type {Question} from '../input/questions';
 import {look} from './look';
 import {Reading} from './reading';
+import {Voice} from './voice';
 import {styled} from './words';
 
 declare const partner: Partner<ToPet, FromPet>;
@@ -35,11 +36,26 @@ let question: Question | null = null;
 let ratio = 0;
 let last = 0;
 let shown = '';
+let refresh: number | undefined;
 let pointer: {x: number; y: number} | null = null;
 let press: {x: number; y: number; dragging: boolean} | null = null;
 let through: boolean | null = null;
 
 const seconds = () => performance.now() / 1000;
+const voice = new Voice({
+  create: () => new AudioContext(),
+  now: seconds,
+  after(delay, then) {
+    const timer = setTimeout(then, delay * 1000);
+    return () => clearTimeout(timer);
+  },
+  played({turn_id, seq, caption}, state) {
+    partner.send({type: 'played', turn_id, seq, state});
+    reading.played(caption, state, seconds());
+    speak();
+  },
+});
+
 /** Pixels per skeleton unit. */
 const scale = () => (scene ? (scene.tall * zoom) / scene.rig.frame.figure : 1);
 
@@ -54,6 +70,7 @@ async function load({bundle, worn}: Extract<ToPet, {type: 'load'}>): Promise<voi
     for (const name of worn) controller.wear(name, true);
     scene = {rig, controller, tall: stage.actor!.tall};
     layout();
+    speak();
     told = rig.worn.join();
     partner.send({type: 'loaded', abilities: {version, ...rig.abilities, worn: [...rig.worn]}});
   } catch (error) {
@@ -74,23 +91,33 @@ partner.listen((message) => {
     case 'load':
       return void load(message);
     case 'begin':
+      voice.stop();
       reading.begin();
-      return scene?.controller.begin();
+      scene?.controller.begin();
+      return speak();
     case 'cue':
       scene?.controller.cue(message.cue);
       return tellClothes();
     case 'say':
-      return reading.say(message.text, message.final, seconds());
+      if (message.caption === null) voice.stop();
+      reading.say(message, seconds());
+      return speak();
+    case 'voice':
+      return voice.play(message.piece);
     case 'quiet':
+      voice.stop();
       reading.begin();
-      return scene?.controller.stop();
+      scene?.controller.stop();
+      return speak();
     case 'note':
-      return reading.note(message.text, seconds());
+      reading.note(message.text, seconds());
+      return speak();
     case 'ask':
       return put(message.question);
     case 'wear':
       if (scene?.controller.wear(message.name, message.on)) return tellClothes();
-      return reading.note('這兩件不能一起穿，先維持原本的樣子', seconds());
+      reading.note('這兩件不能一起穿，先維持原本的樣子', seconds());
+      return speak();
     case 'still':
       still = message.on;
       return scene?.controller.keepStill(still);
@@ -124,6 +151,7 @@ function put(next: Question | null): void {
     }, THINK);
   }
   layout();
+  speak();
 }
 
 function answer(approved: boolean): void {
@@ -153,30 +181,33 @@ function draw(): void {
   last = now;
   if (ratio !== devicePixelRatio) layout(); // she is on another screen now
   const step = Math.min(delta, 0.1);
-  const talking = reading.talking(now);
-  scene.controller.talk(talking);
   scene.controller.update(step);
-  scene.rig.speak(talking ? 0.3 + 0.3 * Math.sin((now * 1000) / 90) : 0); // no sound to follow yet
+  scene.rig.speak(reading.mouth(now, voice.mouth()));
   stage.draw(step, zoom * ratio);
-  speak(now);
   mouse();
 }
 
-function speak(now: number): void {
+/** A hidden window gets no drawing frames, but her words go on. */
+function speak(): void {
+  clearTimeout(refresh);
+  if (!scene) return;
+  const now = seconds();
+  scene.controller.talk(reading.talking(now));
   const visible = reading.visible(now) && question === null;
   const words = bubble.firstElementChild as HTMLElement;
   if (visible && reading.text !== shown) {
     shown = reading.text;
     words.replaceChildren(...styled(shown));
-    bubble.classList.toggle('note', reading.isNote);
   }
   if (!visible) shown = '';
+  bubble.classList.toggle('note', reading.isNote);
   bubble.classList.toggle('show', visible);
   if (visible) {
     place(bubble);
-    words.scrollTop = (words.scrollHeight - words.clientHeight) * reading.scrolled(now);
+    words.scrollTop = (words.scrollHeight - words.clientHeight) * reading.scrolled(now, voice.progress);
   }
   if (question) place(ask);
+  if (visible || question) refresh = window.setTimeout(speak, 1000 / 30);
 }
 
 /** Above her head, but always on the part of the window that is on a screen (v1). */

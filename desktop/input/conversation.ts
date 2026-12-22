@@ -2,7 +2,7 @@
  * A1 · Numbers the user's turns and decides which of Python's messages still belong to the
  * current one. Late, doubled and unknown messages end here, so no window ever sees them.
  */
-import type {Cancel, CharacterCue, Reply, TurnOpened, UserInput} from '../contracts';
+import type {AudioChunk, Cancel, CharacterCue, Reply, TurnOpened, UserInput} from '../contracts';
 
 const KEPT = 200;
 const LONGEST = 4000;
@@ -16,8 +16,8 @@ export interface Line {
 
 interface Turn {
   id: string;
-  /** Opened by the user, not by the agent. */
-  mine: boolean;
+  /** Null when the user opened it. */
+  source: TurnOpened['source'] | null;
   open: boolean;
   seq: number;
 }
@@ -35,11 +35,15 @@ export class Conversation {
     return Boolean(this.turn?.open);
   }
 
+  get current(): string | undefined {
+    return this.turn?.id;
+  }
+
   say(words: string, spoken = false): UserInput | null {
     const text = words.trim().slice(0, LONGEST);
     if (!text) return null;
     const id = this.parts.newId();
-    this.turn = {id, mine: true, open: true, seq: -1};
+    this.turn = {id, source: null, open: true, seq: -1};
     this.put({id: `${id}.me`, who: 'me', text});
     return {schema_version: 1, type: 'UserInput', turn_id: id, text, spoken};
   }
@@ -47,14 +51,14 @@ export class Conversation {
   stop(): Cancel | null {
     const {turn} = this;
     this.turn = null;
-    return turn?.open ? {schema_version: 1, type: 'Cancel', turn_id: turn.id} : null;
+    return turn ? {schema_version: 1, type: 'Cancel', turn_id: turn.id} : null;
   }
 
   /** Whether the message belongs to the current turn. */
-  receive(message: TurnOpened | Reply | CharacterCue): boolean {
+  receive(message: TurnOpened | Reply | CharacterCue | AudioChunk): boolean {
     if (message.type === 'TurnOpened') {
-      if (this.turn?.mine && this.turn.open) return false; // the user was faster
-      this.turn = {id: message.turn_id, mine: false, open: true, seq: -1};
+      if (this.turn?.source === null && this.turn.open) return false; // the user was faster
+      this.turn = {id: message.turn_id, source: message.source, open: true, seq: -1};
       return true;
     }
     const {turn} = this;
@@ -62,7 +66,7 @@ export class Conversation {
     turn.seq = message.seq;
     if (message.type === 'Reply') {
       turn.open = !message.final;
-      if (message.text) this.put({id: turn.id, who: 'her', text: message.text});
+      if (message.text && turn.source !== 'touch') this.put({id: turn.id, who: 'her', text: message.text});
     }
     return true;
   }
@@ -73,7 +77,7 @@ export class Conversation {
 
   /** Python died. An open question keeps its ID, and its answer is numbered from the start. */
   restarted(): void {
-    if (this.turn?.mine && this.turn.open) this.turn.seq = -1;
+    if (this.turn?.source === null && this.turn.open) this.turn.seq = -1;
     else this.turn = null;
   }
 
