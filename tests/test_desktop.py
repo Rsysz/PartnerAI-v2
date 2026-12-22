@@ -27,6 +27,7 @@ RUNS = {
     "question": ["question"],
     "mouse": ["mouse", "next"],
     "voice": ["voice"],
+    "picture": ["picture", "album"],
     "publish": ["publish"],
     "talk": ["talk"],
 }

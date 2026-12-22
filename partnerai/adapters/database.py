@@ -147,6 +147,10 @@ class SaidTable(_Table):
         self._write("ABORT", "said", _iso(vars(said)))
         return self.count()
 
+    def amend(self, text: str) -> None:
+        newest = "SELECT max(id) FROM said WHERE role = 'user'"
+        self._db.execute(f"UPDATE said SET text = ? WHERE id = ({newest})", (text,))
+
     def recent(self, limit: int) -> list[Said]:
         rows = self._rows("SELECT * FROM said ORDER BY id DESC LIMIT ?", limit)
         return [self._said(row) for row in reversed(rows)]

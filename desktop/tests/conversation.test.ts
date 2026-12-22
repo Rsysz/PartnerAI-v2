@@ -4,7 +4,9 @@ import {Conversation, type Line} from '../input/conversation';
 function talk() {
   let id = 0;
   const shown: Line[] = [];
-  const it = new Conversation({newId: () => `t-${++id}`, now: () => 1000 + id, show: (line) => shown.push(line)});
+  const it = new Conversation({
+    newId: () => `t-${++id}`, now: () => 1000 + id, show: (line) => shown.push({...line}),
+  });
   const reply = (turn_id: string, seq: number, text: string, final = false) =>
     it.receive({schema_version: 1, type: 'Reply', turn_id, seq, text, final, caption: null});
   const cue = (turn_id: string, seq: number) =>
@@ -23,6 +25,30 @@ test('a growing answer stays one line', () => {
   expect([reply('t-1', 2, '嗨，回來啦', true), it.busy]).toEqual([true, false]);
   expect(texts()).toEqual(['me: 嗨', 'her: 嗨，回來啦']);
   expect(it.say('   ')).toBeNull();
+});
+
+test('a picture can go on its own and stays with his sentence', () => {
+  const {it, reply, shown} = talk();
+  expect(it.say('  ', false, 'QUJD')).toMatchObject({text: '看看這張圖', image: 'QUJD'});
+  reply('t-1', 0, '好可愛', true);
+  expect(it.say('真的')).toMatchObject({text: '真的', image: null});
+  expect(shown.map(({text, image}) => [text, image])).toEqual([
+    ['看看這張圖', 'QUJD'], ['好可愛', undefined], ['真的', undefined],
+  ]);
+});
+
+test('only the newest five pictures stay, even in a window that was open all along', () => {
+  const {it, shown, reply} = talk();
+  for (let i = 1; i <= 6; i++) {
+    it.say(`第 ${i} 張`, false, `picture${i}`);
+    reply(`t-${i}`, 0, '嗯', true);
+  }
+  const open = new Map(shown.map((line) => [line.id, line]));
+  expect([...open.values()]).toEqual(it.lines);
+  expect(it.lines.filter((line) => line.who === 'me').map((line) => line.image)).toEqual([
+    undefined, 'picture2', 'picture3', 'picture4', 'picture5', 'picture6',
+  ]);
+  expect(it.lines[0]?.text).toBe('第 1 張');
 });
 
 test('late, doubled and unknown messages are dropped', () => {

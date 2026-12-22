@@ -47,6 +47,7 @@ export class Desk {
   private readonly casting: Casting;
   private readonly conversation: Conversation;
   private readonly input: Listening;
+  private preview: string | null = null;
   private ready = false;
   private readonly questions: Questions;
   private activity: Activity['state'] = 'idle';
@@ -139,10 +140,14 @@ export class Desk {
   fromChat(message: FromChat): void {
     switch (message.type) {
       case 'ready':
+        this.preview = null;
         this.showLines();
         return this.status();
+      case 'preview':
+        this.preview = message.image;
+        return;
       case 'say':
-        return this.say(message.text);
+        return this.say(message.text, false, message.image);
       case 'listen':
         return this.listen();
       case 'stop':
@@ -217,9 +222,10 @@ export class Desk {
 
   // ── Turns ──
 
-  private say(text: string, spoken = false): void {
-    const input = this.conversation.say(text, spoken);
+  private say(text: string, spoken: boolean, image = this.preview): void {
+    const input = this.conversation.say(text, spoken, image);
     if (!input) return;
+    this.preview = null;
     if (this.activity === 'speaking') this.activity = 'idle';
     this.parts.pet({type: 'begin'});
     this.agent.say(input);

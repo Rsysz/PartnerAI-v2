@@ -127,6 +127,69 @@ exports.next = async (t) => {
   deepEqual(await t.lines(), [['me', '嗨'], ['her', '收到「嗨」']]);
 };
 
+/** He gives her pictures in every way. She sees each one once, upright and small enough. */
+exports.picture = async (t) => {
+  /** `turned`: the camera was held upright, and only a mark in the file says so. */
+  const give = (how, width, height, turned = false) => t.inside(t.chat, `(${async (how, width, height, turned) => {
+    const canvas = Object.assign(document.createElement('canvas'), {width, height});
+    canvas.getContext('2d').fillRect(0, 0, width / 2, height);
+    let blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg'));
+    if (turned) {
+      const mark = [0xff, 0xe1, 0, 34, 0x45, 0x78, 0x69, 0x66, 0, 0, 0x4d, 0x4d, 0, 42, 0, 0, 0, 8,
+        0, 1, 1, 0x12, 0, 3, 0, 0, 0, 1, 0, 6, 0, 0, 0, 0, 0, 0];
+      blob = new Blob([blob.slice(0, 2), new Uint8Array(mark), blob.slice(2)], {type: 'image/jpeg'});
+    }
+    const data = new DataTransfer();
+    data.items.add(new File([blob], 'picture.jpg', {type: 'image/jpeg'}));
+    const about = {bubbles: true, cancelable: true};
+    document.querySelector('textarea').dispatchEvent(how === 'paste'
+      ? new ClipboardEvent('paste', {...about, clipboardData: data})
+      : new DragEvent('drop', {...about, dataTransfer: data}));
+  }})(...${JSON.stringify([how, width, height, turned])})`);
+  const size = (where) => t.inside(t.chat, `(() => {
+    const image = [...document.querySelectorAll('${where} img')].at(-1);
+    return image?.complete && image.checkVisibility() ? [image.naturalWidth, image.naturalHeight] : [];
+  })()`);
+  const waiting = (...wanted) => t.until(`the preview of ${wanted}`, async () =>
+    String(await size('#preview')) === String(wanted));
+
+  await give('paste', 3200, 1000);
+  await waiting(1600, 500);
+  await t.inside(t.chat, "document.querySelector('#remove').click()");
+  await waiting();
+  await t.write('');
+  deepEqual(await t.lines(), []);
+
+  await give('drop', 400, 300, true);
+  await waiting(300, 400);
+  deepEqual(await t.talk(''), [['me', '看看這張圖'], ['her', '收到「看看這張圖」']]);
+  deepEqual([await size('#preview'), await size('#log')], [[], [300, 400]]);
+
+  const tools = t.chat.webContents.debugger, file = join(t.data, 'photo.png');
+  writeFileSync(file, nativeImage.createFromBitmap(Buffer.alloc(80 * 60 * 4, 200), {width: 80, height: 60}).toPNG());
+  tools.attach();
+  tools.on('message', (_event, method, {backendNodeId}) => {
+    if (method !== 'Page.fileChooserOpened') return;
+    void tools.sendCommand('DOM.setFileInputFiles', {files: [file], backendNodeId});
+  });
+  await tools.sendCommand('Page.enable');
+  await tools.sendCommand('Page.setInterceptFileChooserDialog', {enabled: true});
+  await t.chat.webContents.executeJavaScript("document.querySelector('#choose').click()", true);
+  await waiting(80, 60);
+  await t.talk('這是什麼');
+  await t.talk('謝謝');
+};
+
+/** The next day the words are left, and what she saw. */
+exports.album = async (t) => {
+  deepEqual(await t.lines(), [
+    ['me', '看看這張圖（附了一張圖片：300 x 400）'], ['her', '收到「看看這張圖」'],
+    ['me', '這是什麼（附了一張圖片：80 x 60）'], ['her', '收到「這是什麼」'],
+    ['me', '謝謝'], ['her', '收到「謝謝」'],
+  ]);
+  equal(await t.inside(t.chat, "document.querySelectorAll('#log img').length"), 0);
+};
+
 /** She asks before a fact leaves the PC, and before anything without a permission happens. */
 exports.question = async (t) => {
   const open = () => t.inside(t.pet, "document.querySelector('#ask').classList.contains('show')");

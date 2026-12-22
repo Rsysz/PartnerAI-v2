@@ -8,7 +8,7 @@ import asyncio
 import logging
 import re
 from collections.abc import Callable, Coroutine, Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 from typing import Any, Literal, Protocol
 
@@ -57,6 +57,9 @@ class History(Protocol):
     def add(self, said: Said) -> int:
         """The number of messages so far."""
 
+    def amend(self, text: str) -> None:
+        """Give his newest message another text."""
+
     def recent(self, limit: int) -> list[Said]:
         """Oldest first."""
 
@@ -89,6 +92,7 @@ class Talk:
     """The user's words, or None when the agent starts."""
     spoken: bool = False
     """He said them aloud."""
+    image: str | None = field(default=None, repr=False)
     about: str | None = None
     """What happened, when the agent starts."""
     facts: str | None = None
@@ -108,6 +112,8 @@ class Draft:
     text: str
     emotion: Emotion = "calm"
     animation: str | None = None
+    picture: str = ""
+    """What she saw in his picture."""
 
 
 class Speaker(Protocol):
@@ -173,6 +179,7 @@ class _Turn:
 PROBLEMS = {
     "load_failed": "聊天模型沒有啟動成功，細節在紀錄檔裡",
     "no_model": "找不到聊天模型，請檢查設定",
+    "no_vision": "我現在沒辦法看圖片。",
 }
 
 
@@ -300,7 +307,8 @@ class Turns:
     async def _answer(self, turn: _Turn, message: UserInput) -> bool:
         text, before = message.text, self._recent()
         turn.scene = [*((s.role, s.text) for s in before), ("user", text)]
-        self._history.add(Said("user", text, self._now()))
+        note = "" if message.image is None else "（附了一張圖片）"
+        self._history.add(Said("user", text + note, self._now()))
         try:
             deed = self._commands.direct(text) or await self._skill(text)
             if deed and deed.state != "started":
@@ -317,6 +325,7 @@ class Turns:
                 mood=mood(before),
                 text=text,
                 spoken=message.spoken,
+                image=message.image,
                 deed=deed,
                 clothes=clothes,
                 memories=None if deed else await self._remember(text, len(before) + 1),
@@ -325,9 +334,13 @@ class Turns:
             draft = await self._speaker.speak(talk, lambda draft: self._show(turn, draft))
         except Unavailable as err:
             code = str(err).partition(":")[0]
+            if code == "no_model" and message.image is not None:
+                code = "no_vision"
             log.warning("no model for a reply: %s", err)
             self._apologize(turn, PROBLEMS.get(code, "聊天模型現在不能用"))
             return False
+        if draft.picture:  # His next question may be about it, and by then the picture is gone.
+            self._history.amend(f"{text}（附了一張圖片：{draft.picture}）")
         self._show(turn, draft)
         await self._finish(turn, draft)
         return True

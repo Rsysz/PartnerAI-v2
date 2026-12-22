@@ -5,12 +5,14 @@
 import type {AudioChunk, Cancel, CharacterCue, ChatLine, Reply, TurnOpened, UserInput} from '../contracts';
 
 const KEPT = 200;
+const PICTURES = 5;
 const LONGEST = 4000;
 
 export interface Line {
   id: string;
   who: 'me' | 'her' | 'note' | 'problem';
   text: string;
+  image?: string;
   at: number;
 }
 
@@ -40,13 +42,13 @@ export class Conversation {
     return this.turn?.id;
   }
 
-  say(words: string, spoken = false): UserInput | null {
-    const text = words.trim().slice(0, LONGEST);
+  say(words: string, spoken = false, image: string | null = null): UserInput | null {
+    const text = words.trim().slice(0, LONGEST) || (image ? '看看這張圖' : '');
     if (!text) return null;
     const id = this.parts.newId();
     this.turn = {id, source: null, open: true, seq: -1};
-    this.put({id: `${id}.me`, who: 'me', text});
-    return {schema_version: 1, type: 'UserInput', turn_id: id, text, spoken, image: null};
+    this.put({id: `${id}.me`, who: 'me', text, image: image ?? undefined});
+    return {schema_version: 1, type: 'UserInput', turn_id: id, text, spoken, image};
   }
 
   stop(): Cancel | null {
@@ -101,7 +103,17 @@ export class Conversation {
     const full = {...line, at: known?.at ?? this.parts.now()};
     if (known) this.lines[this.lines.lastIndexOf(known)] = full;
     else this.lines.push(full);
-    if (this.lines.length > KEPT) this.lines.shift();
+    if (this.lines.length > KEPT) this.forgetPicture(this.lines.shift()!);
+    if (full.image) {
+      const old = this.lines.filter((other) => other.image).at(-PICTURES - 1);
+      if (old) this.forgetPicture(old);
+    }
     this.parts.show(full);
+  }
+
+  private forgetPicture(line: Line): void {
+    if (!line.image) return;
+    delete line.image;
+    this.parts.show(line); // An open window still has its own copy.
   }
 }

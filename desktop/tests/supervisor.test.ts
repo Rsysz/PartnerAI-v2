@@ -84,14 +84,15 @@ test('nothing is sent before the program is ready', () => {
   expect(world.it.starting).toBe(false);
 });
 
-test('a crash during a reply restarts once and the sentence is answered once', () => {
+test('a crash repeats his sentence with its picture only until she answers', () => {
   world.ready();
-  world.say('嗨');
+  world.it.say({schema_version: 1, type: 'UserInput', turn_id: 't-1', text: '這是什麼？', image: 'QUJD'});
   world.crash();
   expect([world.runs.length, world.told]).toEqual([2, ['Ready', 'lost, kept']]);
   world.ready();
-  expect(world.heard).toEqual(['嗨']);
-  world.last.message({schema_version: 1, type: 'Reply', turn_id: '嗨', seq: 1, text: '嗨', final: true, caption: null});
+  expect(world.heard).toEqual(['這是什麼？']);
+  expect(world.last.sent.at(-1)).toMatchObject({turn_id: 't-1', image: 'QUJD'});
+  world.last.message({schema_version: 1, type: 'Reply', turn_id: 't-1', seq: 1, text: '貓', final: true, caption: null});
   world.crash();
   world.ready();
   expect(world.heard).toEqual([]);

@@ -74,7 +74,9 @@ export type ToChat =
 
 export type FromChat =
   | {type: 'ready'}
-  | {type: 'say'; text: string}
+  | {type: 'say'; text: string; image: string | null}
+  /** The waiting JPEG in Base64, in case he speaks instead of typing. */
+  | {type: 'preview'; image: string | null}
   | {type: 'stop'}
   /** The microphone button. */
   | {type: 'listen'};

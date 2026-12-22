@@ -271,9 +271,9 @@ class UserInput(Message):
     text: Text
     spoken: bool = False
     """He said it aloud, so the answer is as short as in a conversation."""
-    image: str | None = None
+    image: str | None = Field(default=None, repr=False)
     """A picture he gave her with these words, as a JPEG in Base64. She sees it for this answer
-    only, and it is stored nowhere."""
+    only, and it is stored nowhere. What she saw stays in the conversation, in words."""
 
 
 class Cancel(Message):
