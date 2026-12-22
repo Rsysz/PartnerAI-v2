@@ -157,6 +157,21 @@ async def test_it_starts_answers_and_leaves_nothing_behind(desk):
         assert [(s.role, s.text) for s in said] == [("user", "嗨"), ("assistant", "嗯")]
 
 
+async def test_a_picture_reaches_the_model_and_only_words_survive_a_restart(desk, caplog):
+    caplog.set_level("INFO")
+    async with desk.running() as screen:
+        desk.tell(UserInput(turn_id="t-1", text="哪一隻？", image="/9j/4AAQ", spoken=True))
+        await asyncio.sleep(2)
+        assert screen.said == ["嗯"]
+        picture, words = desk.brain.asked[-1][1]
+        assert picture["image_url"]["url"] == "data:image/jpeg;base64,/9j/4AAQ"
+        assert words["text"].startswith("哪一隻？\n") and "他是用說的" in words["text"]
+        assert "/9j/4AAQ" not in repr(screen.shown) and "/9j/4AAQ" not in caplog.text
+    async with desk.running() as screen:
+        said = screen.of("Ready")[0].said
+        assert [s.text for s in said] == ["哪一隻？（附了一張圖片）", "嗯"]
+
+
 async def test_a_reminder_survives_a_restart_and_rings_without_a_model(desk):
     async with desk.running() as screen:
         desk.say("二十分鐘後叫我關火")

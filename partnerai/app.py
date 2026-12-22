@@ -347,6 +347,7 @@ class Agent:
                         self._receive(message)
                     except Exception:
                         log.exception("could not handle %s", message.type)
+                    del message  # The next line may be hours away.
                 for task in work:
                     task.cancel()
         finally:

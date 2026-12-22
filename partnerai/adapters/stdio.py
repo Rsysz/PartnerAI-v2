@@ -35,7 +35,9 @@ class Desktop:
             if not line.strip():
                 continue
             try:
-                yield load(from_desktop, line)
+                message, line = load(from_desktop, line), b""  # it may hold a picture
+                yield message
+                del message
             except (ValidationError, ValueError) as err:
                 log.error("unreadable message from the desktop: %s", complaint(err))
 
@@ -48,6 +50,7 @@ class Desktop:
         try:
             for line in source:
                 self._loop.call_soon_threadsafe(self._lines.put_nowait, line)
+                del line  # The next one may be hours away.
             self._loop.call_soon_threadsafe(self._lines.put_nowait, None)
         except (OSError, ValueError, RuntimeError):  # the pipe or the loop is already closed
             pass

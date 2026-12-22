@@ -1,9 +1,11 @@
 """The thin layers around Windows, the model server and the desktop program."""
 
 import asyncio
+import io
 import json
 import logging
 import os
+import tracemalloc
 from datetime import timedelta
 from pathlib import Path
 
@@ -13,7 +15,7 @@ from partnerai.adapters import windows
 from partnerai.adapters.llama import LlamaServer
 from partnerai.adapters.phone import Phone
 from partnerai.adapters.stdio import Desktop
-from partnerai.core.contracts import Notice, Source
+from partnerai.core.contracts import Notice, Source, UserInput, dump
 from tests.support import until
 
 ON_WINDOWS = pytest.mark.skipif(os.name != "nt", reason="needs Windows")
@@ -116,6 +118,32 @@ async def test_one_message_per_line_in_both_directions(caplog):
         line.send(Notice(text="哈囉"))
         line.close()
         assert json.loads(reads.readline())["text"] == "哈囉"
+
+
+@pytest.mark.integration
+async def test_a_picture_does_not_stay_in_memory_until_the_next_message():
+    to_us, from_desktop = os.pipe()
+    message = UserInput(turn_id="t-1", text="這是什麼？", image="A" * 5_000_000)
+    assert "AAAA" not in repr(message)
+    line = dump(message).encode() + b"\n"
+    del message
+    with (
+        os.fdopen(to_us, "rb") as source, os.fdopen(from_desktop, "wb") as writes,
+        io.BytesIO() as sink,
+    ):  # fmt: skip
+        tracemalloc.start()
+        try:
+            messages = Desktop(source, sink).messages()
+            await asyncio.to_thread(writes.write, line)
+            writes.flush()
+            assert len((await anext(messages)).image) == 5_000_000
+            waiting = asyncio.ensure_future(anext(messages, None))
+            await asyncio.sleep(0.1)
+            assert tracemalloc.get_traced_memory()[0] < 1_000_000
+        finally:
+            tracemalloc.stop()
+        writes.close()
+        assert await waiting is None
 
 
 # ── The model server ──

@@ -1,6 +1,7 @@
 """B1, B2 and B6: one turn at a time, the user first, and only checked actions."""
 
 import asyncio
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -75,6 +76,10 @@ class History:
     def add(self, said):
         self.rows.append(said)
         return len(self.rows)
+
+    def amend(self, text):
+        last = max(i for i, said in enumerate(self.rows) if said.role == "user")
+        self.rows[last] = replace(self.rows[last], text=text)
 
     def recent(self, limit):
         return self.rows[-limit:] if limit else []
@@ -184,9 +189,9 @@ class Room:
     async def act(self, scene, line, priority):
         return Style("calm", "")
 
-    def say(self, text, turn_id="t-1"):
+    def say(self, text, turn_id="t-1", *, image=None):
         self.player.stop()
-        self.turns.hear(UserInput(turn_id=turn_id, text=text))
+        self.turns.hear(UserInput(turn_id=turn_id, text=text, image=image))
 
     def types(self):
         return [m.type for m in self.sent]
@@ -217,6 +222,24 @@ async def test_the_gesture_comes_first_and_the_text_grows(room):
     talk = room.speaker.talks[0]
     assert (talk.text, talk.priority, talk.history) == ("嗨", Priority.USER, [])
     assert list(talk.animations) == ["wave", "nod", "bow"], "only what the character can do"
+
+
+async def test_she_sees_his_picture_once_and_keeps_what_she_saw_in_words(room):
+    words = "二十分鐘後叫我關火"
+    room.speaker.next = [Draft("嗨", picture="一鍋湯"), Draft("嗨，回來啦", picture="一鍋湯")]
+    room.say(words, image="/9j/4AAQ")
+    await asyncio.sleep(3)
+    (reminder,) = room.reminders.all()
+    assert reminder.text == "關火" and room.notices() == ["已設提醒：10:20 關火"]
+    room.speaker.next = [Draft("嗨"), Draft("嗨，回來啦")]
+    room.say("謝啦", "t-2")
+    await asyncio.sleep(3)
+    first, second = room.speaker.talks
+    assert (first.text, first.image) == (words, "/9j/4AAQ")
+    assert first.image not in repr(first)
+    assert second.image is None
+    assert [s.text for s in second.history] == [f"{words}（附了一張圖片：一鍋湯）", "嗨，回來啦"]
+    assert room.history.rows[-2].text == "謝啦"
 
 
 async def test_she_remembers_what_he_mentions_again(room, clock):
@@ -463,6 +486,19 @@ async def test_a_missing_model_is_said_out_loud(room):
     await settle()
     assert room.types() == ["Notice", "Reply"] and room.sent[1].final
     assert "沒有啟動成功" in room.sent[0].text
+
+
+async def test_without_vision_she_tells_him_and_ends_the_turn(room):
+    room.speaker.fails = Unavailable("no_model:vision")
+    room.say("看看這張圖", image="QUJD")
+    await settle()
+    assert room.notices() == ["我現在沒辦法看圖片。"]
+    assert room.history.rows[-1].text == "看看這張圖（附了一張圖片）"
+    assert last(room).final and not last(room).text and room.busy == [True, False]
+    room.speaker.fails = Unavailable("no_model:chat")
+    room.say("在嗎", "t-2")
+    await settle()
+    assert room.notices()[-1] == "找不到聊天模型，請檢查設定"
 
 
 async def test_a_crash_in_a_turn_still_ends_it(room):
