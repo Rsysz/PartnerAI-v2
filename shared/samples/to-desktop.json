@@ -1,0 +1,12 @@
+[
+  {"schema_version": 1, "type": "Ready"},
+  {"schema_version": 1, "type": "TurnOpened", "turn_id": "n-7", "source": "reminder"},
+  {"schema_version": 1, "type": "CharacterCue", "turn_id": "t-17", "seq": 0, "intent": "reply", "emotion": "happy", "animation": "wave", "outfit": {"name": "coat", "on": false}},
+  {"schema_version": 1, "type": "Reply", "turn_id": "t-17", "seq": 1, "text": "嗨，回來啦", "final": true},
+  {"schema_version": 1, "type": "SampleRequest", "observation_id": "o-17", "source_id": "window:4917018:0", "capture": true},
+  {"schema_version": 1, "type": "ApprovalRequest", "approval_id": "a-3", "asked_by": "muse", "action": "game.play", "target": "玩一局圈圈叉叉", "digest": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08", "expires_at": "2026-12-22T10:01:30Z"},
+  {"schema_version": 1, "type": "ApprovalClosed", "approval_id": "a-3"},
+  {"schema_version": 1, "type": "Notice", "text": "三分鐘後提醒你關火", "level": "info"},
+  {"schema_version": 1, "type": "Activity", "state": "thinking", "note": ""},
+  {"schema_version": 1, "type": "Tasks", "tasks": [{"requester": "muse", "task_id": "task-42", "title": "玩一局圈圈叉叉", "executor": "pc", "state": "running", "note": "第 3 步"}]}
+]

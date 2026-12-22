@@ -1,0 +1,19 @@
+{
+  "checkpoint": "WAI-Nsfw-Illustrious-17.safetensors",
+  "loras": [["browndust_wai_v9.safetensors", 0.6], ["BD2_Luvencia_nyraen_v3.safetensors", 0.8]],
+  "who": "1girl, solo",
+  "trigger": "Luvencia, blue-violet eyes",
+  "body": "mature female, adult woman, tall, (short hair, bob cut, blunt bangs, black hair, blue hair, colored inner hair, multicolored hair:1.1), mole under eye, large breasts, narrow waist, wide hips, long legs, open eyes, detailed eyes",
+  "faces": {
+    "calm": "gentle smile, looking at viewer",
+    "happy": "happy, bright smile, open mouth, sparkling eyes, looking at viewer",
+    "smug": "smug, smirk, raised eyebrow, half-closed eyes, looking at viewer",
+    "shy": "blushing, embarrassed, shy smile, looking away",
+    "angry": "angry, frown, v-shaped eyebrows, glaring, pout, looking at viewer",
+    "surprised": "surprised, wide-eyed, open mouth, raised eyebrows, looking at viewer",
+    "tired": "tired, sleepy, half-closed eyes, sigh",
+    "jealous": "jealous, pout, puffed cheeks, blush, looking away",
+    "miss": "sad smile, lonely, worried eyebrows, teary eyes, looking at viewer",
+    "horny": "ahegao, crossed eyes, teary eyes, open mouth, tongue out, heavy blush, sweat, detailed face"
+  }
+}

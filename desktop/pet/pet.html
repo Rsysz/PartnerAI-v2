@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="zh-Hant">
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src blob:">
+<title>PartnerAI</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; user-select: none;
+    font: 14.5px/1.7 "Microsoft JhengHei UI", "Microsoft JhengHei", sans-serif; letter-spacing: .02em; }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+
+  /* The bubble and the question share v1's colours. Its tail points at her. */
+  .box { position: absolute; box-sizing: border-box; left: 0; padding: 10px 16px; border-radius: 16px;
+    background: rgba(30, 23, 44, .94); color: #efe9fb; border: 1px solid rgba(205, 188, 255, .28);
+    box-shadow: 0 8px 24px rgba(8, 4, 16, .45), 0 0 0 1px rgba(0, 0, 0, .25);
+    opacity: 0; translate: 0 6px; transition: opacity .22s ease-out, translate .22s ease-out; pointer-events: none; }
+  .box::after { content: ""; position: absolute; top: 100%; left: var(--tail, 50%); width: 12px; height: 12px; margin: -6px 0 0 -6px;
+    background: inherit; border: inherit; border-width: 0 1px 1px 0; transform: rotate(45deg); border-radius: 0 0 3px 0; }
+  .box.show { opacity: 1; translate: 0 0; }
+  .words { max-height: 172px; overflow: hidden; white-space: pre-line; overflow-wrap: anywhere; }
+  .words i { font-style: normal; color: #a89cc8; font-size: .94em; margin: 0 .2em; }
+  .note .words { color: #c6bbe2; font-size: .94em; }
+
+  #ask.show { pointer-events: auto; }
+  #ask b { display: block; margin-bottom: 4px; font-weight: 600; color: #d8c9ff; }
+  #ask .words { max-height: 140px; overflow-y: auto; scrollbar-width: thin; }
+  #ask div:last-child { display: flex; gap: 8px; margin-top: 10px; }
+  button { flex: 1 1 auto; white-space: nowrap; padding: 6px 10px; border-radius: 10px; border: 1px solid rgba(205, 188, 255, .32);
+    background: transparent; color: inherit; font: inherit; cursor: pointer; }
+  button:hover { background: rgba(255, 255, 255, .08); }
+  #yes { background: #6f58c9; border-color: transparent; }
+  #yes:hover { background: #7e67d8; }
+  button:disabled { opacity: .5; cursor: default; }
+  @media (prefers-reduced-motion: reduce) { .box { translate: none; } }
+</style>
+<canvas></canvas>
+<div id="bubble" class="box"><div class="words"></div></div>
+<div id="ask" class="box" role="alertdialog" aria-labelledby="title">
+  <b id="title"></b>
+  <div class="words"></div>
+  <div><button id="yes"></button><button id="no"></button></div>
+</div>
+<script src="pet.js"></script>
+</html>

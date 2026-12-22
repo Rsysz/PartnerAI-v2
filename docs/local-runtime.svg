@@ -1,0 +1,311 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1800" height="1160" viewBox="0 0 1800 1160" role="img" aria-labelledby="local-title local-description">
+<title id="local-title">PartnerAI v2 | Autonomous perception, live interaction and tasks on the PC</title>
+<desc id="local-description">The Electron desktop hosts the window shell, input, character controller and player. The Python process holds two groups. The initiative group plans observations, checks sources, interprets samples, applies the interruption policy and collects events and timers. The local agent group routes input, coordinates turns, produces replies, schedules models, keeps memory, checks tool permissions and runs skills such as gameplay. Task remarks and reminders reach the character through the interruption policy. Dashed lines are planned or not connected yet.</desc>
+<defs>
+<style>
+text{font-family:Arial,"Segoe UI",sans-serif;fill:#f0f5fd}
+.en{font-family:Arial,sans-serif;letter-spacing:1.4px;font-weight:bold}
+.cap{font-size:15px;font-weight:700;letter-spacing:.3px}
+.head{font-weight:700;font-size:24px}
+.label{font-weight:700;font-size:21px}
+.example{font-size:16px;font-weight:600}
+.body{font-size:17px;fill:#c9d5e5}
+.note{font-size:16px;fill:#a9bcd1}
+</style>
+<marker id="local-end-rose" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto" viewBox="0 0 8 8"><path d="M0 0 L8 4 L0 8 Z" fill="#ff93aa"/></marker>
+<marker id="local-end-blue" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto" viewBox="0 0 8 8"><path d="M0 0 L8 4 L0 8 Z" fill="#85bbff"/></marker>
+<marker id="local-end-teal" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto" viewBox="0 0 8 8"><path d="M0 0 L8 4 L0 8 Z" fill="#54dfc5"/></marker>
+<marker id="local-end-amber" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto" viewBox="0 0 8 8"><path d="M0 0 L8 4 L0 8 Z" fill="#ffc278"/></marker>
+<marker id="local-end-gray" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto" viewBox="0 0 8 8"><path d="M0 0 L8 4 L0 8 Z" fill="#a7bed6"/></marker>
+<marker id="local-start-gray" markerWidth="8" markerHeight="8" refX="1" refY="4" orient="auto" viewBox="0 0 8 8"><path d="M8 0 L0 4 L8 8 Z" fill="#a7bed6"/></marker>
+</defs>
+<rect x="0" y="0" width="1800" height="1160" rx="0" fill="#0b1019" stroke="none" stroke-width="1"/>
+<rect x="0" y="0" width="1800" height="112" rx="0" fill="#101c2d" stroke="none" stroke-width="1"/>
+<text class="en" x="36" y="28" style="fill:#9ddcdc;font-size:16px">PARTNERAI    /    V2     +     LOCAL RUNTIME     /     02 OF 03</text>
+<text class="head" x="34" y="69" style="fill:#fff;font-size:38px">Autonomous perception, live interaction &amp; tasks</text>
+<text class="body" x="36" y="99" style="font-size:19px">Direct input stays responsive during inference. Observations, reminders and task remarks share one interruption policy.</text>
+<text class="en" x="1764" y="42" text-anchor="end" style="fill:#bcebe6;font-size:16px">BASELINE 05    /    DECISIONS ADOPTED</text>
+<text class="note" x="1764" y="82" text-anchor="end" style="fill:#d3e1ee;font-size:18px">22 DEC 2026     ·     Based on 9ad7936</text>
+<rect x="32" y="132" width="444" height="970" rx="20" fill="#301d2c" stroke="none" stroke-width="1"/>
+<rect x="54" y="152" width="5" height="24" rx="2" fill="#ff93aa" stroke="none" stroke-width="1"/>
+<text class="head" x="73" y="172" style="fill:#ff93aa">P  Initiative  /  Python</text>
+<rect x="560" y="132" width="1208" height="290" rx="20" fill="#13263e" stroke="none" stroke-width="1"/>
+<rect x="582" y="152" width="5" height="24" rx="2" fill="#85bbff" stroke="none" stroke-width="1"/>
+<text class="head" x="601" y="172" style="fill:#85bbff">A  Desktop  /  Electron</text>
+<text class="note" x="1744" y="172" text-anchor="end">Clicks and Stop work without waiting for Python.</text>
+<rect x="560" y="516" width="1208" height="586" rx="20" fill="#0d2b2e" stroke="none" stroke-width="1"/>
+<rect x="582" y="536" width="5" height="24" rx="2" fill="#54dfc5" stroke="none" stroke-width="1"/>
+<text class="head" x="601" y="556" style="fill:#54dfc5">B  Local agent  /  Python</text>
+<g id="P1" data-node="P1" data-status="built">
+<rect x="92" y="190" width="364" height="118" rx="14" fill="#151f2e" stroke="#40546c" stroke-width="1.4"/>
+<rect x="110" y="200.5" width="45" height="27" rx="7" fill="#ff93aa" stroke="none" stroke-width="1"/>
+<text class="en" x="133.2" y="219.4" text-anchor="middle" style="fill:#091320;font-size:15px">P1</text>
+<text class="label" x="168" y="221" style="font-size:21px">Observation planner</text>
+<rect x="404" y="203" width="36" height="23" rx="6" fill="none" stroke="#54dfc5" stroke-width="1.5" data-pill=""/>
+<text class="cap" x="422" y="219.5" text-anchor="middle" style="fill:#54dfc5;font-size:14px">B5</text>
+<text class="body" x="111" y="246" style="font-size:17px">The model picks the next source and time.</text>
+<text class="body" x="111" y="268" style="font-size:17px">Fixed rules take over without a model.</text>
+<text class="example" x="111" y="293" style="fill:#ff93aa;font-size:16px">Build window in 30 seconds</text>
+</g>
+<g id="P2" data-node="P2" data-status="built">
+<rect x="92" y="382" width="364" height="118" rx="14" fill="#151f2e" stroke="#40546c" stroke-width="1.4"/>
+<rect x="110" y="392.5" width="45" height="27" rx="7" fill="#ff93aa" stroke="none" stroke-width="1"/>
+<text class="en" x="133.2" y="411.4" text-anchor="middle" style="fill:#091320;font-size:15px">P2</text>
+<text class="label" x="168" y="413" style="font-size:21px">Source access</text>
+<text class="body" x="111" y="438" style="font-size:17px">Rechecks the grant on every read.</text>
+<text class="body" x="111" y="460" style="font-size:17px">Skips windows on the private list.</text>
+<text class="example" x="111" y="485" style="fill:#ff93aa;font-size:16px">Window ID  ·  build-7</text>
+</g>
+<g id="P3" data-node="P3" data-status="built">
+<rect x="92" y="574" width="364" height="118" rx="14" fill="#151f2e" stroke="#40546c" stroke-width="1.4"/>
+<rect x="110" y="584.5" width="45" height="27" rx="7" fill="#ff93aa" stroke="none" stroke-width="1"/>
+<text class="en" x="133.2" y="603.4" text-anchor="middle" style="fill:#091320;font-size:15px">P3</text>
+<text class="label" x="168" y="605" style="font-size:21px">Scene interpretation</text>
+<rect x="404" y="587" width="36" height="23" rx="6" fill="none" stroke="#54dfc5" stroke-width="1.5" data-pill=""/>
+<text class="cap" x="422" y="603.5" text-anchor="middle" style="fill:#54dfc5;font-size:14px">B5</text>
+<text class="body" x="111" y="630" style="font-size:17px">Text it reads cannot start a tool.</text>
+<text class="body" x="111" y="652" style="font-size:17px">Stays quiet or proposes an interaction.</text>
+<text class="example" x="111" y="677" style="fill:#ff93aa;font-size:16px">Qwen3.5-9B + vision projector</text>
+</g>
+<g id="P4" data-node="P4" data-status="built">
+<rect x="92" y="764" width="364" height="140" rx="14" fill="#151f2e" stroke="#40546c" stroke-width="1.4"/>
+<rect x="110" y="774.5" width="45" height="27" rx="7" fill="#ff93aa" stroke="none" stroke-width="1"/>
+<text class="en" x="133.2" y="793.4" text-anchor="middle" style="fill:#091320;font-size:15px">P4</text>
+<text class="label" x="168" y="795" style="font-size:21px">Interruption policy</text>
+<rect x="404" y="777" width="36" height="23" rx="6" fill="none" stroke="#85bbff" stroke-width="1.5" data-pill=""/>
+<text class="cap" x="422" y="793.5" text-anchor="middle" style="fill:#85bbff;font-size:14px">X3</text>
+<text class="body" x="111" y="820" style="font-size:17px">Proposals wait for focus and cooldown.</text>
+<text class="body" x="111" y="842" style="font-size:17px">Reminders always ring on time.</text>
+<text class="body" x="111" y="864" style="font-size:17px">User away: sends a phone notice.</text>
+<text class="example" x="111" y="889" style="fill:#ff93aa;font-size:16px">Says once that the build is done</text>
+</g>
+<g id="P5" data-node="P5" data-status="built">
+<rect x="92" y="955" width="364" height="118" rx="14" fill="#151f2e" stroke="#40546c" stroke-width="1.4"/>
+<rect x="110" y="965.5" width="45" height="27" rx="7" fill="#ff93aa" stroke="none" stroke-width="1"/>
+<text class="en" x="133.2" y="984.4" text-anchor="middle" style="fill:#091320;font-size:15px">P5</text>
+<text class="label" x="168" y="986" style="font-size:21px">Events &amp; timers</text>
+<text class="body" x="111" y="1011" style="font-size:17px">Notices a new or full-screen program.</text>
+<text class="body" x="111" y="1033" style="font-size:17px">Keeps reminders without a loaded model.</text>
+<text class="example" x="111" y="1058" style="fill:#ff93aa;font-size:16px">“Your tea is ready” in 3 minutes</text>
+</g>
+<g id="A4" data-node="A4" data-status="built">
+<rect x="582" y="190" width="1164" height="82" rx="14" fill="#151f2e" stroke="#40546c" stroke-width="1.4"/>
+<rect x="600" y="200.5" width="45" height="27" rx="7" fill="#85bbff" stroke="none" stroke-width="1"/>
+<text class="en" x="623.2" y="219.4" text-anchor="middle" style="fill:#091320;font-size:15px">A4</text>
+<text class="label" x="658" y="221" style="font-size:21px">Window shell &amp; supervisor</text>
+<text class="body" x="1052" y="224">Places the pet window on a monitor and shows the tray menu.</text>
+<text class="body" x="1052" y="250">Restarts Python after a crash and sends the open turn again.</text>
+<text class="example" x="601" y="258" style="fill:#85bbff;font-size:16px">Up to 3 restarts in 5 minutes</text>
+</g>
+<g id="A1" data-node="A1" data-status="partly">
+<rect x="582" y="286" width="366" height="118" rx="14" fill="#151f2e" stroke="#40546c" stroke-width="1.4"/>
+<rect x="600" y="296.5" width="45" height="27" rx="7" fill="#85bbff" stroke="none" stroke-width="1"/>
+<text class="en" x="623.2" y="315.4" text-anchor="middle" style="fill:#091320;font-size:15px">A1</text>
+<text class="label" x="658" y="317" style="font-size:21px">Desktop input</text>
+<text class="body" x="601" y="342" style="font-size:17px">Takes text and approvals. Later: voice.</text>
+<text class="body" x="601" y="364" style="font-size:17px">Owns source grants. Cancels at once.</text>
+<text class="example" x="601" y="389" style="fill:#85bbff;font-size:16px">Electron  ·  desktopCapturer</text>
+</g>
+<g id="A2" data-node="A2" data-status="built">
+<rect x="981" y="286" width="366" height="118" rx="14" fill="#151f2e" stroke="#40546c" stroke-width="1.4"/>
+<rect x="999" y="296.5" width="45" height="27" rx="7" fill="#85bbff" stroke="none" stroke-width="1"/>
+<text class="en" x="1022.2" y="315.4" text-anchor="middle" style="fill:#091320;font-size:15px">A2</text>
+<text class="label" x="1057" y="317" style="font-size:21px">Character controller</text>
+<text class="body" x="1000" y="342" style="font-size:17px">Checks each cue against the loaded rig.</text>
+<text class="body" x="1000" y="364" style="font-size:17px">Clicks first, then replies, then idle.</text>
+<text class="example" x="1000" y="389" style="fill:#85bbff;font-size:16px">CharacterCue → wave</text>
+</g>
+<g id="A3" data-node="A3" data-status="partly">
+<rect x="1380" y="286" width="366" height="118" rx="14" fill="#151f2e" stroke="#40546c" stroke-width="1.4"/>
+<rect x="1398" y="296.5" width="45" height="27" rx="7" fill="#85bbff" stroke="none" stroke-width="1"/>
+<text class="en" x="1421.2" y="315.4" text-anchor="middle" style="fill:#091320;font-size:15px">A3</text>
+<text class="label" x="1456" y="317" style="font-size:21px">Player &amp; audio</text>
+<rect x="1694" y="299" width="36" height="23" rx="6" fill="none" stroke="#c9abff" stroke-width="1.5" data-pill=""/>
+<text class="cap" x="1712" y="315.5" text-anchor="middle" style="fill:#c9abff;font-size:14px">D1</text>
+<text class="body" x="1399" y="342" style="font-size:17px">Shows motion and captions. Later: speech.</text>
+<text class="body" x="1399" y="364" style="font-size:17px">Keeps the last working rig loaded.</text>
+<text class="example" x="1399" y="389" style="fill:#85bbff;font-size:16px">Spine 4.3  ·  WebGL</text>
+</g>
+<g id="B1" data-node="B1" data-status="partly">
+<rect x="582" y="574" width="366" height="118" rx="14" fill="#151f2e" stroke="#40546c" stroke-width="1.4"/>
+<rect x="600" y="584.5" width="45" height="27" rx="7" fill="#54dfc5" stroke="none" stroke-width="1"/>
+<text class="en" x="623.2" y="603.4" text-anchor="middle" style="fill:#091320;font-size:15px">B1</text>
+<text class="label" x="658" y="605" style="font-size:21px">Input routing</text>
+<rect x="896" y="587" width="36" height="23" rx="6" fill="none" stroke="#54dfc5" stroke-width="1.5" data-pill=""/>
+<text class="cap" x="914" y="603.5" text-anchor="middle" style="fill:#54dfc5;font-size:14px">B5</text>
+<text class="body" x="601" y="630" style="font-size:17px">Separates user input from proposals.</text>
+<text class="body" x="601" y="652" style="font-size:17px">Later: turns speech into text on the CPU.</text>
+<text class="example" x="601" y="677" style="fill:#54dfc5;font-size:16px">qwen3-asr-0.6b  ·  CPU</text>
+</g>
+<g id="B2" data-node="B2" data-status="built">
+<rect x="981" y="574" width="366" height="118" rx="14" fill="#151f2e" stroke="#40546c" stroke-width="1.4"/>
+<rect x="999" y="584.5" width="45" height="27" rx="7" fill="#54dfc5" stroke="none" stroke-width="1"/>
+<text class="en" x="1022.2" y="603.4" text-anchor="middle" style="fill:#091320;font-size:15px">B2</text>
+<text class="label" x="1057" y="605" style="font-size:21px">Turn coordinator</text>
+<rect x="1295" y="587" width="36" height="23" rx="6" fill="none" stroke="#54dfc5" stroke-width="1.5" data-pill=""/>
+<text class="cap" x="1313" y="603.5" text-anchor="middle" style="fill:#54dfc5;font-size:14px">B5</text>
+<text class="body" x="1000" y="630" style="font-size:17px">Owns each turn, its order and its end.</text>
+<text class="body" x="1000" y="652" style="font-size:17px">Sends cues to A2 and replies to B3.</text>
+<text class="example" x="1000" y="677" style="fill:#54dfc5;font-size:16px">Qwen3.5-9B</text>
+</g>
+<g id="B3" data-node="B3" data-status="partly">
+<rect x="1380" y="574" width="366" height="118" rx="14" fill="#151f2e" stroke="#40546c" stroke-width="1.4"/>
+<rect x="1398" y="584.5" width="45" height="27" rx="7" fill="#54dfc5" stroke="none" stroke-width="1"/>
+<text class="en" x="1421.2" y="603.4" text-anchor="middle" style="fill:#091320;font-size:15px">B3</text>
+<text class="label" x="1456" y="605" style="font-size:21px">Reply &amp; speech</text>
+<rect x="1694" y="587" width="36" height="23" rx="6" fill="none" stroke="#54dfc5" stroke-width="1.5" data-pill=""/>
+<text class="cap" x="1712" y="603.5" text-anchor="middle" style="fill:#54dfc5;font-size:14px">B5</text>
+<text class="body" x="1399" y="630" style="font-size:17px">Shows the text while it is written.</text>
+<text class="body" x="1399" y="652" style="font-size:17px">Later: speaks the sentences in order.</text>
+<text class="example" x="1399" y="677" style="fill:#54dfc5;font-size:16px">irodori-tts-v5-mf</text>
+</g>
+<g id="B5" data-node="B5" data-status="built">
+<rect x="582" y="756" width="366" height="140" rx="14" fill="#151f2e" stroke="#40546c" stroke-width="1.4"/>
+<rect x="600" y="766.5" width="45" height="27" rx="7" fill="#54dfc5" stroke="none" stroke-width="1"/>
+<text class="en" x="623.2" y="785.4" text-anchor="middle" style="fill:#091320;font-size:15px">B5</text>
+<text class="label" x="658" y="787" style="font-size:21px">Model scheduler</text>
+<text class="body" x="601" y="812" style="font-size:17px">User first, then tasks, then perception.</text>
+<text class="body" x="601" y="834" style="font-size:17px">Loads and unloads models within 12 GB.</text>
+<text class="body" x="601" y="856" style="font-size:17px">One queue for GPU work, one for CPU.</text>
+<text class="example" x="601" y="881" style="fill:#54dfc5;font-size:16px">llama-server  ·  speech  ·  ComfyUI</text>
+</g>
+<g id="B4" data-node="B4" data-status="partly">
+<rect x="981" y="756" width="366" height="140" rx="14" fill="#151f2e" stroke="#40546c" stroke-width="1.4"/>
+<rect x="999" y="766.5" width="45" height="27" rx="7" fill="#54dfc5" stroke="none" stroke-width="1"/>
+<text class="en" x="1022.2" y="785.4" text-anchor="middle" style="fill:#091320;font-size:15px">B4</text>
+<text class="label" x="1057" y="787" style="font-size:21px">Local memory</text>
+<rect x="1295" y="769" width="36" height="23" rx="6" fill="none" stroke="#85bbff" stroke-width="1.5" data-pill=""/>
+<text class="cap" x="1313" y="785.5" text-anchor="middle" style="fill:#85bbff;font-size:14px">X2</text>
+<rect x="1252" y="769" width="36" height="23" rx="6" fill="none" stroke="#54dfc5" stroke-width="1.5" data-pill=""/>
+<text class="cap" x="1270" y="785.5" text-anchor="middle" style="fill:#54dfc5;font-size:14px">B5</text>
+<text class="body" x="1000" y="812" style="font-size:17px">Keeps private history and mood.</text>
+<text class="body" x="1000" y="834" style="font-size:17px">Shares by fixed rules or asks first.</text>
+<text class="body" x="1000" y="856" style="font-size:17px">Later: finds related memories.</text>
+<text class="example" x="1000" y="881" style="fill:#54dfc5;font-size:16px">Qwen3-Embedding-0.6B</text>
+</g>
+<g id="B6" data-node="B6" data-status="built">
+<rect x="1380" y="756" width="366" height="140" rx="14" fill="#151f2e" stroke="#40546c" stroke-width="1.4"/>
+<rect x="1398" y="766.5" width="45" height="27" rx="7" fill="#54dfc5" stroke="none" stroke-width="1"/>
+<text class="en" x="1421.2" y="785.4" text-anchor="middle" style="fill:#091320;font-size:15px">B6</text>
+<text class="label" x="1456" y="787" style="font-size:21px">Tool permissions</text>
+<text class="body" x="1399" y="812" style="font-size:17px">Checks the tool, arguments and expiry.</text>
+<text class="body" x="1399" y="834" style="font-size:17px">Asks on the device in use.</text>
+<text class="body" x="1399" y="856" style="font-size:17px">One approval covers one exact action.</text>
+<text class="example" x="1399" y="881" style="fill:#54dfc5;font-size:16px">One move in a game</text>
+</g>
+<g id="B7" data-node="B7" data-status="built">
+<rect x="582" y="944" width="366" height="140" rx="14" fill="#151f2e" stroke="#40546c" stroke-width="1.4"/>
+<rect x="600" y="954.5" width="45" height="27" rx="7" fill="#54dfc5" stroke="none" stroke-width="1"/>
+<text class="en" x="623.2" y="973.4" text-anchor="middle" style="fill:#091320;font-size:15px">B7</text>
+<text class="label" x="658" y="975" style="font-size:21px">Task runner</text>
+<rect x="896" y="957" width="36" height="23" rx="6" fill="none" stroke="#85bbff" stroke-width="1.5" data-pill=""/>
+<text class="cap" x="914" y="973.5" text-anchor="middle" style="fill:#85bbff;font-size:14px">X1</text>
+<text class="body" x="601" y="1000" style="font-size:17px">Runs skills that outlast a chat turn.</text>
+<text class="body" x="601" y="1022" style="font-size:17px">Saves each step and survives a restart.</text>
+<text class="body" x="601" y="1044" style="font-size:17px">Never repeats an uncertain action.</text>
+<text class="example" x="601" y="1069" style="fill:#54dfc5;font-size:16px">task-42  ·  SQLite journal</text>
+</g>
+<g id="S2" data-node="S2" data-status="partly">
+<rect x="981" y="944" width="765" height="140" rx="14" fill="#151f2e" stroke="#40546c" stroke-width="1.4"/>
+<rect x="999" y="954.5" width="45" height="27" rx="7" fill="#ffc278" stroke="none" stroke-width="1"/>
+<text class="en" x="1022.2" y="973.4" text-anchor="middle" style="fill:#091320;font-size:15px">S2</text>
+<text class="label" x="1057" y="975" style="font-size:21px">Gameplay skill</text>
+<rect x="1694" y="957" width="36" height="23" rx="6" fill="none" stroke="#54dfc5" stroke-width="1.5" data-pill=""/>
+<text class="cap" x="1712" y="973.5" text-anchor="middle" style="fill:#54dfc5;font-size:14px">B5</text>
+<rect x="1651" y="957" width="36" height="23" rx="6" fill="none" stroke="#ffc278" stroke-width="1.5" data-pill=""/>
+<text class="cap" x="1669" y="973.5" text-anchor="middle" style="fill:#ffc278;font-size:14px">S0</text>
+<text class="body" x="1000" y="1000" style="font-size:17px">A skill owns its state and its steps. One move runs in this order:</text>
+<g data-box="">
+<rect x="1000" y="1013" width="134" height="33" rx="8" fill="#1b293b" stroke="#33475f" stroke-width="1.2"/>
+<text class="body" x="1067" y="1035" text-anchor="middle" style="font-size:16px">Ask the game</text>
+</g>
+<text class="body" x="1141.13" y="1035" text-anchor="middle" style="fill:#ffc278;font-size:16px">→</text>
+<g data-box="">
+<rect x="1148.25" y="1013" width="134" height="33" rx="8" fill="#1b293b" stroke="#33475f" stroke-width="1.2"/>
+<text class="body" x="1215.25" y="1035" text-anchor="middle" style="font-size:16px">Choose · B5</text>
+</g>
+<text class="body" x="1289.38" y="1035" text-anchor="middle" style="fill:#ffc278;font-size:16px">→</text>
+<g data-box="">
+<rect x="1296.5" y="1013" width="134" height="33" rx="8" fill="#1b293b" stroke="#33475f" stroke-width="1.2"/>
+<text class="body" x="1363.5" y="1035" text-anchor="middle" style="font-size:16px">Check the rules</text>
+</g>
+<text class="body" x="1437.63" y="1035" text-anchor="middle" style="fill:#ffc278;font-size:16px">→</text>
+<g data-box="">
+<rect x="1444.75" y="1013" width="134" height="33" rx="8" fill="#1b293b" stroke="#33475f" stroke-width="1.2"/>
+<text class="body" x="1511.75" y="1035" text-anchor="middle" style="font-size:16px">Act · B6</text>
+</g>
+<text class="body" x="1585.88" y="1035" text-anchor="middle" style="fill:#ffc278;font-size:16px">→</text>
+<g data-box="">
+<rect x="1593" y="1013" width="134" height="33" rx="8" fill="#1b293b" stroke="#33475f" stroke-width="1.2"/>
+<text class="body" x="1660" y="1035" text-anchor="middle" style="font-size:16px">Confirm, save</text>
+</g>
+<text class="example" x="1000" y="1070" style="fill:#ffc278;font-size:16px">“Good move!” goes to P5 as a remark</text>
+</g>
+<path d="M274 308V377" fill="none" stroke="#ff93aa" stroke-width="2.25" stroke-linejoin="round" marker-end="url(#local-end-rose)"/>
+<text class="cap" x="290" y="350" style="fill:#ff93aa">Timer fires</text>
+<path d="M274 500V569" fill="none" stroke="#ff93aa" stroke-width="2.25" stroke-linejoin="round" marker-end="url(#local-end-rose)"/>
+<text class="cap" x="290" y="542" style="fill:#ff93aa">Local sample</text>
+<path d="M274 692V759" fill="none" stroke="#ff93aa" stroke-width="2.25" stroke-linejoin="round" marker-end="url(#local-end-rose)"/>
+<text class="cap" x="290" y="733" style="fill:#ff93aa">Optional proposal</text>
+<path d="M274 955V909" fill="none" stroke="#ff93aa" stroke-width="2.25" stroke-linejoin="round" marker-end="url(#local-end-rose)"/>
+<text class="cap" x="290" y="934.5" style="fill:#ff93aa">Reminder or remark</text>
+<path d="M92 646H72V272H87" fill="none" stroke="#ff93aa" stroke-width="2.25" stroke-linejoin="round" marker-end="url(#local-end-rose)"/>
+<text class="cap" x="96" y="350" style="fill:#ff93aa">Replan</text>
+<path d="M92 1014H50V234H87" fill="none" stroke="#ff93aa" stroke-width="2.25" stroke-linejoin="round" marker-end="url(#local-end-rose)"/>
+<text class="cap" x="96" y="934.5" style="fill:#ff93aa">Event: check now</text>
+<path d="M456 420H500V326H577" fill="none" stroke="#ff93aa" stroke-width="2.25" stroke-linejoin="round" marker-end="url(#local-end-rose)"/>
+<path d="M582 366H526V462H461" fill="none" stroke="#85bbff" stroke-width="2.25" stroke-linejoin="round" marker-end="url(#local-end-blue)"/>
+<text class="cap" x="506" y="316" style="fill:#ff93aa">Read</text>
+<text class="cap" x="484" y="482" style="fill:#85bbff">Sample</text>
+<path d="M456 806H500V614H577" fill="none" stroke="#ff93aa" stroke-width="2.25" stroke-linejoin="round" marker-end="url(#local-end-rose)"/>
+<text class="cap" x="555" y="604" text-anchor="end" style="fill:#ff93aa">Proposal</text>
+<path d="M456 990H526V852H577" fill="none" stroke="#ff93aa" stroke-width="2.25" stroke-linejoin="round" marker-end="url(#local-end-rose)"/>
+<text class="cap" x="555" y="842" text-anchor="end" style="fill:#ff93aa">Free GPU</text>
+<path d="M582 1046H461" fill="none" stroke="#54dfc5" stroke-width="2.25" stroke-linejoin="round" marker-end="url(#local-end-teal)"/>
+<text class="cap" x="519" y="1036" text-anchor="middle" style="fill:#54dfc5">Remarks</text>
+<path d="M948 345H976" fill="none" stroke="#85bbff" stroke-width="2.25" stroke-linejoin="round" marker-end="url(#local-end-blue)"/>
+<path d="M1347 345H1375" fill="none" stroke="#85bbff" stroke-width="2.25" stroke-linejoin="round" marker-end="url(#local-end-blue)"/>
+<path d="M894 404V569" fill="none" stroke="#85bbff" stroke-width="2.25" stroke-linejoin="round" marker-end="url(#local-end-blue)"/>
+<text class="cap" x="882" y="474" text-anchor="end" style="fill:#85bbff">Input or cancel</text>
+<path d="M928 409V569" fill="none" stroke="#a7bed6" stroke-width="2.25" stroke-linejoin="round" marker-end="url(#local-end-gray)" marker-start="url(#local-start-gray)"/>
+<text class="cap" x="940" y="474" style="fill:#a7bed6">Approval</text>
+<path d="M1080 574V409" fill="none" stroke="#54dfc5" stroke-width="2.25" stroke-linejoin="round" marker-end="url(#local-end-teal)"/>
+<text class="cap" x="1092" y="474" style="fill:#54dfc5">Character cue</text>
+<path d="M1236 409V569" fill="none" stroke="#a7bed6" stroke-width="2.25" stroke-linejoin="round" marker-end="url(#local-end-gray)" marker-start="url(#local-start-gray)"/>
+<text class="cap" x="1248" y="463" style="fill:#a7bed6">Rig abilities</text>
+<text class="cap" x="1248" y="485" style="fill:#a7bed6">New-turn notice</text>
+<path d="M1480 574V409" fill="none" stroke="#54dfc5" stroke-width="2.25" stroke-linejoin="round" marker-end="url(#local-end-teal)"/>
+<text class="cap" x="1492" y="474" style="fill:#54dfc5">Captions</text>
+<path d="M1612 409V569" fill="none" stroke="#a7bed6" stroke-width="2.25" stroke-linejoin="round" marker-end="url(#local-end-gray)" marker-start="url(#local-start-gray)" stroke-dasharray="6 6"/>
+<text class="cap" x="1624" y="463" style="fill:#a7bed6">Audio</text>
+<text class="cap" x="1624" y="485" style="fill:#a7bed6">Playback status</text>
+<path d="M1746 231H1784V548H1773" fill="none" stroke="#85bbff" stroke-width="2.25" stroke-linejoin="round" marker-end="url(#local-end-blue)"/>
+<text class="cap" x="1776" y="508" text-anchor="end" style="fill:#85bbff">Restart</text>
+<path d="M948 633H976" fill="none" stroke="#54dfc5" stroke-width="2.25" stroke-linejoin="round" marker-end="url(#local-end-teal)"/>
+<path d="M1347 633H1375" fill="none" stroke="#54dfc5" stroke-width="2.25" stroke-linejoin="round" marker-end="url(#local-end-teal)"/>
+<path d="M765 724H1563" fill="none" stroke="#54dfc5" stroke-width="2.25" stroke-linejoin="round" data-join=""/>
+<path d="M765 692V751" fill="none" stroke="#54dfc5" stroke-width="2.25" stroke-linejoin="round" marker-end="url(#local-end-teal)"/>
+<path d="M1164 692V751" fill="none" stroke="#54dfc5" stroke-width="2.25" stroke-linejoin="round" marker-end="url(#local-end-teal)"/>
+<path d="M1563 692V724" fill="none" stroke="#54dfc5" stroke-width="2.25" stroke-linejoin="round" data-join=""/>
+<path d="M1563 724V751" fill="none" stroke="#54dfc5" stroke-width="2.25" stroke-linejoin="round" marker-end="url(#local-end-teal)"/>
+<text class="cap" x="964.5" y="715" text-anchor="middle" style="fill:#54dfc5">Typed calls inside one process</text>
+<path d="M964.5 724V920H880V939" fill="none" stroke="#54dfc5" stroke-width="2.25" stroke-linejoin="round" marker-end="url(#local-end-teal)"/>
+<text class="cap" x="868" y="925" text-anchor="end" style="fill:#54dfc5">Start, pause, cancel</text>
+<path d="M948 1014H976" fill="none" stroke="#54dfc5" stroke-width="2.25" stroke-linejoin="round" marker-end="url(#local-end-teal)"/>
+<path d="M1563 944V901" fill="none" stroke="#ffc278" stroke-width="2.25" stroke-linejoin="round" marker-end="url(#local-end-amber)"/>
+<text class="cap" x="1577" y="925" style="fill:#ffc278">Ask before acting</text>
+<text class="note" x="36" y="1136" style="font-size:15px">Line colour shows the sender.</text>
+<path d="M270 1131H314" fill="none" stroke="#a7bed6" stroke-width="2.25" stroke-linejoin="round"/>
+<text class="note" x="322" y="1136" style="font-size:15px">Exists today, at least in part</text>
+<path d="M560 1131H604" fill="none" stroke="#a7bed6" stroke-width="2.25" stroke-linejoin="round" stroke-dasharray="6 6"/>
+<text class="note" x="612" y="1136" style="font-size:15px">Planned or not connected yet</text>
+<rect x="844" y="1119" width="36" height="23" rx="6" fill="none" stroke="#54dfc5" stroke-width="1.5" data-pill=""/>
+<text class="cap" x="862" y="1135.5" text-anchor="middle" style="fill:#54dfc5;font-size:14px">B5</text>
+<text class="note" x="888" y="1136" style="font-size:15px">Uses a model through B5</text>
+<rect x="1086" y="1119" width="36" height="23" rx="6" fill="none" stroke="#85bbff" stroke-width="1.5" data-pill=""/>
+<text class="cap" x="1104" y="1135.5" text-anchor="middle" style="fill:#85bbff;font-size:14px">X1</text>
+<text class="note" x="1130" y="1136" style="font-size:15px">Continues on sheet 01 or 03</text>
+<rect x="1346" y="1119" width="36" height="23" rx="6" fill="none" stroke="#ffc278" stroke-width="1.5" data-pill=""/>
+<text class="cap" x="1364" y="1135.5" text-anchor="middle" style="fill:#ffc278;font-size:14px">S0</text>
+<text class="note" x="1390" y="1136" style="font-size:15px">Follows the skill contract</text>
+</svg>

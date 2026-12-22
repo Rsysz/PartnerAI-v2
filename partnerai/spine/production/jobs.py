@@ -1,0 +1,191 @@
+"""C1 · The queue: what is being made, how far it is, and what the user still has to choose.
+
+    characters/<name>/job.json   beside everything that was made for it
+
+A step counts as finished once job.json says so. Work can stop at any moment and then goes on
+with the same step.
+"""
+
+import re
+import shutil
+import time
+from pathlib import Path
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict
+
+from ..build import read, write
+from . import dressing
+from .painting import Drawing
+
+PERSON = (
+    "paint", "full", "head_box", "head", "plan", "faces", "touchup", "assemble", "propose",
+    "build", "pack",
+)  # fmt: skip
+GARMENT = ("paint", "full", "wear")
+TRIES = 3
+"""How often a person is painted again with other seeds when no rig can be made from a painting."""
+CANDIDATES = 4
+"""Paintings to choose from. One takes about 20 seconds."""
+NAME = re.compile(r"\w[\w ,-]{0,69}")
+
+
+class Garment(BaseModel):
+    """Clothes painted over a finished person, to put on and take off."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    of: str
+    part: str
+    avoid: str = ""
+
+
+class Job(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    costume: str
+    seed: int
+    """Of the first painting in this round."""
+    drawing: Drawing
+    """A copy. Changing `character/drawing.json` later must not mix two people."""
+    garment: Garment | None = None
+    step: str = "paint"
+    done: bool = False
+    tries: int = 0
+    error: str = ""
+    failed: str = ""
+    """The next try paints again from the start. `retry` goes on from this step instead."""
+    choose: bool = False
+    """The user has to pick one of the paintings first."""
+    check: Literal["", "pass", "review"] = ""
+    """`review`: the compiler found a gap so small that a person has to judge it."""
+
+    @property
+    def steps(self) -> tuple[str, ...]:
+        return GARMENT if self.garment else PERSON
+
+    def go_to(self, step: str) -> None:
+        self.step, self.done, self.tries, self.error, self.failed = step, False, 0, "", ""
+
+
+def load(where: Path) -> Job:
+    return Job.model_validate(read(where / "job.json"))
+
+
+def save(where: Path, job: Job) -> None:
+    write(where / "job.json", job.model_dump(mode="json"), sort=False)
+
+
+class Queue:
+    def __init__(self, folder: Path) -> None:
+        self.folder = folder
+
+    def where(self, name: str) -> Path:
+        """The folder of a job that exists."""
+        if not NAME.fullmatch(name) or not (self.folder / name / "job.json").is_file():
+            raise ValueError(f"找不到「{name}」")
+        return self.folder / name
+
+    def new(self, name: str, costume: str, drawing: Drawing, seed: int | None = None) -> Path:
+        if not NAME.fullmatch(name):
+            raise ValueError("名稱只能用文字、數字、空格、逗號和減號，最長 70 個字")
+        where = self.folder / name
+        if where.exists():
+            raise ValueError(f"已經有「{name}」了，請換一個名稱")
+        where.mkdir(parents=True)
+        seed = int(time.time()) % 100000 if seed is None else seed
+        save(where, Job(costume=costume, seed=seed, drawing=drawing))
+        return where
+
+    def dress(self, person: str, name: str, part: str, costume: str, avoid: str = "") -> Path:
+        """Paint clothes for a finished person. The same name again gives four more paintings."""
+        base = load(self.where(person))
+        if base.garment or not base.done:
+            raise ValueError(f"「{person}」不是做好的角色")
+        if part not in dressing.PARTS:
+            raise ValueError(f"只能選 {' 或 '.join(dressing.PARTS)}")
+        if (self.folder / name).exists():
+            where = self.where(name)
+            job = load(where)
+            if not job.garment or (job.garment.of, job.garment.part) != (person, part):
+                raise ValueError(f"「{name}」已經有別的工作")
+            job.costume, job.seed, job.choose = costume, job.seed + CANDIDATES, False
+            (where / "choices.png").unlink(missing_ok=True)
+        else:
+            where = self.new(name, costume, base.drawing)
+            job = load(where)
+        job.garment = Garment(of=person, part=part, avoid=avoid)
+        job.go_to("paint")
+        save(where, job)
+        return where
+
+    def pick(self, name: str, number: int) -> None:
+        where = self.where(name)
+        job = load(where)
+        if not job.choose:
+            raise ValueError(f"「{name}」沒有等你挑圖")
+        if not 1 <= number <= CANDIDATES:
+            raise ValueError(f"請選 1 到 {CANDIDATES} 的編號")
+        choose(where, job.seed + number - 1)
+        job.choose = False
+        job.go_to("full")
+        save(where, job)
+
+    def redo(self, name: str, step: str, drawing: Drawing | None = None) -> None:
+        """`drawing` replaces the description, for example to add a feeling."""
+        where = self.where(name)
+        job = load(where)
+        if step not in job.steps:
+            raise ValueError(f"「{name}」只能重做 {'、'.join(job.steps)}")
+        if job.choose and step != "paint":
+            raise ValueError(f"「{name}」要先用 pick 挑圖")
+        job.drawing, job.choose = drawing or job.drawing, False
+        job.go_to(step)
+        save(where, job)
+
+    def retry(self) -> list[str]:
+        """Everything that failed too often goes on from the step that failed."""
+        names = []
+        for where in self.jobs():
+            job = load(where)
+            if not job.done and job.tries >= TRIES:
+                job.go_to(job.failed)
+                save(where, job)
+                names.append(where.name)
+        return names
+
+    def jobs(self) -> list[Path]:
+        return sorted(path.parent for path in self.folder.glob("*/job.json"))
+
+    def waiting(self) -> list[Path]:
+        """Garments first, because a finished one sends its person back into the queue."""
+        found = [(load(where), where) for where in self.jobs()]
+        ready = [(job, w) for job, w in found if not (job.done or job.choose or job.tries >= TRIES)]
+        return [where for _, where in sorted(ready, key=lambda pair: pair[0].garment is None)]
+
+
+def choose(where: Path, seed: int) -> None:
+    """This painting is the one that gets split."""
+    shutil.copyfile(where / f"paint/{seed}.png", where / "painting.png")
+    config = read(where / "config.json")
+    config["generation"]["seed"] = seed
+    write(where / "config.json", config, sort=False)
+
+
+def wear(person: Path, garment: Path, alias: str, parts: list[str] | None = None) -> None:
+    """Another painting of the same person becomes clothes for the person, whose layers have to
+    be corrected again."""
+    dressing.wear(person, garment, alias, parts)
+    job = load(person)
+    job.go_to("touchup")
+    save(person, job)
+
+
+def state(job: Job) -> str:
+    if job.choose:
+        return "等你挑圖：choices.png"
+    if job.done:
+        return "做好了，接縫要請你看過" if job.check == "review" else "做好了"
+    if job.tries >= TRIES:
+        return f"卡在 {job.failed}，retry 會從那一步接著做"
+    return f"下一步 {job.step}"

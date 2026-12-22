@@ -1,0 +1,277 @@
+"""The commands for the character, from a description to the version in use:
+`python -m partnerai.spine --help`."""
+
+import argparse
+import asyncio
+import os
+import signal
+import sys
+import threading
+from collections.abc import Callable, Sequence
+from datetime import UTC, datetime
+from pathlib import Path
+
+from ..adapters.comfy import Comfy
+from ..app import Config
+from .build import read
+from .library import SHEET, Library
+from .motion import GESTURES
+from .production.dressing import PARTS
+from .production.jobs import PERSON, Queue, load, state, wear
+from .production.judging import Score, judge
+from .production.painting import Drawing, Painter
+from .production.pipeline import make
+from .production.rigc import Runner
+from .production.work import Tools, Work
+from .review import CHANGES, ROOT, review
+from .validation import Document
+
+DRAWING = ROOT / "character/drawing.json"
+
+
+def main(words: list[str] | None = None) -> int:
+    given = _parser().parse_args(words)
+    library, queue = Library(given.data / "library"), Queue(given.data / "characters")
+    try:
+        COMMANDS[given.command](given, library, queue)
+    except (ValueError, OSError) as err:
+        print(f"沒有完成：{err}", file=sys.stderr)
+        return 1
+    return 0
+
+
+# ── C1 and C2 · Making ──
+
+
+def _new(given: argparse.Namespace, _: Library, queue: Queue) -> None:
+    drawing = Drawing.model_validate(read(given.drawing))
+    if given.no_faces:
+        drawing = drawing.model_copy(update={"faces": {}})
+    print(f"排好了：{queue.new(given.name, given.costume, drawing, given.seed)}")
+    print("接著執行 run")
+
+
+def _dress(given: argparse.Namespace, _: Library, queue: Queue) -> None:
+    queue.dress(given.person, given.name, given.part, given.costume, given.avoid)
+    print("排好了，接著執行 run。畫好四張以後請你挑一張")
+
+
+def _pick(given: argparse.Namespace, _: Library, queue: Queue) -> None:
+    queue.pick(given.name, given.number)
+    print(f"用第 {given.number} 張，接著執行 run")
+
+
+def _wear(given: argparse.Namespace, _: Library, queue: Queue) -> None:
+    wear(queue.where(given.person), queue.where(given.other), given.outfit, given.parts)
+    print(f"「{given.person}」加上 {given.outfit}，接著執行 run")
+
+
+def _redo(given: argparse.Namespace, _: Library, queue: Queue) -> None:
+    drawing = Drawing.model_validate(read(given.drawing)) if given.drawing else None
+    queue.redo(given.name, given.step, drawing)
+    print(f"「{given.name}」排回 {given.step}，接著執行 run")
+
+
+def _retry(_: argparse.Namespace, __: Library, queue: Queue) -> None:
+    names = queue.retry()
+    print(f"重新排好 {'、'.join(names)}，接著執行 run" if names else "沒有卡住的工作")
+
+
+def _run(given: argparse.Namespace, library: Library, queue: Queue) -> None:
+    """Everything that waits. A finished person becomes a version with pictures to look at."""
+    config = Config.read(given.data)
+    stopping = threading.Event()
+    signal.signal(signal.SIGINT, lambda *_: stopping.set())
+    seen: set[Path] = set()
+    with Comfy(config.comfy, config.comfy_folder) as comfy:
+        while left := [where for where in queue.waiting() if where not in seen]:
+            where = left[0]
+            seen.add(where)
+            job = load(where)
+            tools = Tools(
+                artist=Painter(comfy, job.drawing),
+                judge=_judge(config),
+                run=Runner(where, stopping.is_set, comfy.address),
+                rigc=config.rigc,
+                comfy=comfy.address,
+            )
+            print(f"{where.name}：{state(job)}", flush=True)
+            if make(Work(where, tools, stopping.is_set)) and not job.garment:
+                _version(library, where)
+            if stopping.is_set():
+                print("停下來了，再執行一次 run 會從同一步接著做")
+                return
+    _list(given, library, queue)
+
+
+def _judge(config: Config) -> Callable[[Sequence[Path]], list[Score]]:
+    """The model only stays loaded while it looks, because everything else here needs its room."""
+
+    async def look(paintings: Sequence[Path]) -> list[Score]:
+        model = config.engines()[-1]
+        if "vision" not in model.abilities:
+            raise ValueError("看臉需要視覺模型，請在 config.toml 填 vision_projector")
+
+        async def ask(messages: list[Document], schema: Document) -> str:
+            return await model.write(messages, schema=schema, temperature=0, max_tokens=200)
+
+        await model.load()
+        try:
+            return await judge(paintings, ask)
+        finally:
+            await model.unload()
+
+    return lambda paintings: asyncio.run(look(paintings))
+
+
+# ── C2, C3, D1 and D2 · Versions ──
+
+
+def _build(given: argparse.Namespace, library: Library, queue: Queue) -> None:
+    project = queue.folder / given.name
+    if not project.is_dir():
+        raise ValueError(f"{queue.folder} 裡沒有「{given.name}」")
+    _version(library, project, given.gesture)
+
+
+def _version(library: Library, project: Path, gestures: Sequence[str] = ()) -> None:
+    version = library.add(project, gestures)
+    manifest, current = library.check(version), library.current
+    print(f"{version[:12]} 建好了")
+    print(f"動作 {len(manifest.animations)} 個：{'、'.join(manifest.animations)}")
+    print(f"表情：{'、'.join(manifest.expressions) or '只有原本的臉'}")
+    print(f"穿搭：{'、'.join(manifest.outfits) or '沒有'}")
+    if current:
+        before = library.check(current.version)
+        old, new = ({*it.animations, *it.expressions, *it.outfits} for it in (before, manifest))
+        if lost := sorted(old - new):
+            print(f"比使用中的版本少了：{'、'.join(lost)}")
+    _pictures(library, version)
+
+
+def _review(given: argparse.Namespace, library: Library, _: Queue) -> None:
+    _pictures(library, library.find(given.version))
+
+
+def _pictures(library: Library, version: str) -> None:
+    changed, folder = review(library, version), library.pictures(version)
+    print(f"所有姿勢：{folder / SHEET}")
+    if changed:
+        print(f"跟使用中的版本不同的 {len(changed)} 個：{folder / CHANGES}")
+    print(f"看過之後：approve {version[:12]}，或 reject {version[:12]} --note 原因")
+
+
+def _decide(given: argparse.Namespace, library: Library, _: Queue) -> None:
+    version, approved = library.find(given.version), given.command == "approve"
+    library.decide(version, approved=approved, note=given.note, now=datetime.now(UTC))
+    print(f"{version[:12]} {'核准了，可以 publish' if approved else '退回了'}")
+
+
+def _publish(given: argparse.Namespace, library: Library, _: Queue) -> None:
+    version = library.find(given.version)
+    library.publish(version)
+    print(f"現在使用 {version[:12]}")
+
+
+def _rollback(_: argparse.Namespace, library: Library, __: Queue) -> None:
+    print(f"回到 {library.roll_back()[:12]}")
+
+
+def _list(_: argparse.Namespace, library: Library, queue: Queue) -> None:
+    for where in queue.jobs():
+        job = load(where)
+        print(f"{where.name}：{state(job)}" + (f"（{job.error}）" if job.error else ""))
+    current = library.current
+    for version in library.versions():
+        decision = library.decision(version)
+        if current and version == current.version:
+            stands = "使用中"
+        elif current and version == current.previous:
+            stands = "上一版"
+        elif decision is None:
+            stands = "還沒看過"
+        else:
+            stands = "核准" if decision.approved else "退回"
+        made_from = library.check(version).source["project"]
+        print(f"{version[:12]}  {stands}  {made_from}  {decision.note if decision else ''}")
+
+
+COMMANDS: dict[str, Callable[[argparse.Namespace, Library, Queue], None]] = {
+    "new": _new,
+    "dress": _dress,
+    "pick": _pick,
+    "wear": _wear,
+    "run": _run,
+    "redo": _redo,
+    "retry": _retry,
+    "build": _build,
+    "review": _review,
+    "approve": _decide,
+    "reject": _decide,
+    "publish": _publish,
+    "rollback": _rollback,
+    "list": _list,
+}
+
+
+def _parser() -> argparse.ArgumentParser:
+    data = Path(os.environ.get("PARTNERAI_DATA") or ROOT / "data")
+    parser = argparse.ArgumentParser(prog="partnerai.spine", description="做出、檢查並換上角色")
+    parser.add_argument(
+        "--data", type=Path, default=data, help="資料夾，裡面有 characters 和 library"
+    )
+    commands = parser.add_subparsers(dest="command", required=True)
+
+    new = commands.add_parser("new", help="排一個新角色，從畫圖開始")
+    new.add_argument("name", help="角色的名稱，也是資料夾的名稱")
+    new.add_argument("costume", help="身上穿什麼，用英文描述")
+    new.add_argument("--drawing", type=Path, default=DRAWING, help="她是誰、用什麼模型畫")
+    new.add_argument("--seed", type=int, help="第一張圖的種子，沒寫就隨機")
+    new.add_argument("--no-faces", action="store_true", help="先不畫表情")
+
+    dress = commands.add_parser("dress", help="替做好的角色畫一件可以穿脫的衣服")
+    dress.add_argument("person", help="做好的角色")
+    dress.add_argument("name", help="這件衣服的名稱。同一個名稱再排一次會另外畫四張")
+    dress.add_argument("part", choices=sorted(PARTS), help="上半身或裙子")
+    dress.add_argument("costume", help="換上以後整身穿什麼，用英文描述")
+    dress.add_argument("--avoid", default="", help="不要出現的東西")
+
+    pick = commands.add_parser("pick", help="從畫好的四件衣服挑一件")
+    pick.add_argument("name")
+    pick.add_argument("number", type=int, help="choices.png 上的編號")
+
+    put_on = commands.add_parser("wear", help="把同一個人另一張圖上的部位變成可以穿脫的衣服")
+    put_on.add_argument("person")
+    put_on.add_argument("other", help="另一張圖，要已經拆完全身")
+    put_on.add_argument("outfit", help="這套衣服的名稱，例如 shoes")
+    put_on.add_argument("parts", nargs="+", help="部位，例如 shoes legwear")
+
+    commands.add_parser("run", help="做完所有排好的工作，角色做好會自動建成版本並畫出所有姿勢")
+    redo = commands.add_parser("redo", help="回到某一步重做")
+    redo.add_argument("name")
+    redo.add_argument("step", choices=[*PERSON, "wear"])
+    redo.add_argument("--drawing", type=Path, help="改用這份描述，例如多加一種表情")
+    commands.add_parser("retry", help="失敗太多次的工作，從失敗的那一步接著做")
+
+    build = commands.add_parser("build", help="重新建出一個版本，不用再畫圖或編譯")
+    build.add_argument("name")
+    build.add_argument(
+        "--gesture", action="append", default=[], choices=sorted(GESTURES), help="重新計算這個動作"
+    )
+    for name, text in (
+        ("review", "畫出所有姿勢，並跟使用中的版本比對"),
+        ("approve", "看過畫面，這個版本可以用"),
+        ("reject", "看過畫面，這個版本不能用"),
+        ("publish", "換上核准過的版本"),
+    ):
+        command = commands.add_parser(name, help=text)
+        command.add_argument("version", help="版本編號的前幾個字，至少六個")
+        if name in ("approve", "reject"):
+            command.add_argument("--note", default="", help="原因或備註")
+    commands.add_parser("rollback", help="回到上一版")
+    commands.add_parser("list", help="列出每個角色做到哪裡，以及所有版本")
+    return parser
+
+
+if __name__ == "__main__":
+    sys.exit(main())

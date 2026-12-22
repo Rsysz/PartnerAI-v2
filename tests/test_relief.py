@@ -1,0 +1,120 @@
+"""C2 · Depth and deformation on small hand-built meshes."""
+
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+import numpy as np
+import pytest
+from PIL import Image
+
+from partnerai.spine.gestures import enliven
+from partnerai.spine.relief import Body, Face, Mesh, height
+from partnerai.spine.weights import Document, _place
+
+
+def test_split_preserves_the_outline_uvs_and_weights() -> None:
+    places = _place([{"name": "root"}, {"name": "right", "parent": "root", "x": 8}])
+    square = {
+        "type": "mesh",
+        "uvs": [0, 0, 1, 0, 1, 1, 0, 1],
+        "triangles": [0, 1, 2, 0, 2, 3],
+        "vertices": [
+            1, 0, 0, 0, 1,
+            1, 1, 0, 0, 1,
+            1, 1, 0, 8, 1,
+            1, 0, 0, 8, 1,
+        ],
+    }  # fmt: skip
+    mesh = Mesh(square, 0, places)
+    mesh.split(3)
+    assert len(mesh.at) == 25 and len(mesh.triangles) == 32
+    rim = mesh.rim()
+    assert len(rim) == 16
+    for a, b in rim:
+        assert np.linalg.norm(mesh.at[a] - mesh.at[b]) == 2
+        assert any(mesh.at[a, i] == mesh.at[b, i] in (0, 8) for i in (0, 1))
+    np.testing.assert_array_equal(mesh.uvs, mesh.at / 8)
+    for (x, _), weights in zip(mesh.at, mesh.weights, strict=True):
+        assert weights.get(0, 0) == 1 - x / 8
+        assert weights.get(1, 0) == x / 8
+    saved = mesh.json()
+    assert saved["hull"] == 16
+    restored = Mesh(saved, 0, places)
+    np.testing.assert_array_equal(restored.at, mesh.at)
+    np.testing.assert_array_equal(restored.uvs, mesh.uvs)
+    assert restored.weights == mesh.weights
+
+
+def test_near_draws_back_to_front_and_keeps_ties_in_order() -> None:
+    mesh = Mesh({"width": 4, "height": 2}, 0, _place([{"name": "root"}]))
+    mesh.grid(2)
+    original = mesh.triangles.copy()
+    mesh.near(np.array([3.0, 1, 0, 3, 1, 0]))
+    assert mesh.triangles == [original[i] for i in (2, 3, 0, 1)]
+    mesh.near(np.zeros(6))
+    assert mesh.triangles == [original[i] for i in (2, 3, 0, 1)]
+
+
+def test_zero_turn_leaves_face_and_torso_in_place() -> None:
+    points = np.array([[-20.0, 0], [20, 0], [0, -25], [0, 15], [1, -5]])
+    face = Face([np.array([-8.0, 0]), np.array([8.0, 0])], points)
+    u, v = face.seat(points)
+    z = face.skin(u, v)
+    np.testing.assert_array_equal(face.move(u, v, z, 0, 0), np.zeros_like(points))
+    body = Body(np.array([0.0, -25]), np.array([0.0, 5]), [], 1, points)
+    depth = body.depth(points, body.rows, body.half)
+    move, scale = body.twist(points, depth, 0)
+    np.testing.assert_array_equal(move, np.zeros_like(points))
+    np.testing.assert_array_equal(scale, np.ones(len(points)))
+    # Bend uses a tiny angle to avoid 0/0. The exported pose rounds back to rest.
+    move, scale = body.bend(points, depth, 0)
+    np.testing.assert_array_equal(np.round(move, 3), np.zeros_like(points))
+    np.testing.assert_array_equal(np.round(scale, 4), np.ones(len(points)))
+
+
+def test_enliven_adds_controls_in_place_and_leaves_the_picture_alone() -> None:
+    atlas = "skeleton.png\nface\nbounds:0,0,48,48\ntopwear\nbounds:0,48,48,48"
+    rig: Document = {
+        "bones": [
+            {"name": "root"},
+            {"name": "hip", "parent": "root"},
+            {"name": "chest", "parent": "hip", "y": 24},
+            {"name": "head", "parent": "chest", "y": 48},
+            {"name": "eye_r", "parent": "head", "x": -8},
+            {"name": "eye_l", "parent": "head", "x": 8},
+        ],
+        "slots": [
+            {"name": "topwear", "bone": "chest", "attachment": "topwear"},
+            {"name": "face", "bone": "head", "attachment": "face"},
+        ],
+        "skins": [
+            {
+                "name": "default",
+                "attachments": {
+                    name: {name: {"width": 48, "height": 48}} for name in ("topwear", "face")
+                },
+            }
+        ],
+        "constraints": [{"type": "ik"}],
+        "animations": {"bow": {"bones": {}}},
+    }
+    with TemporaryDirectory() as folder:
+        picture = Path(folder) / "skeleton.png"
+        Image.new("RGBA", (48, 96), "white").save(picture)
+        before = picture.read_bytes()
+        assert enliven(rig, atlas, picture, None) == ["alive", "nod", "jump"]
+        assert list(Path(folder).iterdir()) == [picture] and picture.read_bytes() == before
+    assert height(rig) == pytest.approx(96)
+    assert rig["animations"]["bow"] == {"bones": {}}
+    assert [bone["name"] for bone in rig["bones"][-2:]] == ["head_aim", "body_aim"]
+    assert rig["constraints"][-1] == {"type": "ik"}
+    clip = rig["animations"]["head_x"]
+    keys = clip["attachments"]["default"]["face"]["face"]["deform"]
+    assert keys[4] == {"time": 0.5}
+    assert keys[0]["vertices"][8] == -keys[-1]["vertices"][8] != 0
+
+
+def test_missing_face_skips_the_picture_and_the_book() -> None:
+    rig: Document = {"bones": [{"name": "root"}], "slots": []}
+    assert enliven(rig, "", Path("absent.png"), None) == []
+    assert rig == {"bones": [{"name": "root"}], "slots": []}

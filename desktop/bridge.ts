@@ -1,0 +1,68 @@
+/** What the main process and its two windows tell each other. Python's messages are in contracts.ts. */
+import type {CharacterCue, RigAbilities} from './contracts';
+import type {Line} from './input/conversation';
+import type {Question} from './input/questions';
+
+export interface SlotSet {
+  slots?: Record<string, string>;
+  hides?: string[];
+}
+
+/** The files of one published character. */
+export interface Bundle {
+  version: string;
+  skeleton: object;
+  atlas: string;
+  texture: Uint8Array;
+  sets: Record<string, SlotSet>;
+  bust: number;
+  /** Animations that Python wrote into the rig to be added on top of idling. */
+  gestures: string[];
+}
+
+export type Cue = Pick<CharacterCue, 'emotion' | 'animation' | 'outfit'>;
+export type Abilities = Omit<RigAbilities, 'type' | 'schema_version'>;
+
+export type ToPet =
+  /** Without a bundle the built-in figure appears. */
+  | {type: 'load'; bundle: Bundle | null; worn: string[]}
+  /** Somebody begins to speak, so whatever was going on is over. */
+  | {type: 'begin'}
+  | {type: 'cue'; cue: Cue}
+  | {type: 'say'; text: string; final: boolean}
+  | {type: 'quiet'}
+  /** Something the program has to tell. She does not say it herself. */
+  | {type: 'note'; text: string}
+  | {type: 'ask'; question: Question | null}
+  | {type: 'wear'; name: string; on: boolean}
+  | {type: 'still'; on: boolean}
+  /** Take one picture of exactly this source. */
+  | {type: 'look'; id: string; media: string};
+
+export type FromPet =
+  | {type: 'ready'}
+  | {type: 'loaded'; abilities: Abilities}
+  | {type: 'broken'; version: string; problem: string}
+  | {type: 'touched'; animation: string | null}
+  | {type: 'worn'; outfits: string[]}
+  | {type: 'answer'; id: string; approved: boolean}
+  /** A JPEG in Base64, or null when the source does not exist any more. */
+  | {type: 'seen'; id: string; image: string | null; problem: string | null}
+  | {type: 'size'; width: number; height: number}
+  | {type: 'zoom'; zoom: number}
+  | {type: 'through'; on: boolean}
+  | {type: 'drag'; phase: 'start' | 'move' | 'end'}
+  | {type: 'menu'};
+
+export type ToChat =
+  | {type: 'lines'; lines: Line[]}
+  | {type: 'line'; line: Line}
+  | {type: 'status'; text: string; busy: boolean};
+
+export type FromChat = {type: 'ready'} | {type: 'say'; text: string} | {type: 'stop'};
+
+/** What the preload script gives a window. */
+export interface Partner<In, Out> {
+  send(message: Out): void;
+  listen(take: (message: In) => void): void;
+}

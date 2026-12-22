@@ -1,0 +1,1888 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PartnerAI v2 | Architecture</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark}
+body{margin:0;background:#080d15;color:#e0e9f5;font:16px/1.45 "Segoe UI",Arial,sans-serif}
+main{max-width:2140px;margin:auto;padding:14px 18px 18px}
+nav,.actions,header{display:flex;align-items:center;flex-wrap:wrap;gap:9px}
+nav{padding:0 0 12px;gap:8px}
+nav .row{display:flex;align-items:center;gap:7px;flex-wrap:wrap;width:100%}
+nav .row strong{width:92px;font-size:13px;font-weight:600;color:#a9bcd1}
+button{font:inherit;font-size:14.5px;color:inherit;cursor:pointer;border-radius:9px;padding:6px 11px;border:1px solid #344761;background:#131e2e}
+button:enabled:hover{border-color:#63e0c9;color:#a6efdf}
+button[aria-pressed=true],button[aria-pressed=true]:hover{background:#63e0c9;color:#081621;border-color:#63e0c9}
+button:focus-visible{outline:3px solid #9bc7ff;outline-offset:2px}
+.row:first-child button:not([aria-pressed=true]).current{border-color:#54dfc5;color:#87edda}
+#zoom{margin-left:auto}
+section{display:grid;grid-template-columns:minmax(0,1fr) clamp(332px,25vw,430px);gap:16px;align-items:start}
+.map{border-radius:16px;background:#0b1019;overflow:auto}
+.sheet[hidden],[data-part][hidden],#example[hidden]{display:none}
+.sheet svg{display:block;color-scheme:dark;width:max(145%,1800px);height:auto}
+.map.fit{overflow:hidden}
+.map.fit svg{width:100%;max-height:calc(100vh - 146px)}
+@media screen{.map:not(.fit){max-height:calc(100vh - 146px)}}
+svg g[data-node]{cursor:pointer;transition:opacity .12s}
+svg g[data-node].muted{opacity:.4}
+svg g[data-node]:hover,svg g[data-node]:focus,svg g[data-node].selected{opacity:1;outline:none}
+svg g[data-node]:hover>rect:first-child,svg g[data-node]:focus>rect:first-child,svg g.selected>rect:first-child{stroke:#f2f7ff;stroke-width:3.2;fill:#223149}
+aside{border-radius:16px;background:#121d2b;border:1px solid #293b53;padding:18px 20px;position:sticky;top:12px;max-height:calc(100vh - 26px);overflow:auto}
+header{color:#a9bcd1;font-size:14px}
+#code{color:#091320;background:#85bbff;padding:3px 12px;border-radius:7px;font-weight:700}
+#status{border:1.5px solid #5d7590;border-radius:7px;padding:1px 8px;font-size:12.5px;color:#d0deef}
+#status.planned{border-style:dashed;border-color:#8fa6bf}
+#progress{margin-left:auto;font-variant-numeric:tabular-nums}
+h1{font-size:23px;line-height:1.25;margin:12px 0 6px}
+h2{font-size:14px;color:#54dfc5;margin:14px 0 3px}
+p{margin:6px 0 12px;overflow-wrap:anywhere}
+#intro{color:#d0deef}
+#example{background:#1d2c40;padding:9px 11px;border-radius:8px;font-size:15px;font-weight:600;margin-top:7px}
+#example span{font-weight:400;color:#a9bcd1;margin-right:7px}
+#example b{font-weight:600}
+#source{display:block;font-size:13px;font-weight:400;color:#a9bcd1;margin-top:4px}
+#source:empty{display:none}
+.actions button{flex:1;white-space:nowrap}
+.actions button:disabled{opacity:.45;cursor:default}
+[data-part=decide]{background:#2b2438;border-radius:10px;padding:10px 12px;margin-top:14px}
+[data-part=decide] h2{color:#c9abff;margin:0 0 3px}
+[data-part=test]{background:#113039;border-radius:10px;padding:10px 12px;margin-top:14px}
+[data-part=test] h2{margin-top:0}
+[data-part] p{margin:0}
+footer{margin:14px 2px 0;color:#a9bcd1;font-size:14px}
+@media screen and (max-width:1100px){
+ main{padding:10px}
+ section{display:flex;flex-direction:column}
+ .map,aside{width:100%}
+ .map.fit svg{max-height:none}
+ .map:not(.fit){max-height:48vh}
+ aside{position:static;max-height:none}
+ nav{position:sticky;top:0;background:#080d15;z-index:2;padding:7px 0}
+ nav .row:nth-child(2){flex-wrap:nowrap;overflow:auto;white-space:nowrap;padding:2px 0;scrollbar-width:thin}
+ nav .row strong{display:none}
+ button{padding:6px 10px}
+}
+@media screen and (max-width:620px){
+ .map:not(.fit){max-height:43vh}
+ .sheet svg{width:min(1630px,360vw)}
+ aside{padding:16px}
+ nav .row{gap:5px}
+ nav .row:first-child button{padding:6px 7px;font-size:13px}
+}
+@media print{
+ *{print-color-adjust:exact}
+ body,main{background:#0b1019;margin:0;padding:0}
+ aside,nav,footer{display:none}
+ section{display:block}
+ .map{max-height:none!important;overflow:visible;border-radius:0}
+ .sheet[hidden]{display:block}
+ .sheet:not(:last-child){break-after:page}
+ .sheet svg,.map.fit svg{width:100%;max-height:276mm}
+ svg g[data-node]{opacity:1!important}
+ svg g.selected>rect:first-child{stroke:#40546c;stroke-width:1.4;fill:#151f2e}
+ @page{size:A3 landscape;margin:9mm}
+}
+</style>
+<main>
+<nav aria-label="Architecture views and walkthroughs">
+<div class="row"><strong>View</strong><button data-flow="system">System overview</button><button data-flow="local">Local runtime</button><button data-flow="spine">Spine production</button><button id="zoom" aria-pressed="false">Zoom in</button></div>
+<div class="row"><strong>Walkthrough</strong><button data-flow="memory">Shared memory</button><button data-flow="todo">Shared to-do</button><button data-flow="game">Gameplay</button><button data-flow="calendar">Calendar</button><button data-flow="approval">Remote approval</button><button data-flow="observe">Autonomous perception</button><button data-flow="reminder">Reminder</button><button data-flow="models">Model examples</button><button data-flow="talk">Conversation</button><button data-flow="interrupt">Interruption</button><button data-flow="tools">Desktop tools</button><button data-flow="recover">Crash recovery</button><button data-flow="build">Character build</button></div>
+</nav>
+<section>
+<div class="map fit">
+<div id="system-map" class="sheet" hidden><svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1360" viewBox="0 0 1600 1360" role="group" aria-labelledby="system-title system-description">
+<title id="system-title">PartnerAI v2 | MUSE and the local agent</title>
+<desc id="system-description">MUSE and the local PC each have an agent, a PartnerAI endpoint, a skill and tools. The two endpoints exchange tasks, memory and presence through shared interfaces. Messages travel over a direct link that MUSE opens, or wait in a relay until the other side runs. The PC does not open connections to MUSE. A skill contract says which side runs each skill. Dashed lines are planned or not connected yet. A panel lists the five decisions of 22 December 2026.</desc>
+<defs>
+<style>
+text{font-family:Arial,"Segoe UI",sans-serif;fill:#f0f5fd}
+.en{font-family:Arial,sans-serif;letter-spacing:1.4px;font-weight:bold}
+.cap{font-size:15px;font-weight:700;letter-spacing:.3px}
+.head{font-weight:700;font-size:24px}
+.label{font-weight:700;font-size:21px}
+.example{font-size:16px;font-weight:600}
+.body{font-size:17px;fill:#c9d5e5}
+.note{font-size:16px;fill:#a9bcd1}
+</style>
+<marker id="system-end-teal" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto" viewBox="0 0 8 8"><path d="M0 0 L8 4 L0 8 Z" fill="#54dfc5"/></marker>
+<marker id="system-end-purple" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto" viewBox="0 0 8 8"><path d="M0 0 L8 4 L0 8 Z" fill="#c9abff"/></marker>
+</defs>
+<rect x="0" y="0" width="1600" height="1360" rx="0" fill="#0b1019" stroke="none" stroke-width="1"/>
+<rect x="0" y="0" width="1600" height="112" rx="0" fill="#101c2d" stroke="none" stroke-width="1"/>
+<text class="en" x="36" y="28" style="fill:#9ddcdc;font-size:16px">PARTNERAI    /    V2     +     SYSTEM OVERVIEW     /     01 OF 03</text>
+<text class="head" x="34" y="69" style="fill:#fff;font-size:38px">MUSE &amp; the local PartnerAI agent</text>
+<text class="body" x="36" y="99" style="font-size:19px">Both agents start with the same character profile, develop independently and share approved facts and experiences.</text>
+<text class="en" x="1564" y="42" text-anchor="end" style="fill:#bcebe6;font-size:16px">BASELINE 05    /    DECISIONS ADOPTED</text>
+<text class="note" x="1564" y="82" text-anchor="end" style="fill:#d3e1ee;font-size:18px">22 DEC 2026     ·     Based on 9ad7936</text>
+<rect x="32" y="132" width="476" height="978" rx="20" fill="#261f39" stroke="none" stroke-width="1"/>
+<rect x="54" y="152" width="5" height="24" rx="2" fill="#c9abff" stroke="none" stroke-width="1"/>
+<text class="head" x="73" y="172" style="fill:#c9abff">MUSE  /  Meta’s personal agent</text>
+<rect x="562" y="132" width="476" height="978" rx="20" fill="#13263e" stroke="none" stroke-width="1"/>
+<rect x="584" y="152" width="5" height="24" rx="2" fill="#85bbff" stroke="none" stroke-width="1"/>
+<text class="head" x="603" y="172" style="fill:#85bbff">Shared interfaces</text>
+<rect x="1092" y="132" width="476" height="978" rx="20" fill="#0d2b2e" stroke="none" stroke-width="1"/>
+<rect x="1114" y="152" width="5" height="24" rx="2" fill="#54dfc5" stroke="none" stroke-width="1"/>
+<text class="head" x="1133" y="172" style="fill:#54dfc5">Local PC  /  PartnerAI</text>
+<g id="system-M1" data-node="M1" data-status="external">
+<rect x="54" y="190" width="432" height="118" rx="14" fill="#151f2e" stroke="#40546c" stroke-width="1.4"/>
+<rect x="72" y="200.5" width="45" height="27" rx="7" fill="#c9abff" stroke="none" stroke-width="1"/>
+<text class="en" x="95.2" y="219.4" text-anchor="middle" style="fill:#091320;font-size:15px">M1</text>
+<text class="label" x="130" y="221" style="font-size:23px">MUSE agent</text>
+<text class="body" x="73" y="247" style="font-size:18px">Runs when the user chats or a schedule fires.</text>
+<text class="body" x="73" y="270" style="font-size:18px">Keeps its own personality and memory.</text>
+<text class="example" x="73" y="295" style="fill:#c9abff;font-size:17px">“Play a round on my PC.”</text>
+</g>
+<g id="system-S0" data-node="S0" data-status="built">
+<rect x="584" y="190" width="432" height="118" rx="14" fill="#151f2e" stroke="#40546c" stroke-width="1.4"/>
+<rect x="602" y="200.5" width="45" height="27" rx="7" fill="#ffc278" stroke="none" stroke-width="1"/>
+<text class="en" x="625.2" y="219.4" text-anchor="middle" style="fill:#091320;font-size:15px">S0</text>
+<text class="label" x="660" y="221" style="font-size:23px">Skill contract</text>
+<text class="body" x="603" y="247" style="font-size:18px">Says which side runs a skill, its inputs,</text>
+<text class="body" x="603" y="270" style="font-size:18px">permissions and approval rule.</text>
+<text class="example" x="603" y="295" style="fill:#ffc278;font-size:17px">skill_id  ·  executor  ·  catalog version</text>
+</g>
+<g id="system-L1" data-node="L1" data-status="built">
+<rect x="1114" y="190" width="432" height="118" rx="14" fill="#151f2e" stroke="#40546c" stroke-width="1.4"/>
+<rect x="1132" y="200.5" width="45" height="27" rx="7" fill="#54dfc5" stroke="none" stroke-width="1"/>
+<text class="en" x="1155.2" y="219.4" text-anchor="middle" style="fill:#091320;font-size:15px">L1</text>
+<text class="label" x="1190" y="221" style="font-size:23px">Local agent</text>
+<text class="body" x="1133" y="247" style="font-size:18px">Handles chat and autonomous perception.</text>
+<text class="body" x="1133" y="270" style="font-size:18px">Runs a local skill or asks MUSE.</text>
+<text class="example" x="1133" y="295" style="fill:#54dfc5;font-size:17px">Qwen3.5-9B  ·  authorized windows</text>
+</g>
+<g id="system-M3" data-node="M3" data-status="partly">
+<rect x="54" y="350" width="432" height="422" rx="14" fill="#151f2e" stroke="#40546c" stroke-width="1.4"/>
+<rect x="72" y="360.5" width="45" height="27" rx="7" fill="#c9abff" stroke="none" stroke-width="1"/>
+<text class="en" x="95.2" y="379.4" text-anchor="middle" style="fill:#091320;font-size:15px">M3</text>
+<text class="label" x="130" y="381" style="font-size:23px">PartnerAI Skill</text>
+<text class="body" x="73" y="407" style="font-size:17px">The MUSE half. A schedule checks the relay.</text>
+<g data-box="">
+<rect x="68" y="422" width="404" height="104" rx="10" fill="#1b293b" stroke="#33475f" stroke-width="1.2"/>
+<text class="label" x="82" y="450" style="font-size:18px">Task journal</text>
+<text class="body" x="82" y="477" style="font-size:17px">Requests sent to the PC and tasks</text>
+<text class="body" x="82" y="499" style="font-size:17px">running here, each with its last status.</text>
+</g>
+<g data-box="">
+<rect x="68" y="538" width="404" height="104" rx="10" fill="#1b293b" stroke="#33475f" stroke-width="1.2"/>
+<text class="label" x="82" y="566" style="font-size:18px">Shared records</text>
+<text class="body" x="82" y="593" style="font-size:17px">Facts and experiences MUSE may use.</text>
+<text class="body" x="82" y="615" style="font-size:17px">Its own memory files stay untouched.</text>
+</g>
+<g data-box="">
+<rect x="68" y="654" width="404" height="104" rx="10" fill="#1b293b" stroke="#33475f" stroke-width="1.2"/>
+<text class="label" x="82" y="682" style="font-size:18px">Sent log</text>
+<text class="body" x="82" y="709" style="font-size:17px">What MUSE already told the user, so</text>
+<text class="body" x="82" y="731" style="font-size:17px">the PC does not say it again.</text>
+</g>
+</g>
+<g id="system-L3" data-node="L3" data-status="built">
+<rect x="1114" y="350" width="432" height="422" rx="14" fill="#151f2e" stroke="#40546c" stroke-width="1.4"/>
+<rect x="1132" y="360.5" width="45" height="27" rx="7" fill="#54dfc5" stroke="none" stroke-width="1"/>
+<text class="en" x="1155.2" y="379.4" text-anchor="middle" style="fill:#091320;font-size:15px">L3</text>
+<text class="label" x="1190" y="381" style="font-size:23px">Local endpoint</text>
+<text class="body" x="1133" y="407" style="font-size:17px">The PC half. Sheet 02 shows the details.</text>
+<g data-box="">
+<rect x="1128" y="422" width="404" height="104" rx="10" fill="#1b293b" stroke="#33475f" stroke-width="1.2"/>
+<rect x="1142" y="433" width="36" height="23" rx="7" fill="#54dfc5" stroke="none" stroke-width="1"/>
+<text class="en" x="1160.7" y="449.36" text-anchor="middle" style="fill:#091320;font-size:13.5px">B7</text>
+<text class="label" x="1188" y="450" style="font-size:18px">Task runner</text>
+<text class="body" x="1142" y="477" style="font-size:17px">Checks sender, skill and permission.</text>
+<text class="body" x="1142" y="499" style="font-size:17px">The same task never runs twice.</text>
+</g>
+<g data-box="">
+<rect x="1128" y="538" width="404" height="104" rx="10" fill="#1b293b" stroke="#33475f" stroke-width="1.2"/>
+<rect x="1142" y="549" width="36" height="23" rx="7" fill="#54dfc5" stroke="none" stroke-width="1"/>
+<text class="en" x="1160.7" y="565.36" text-anchor="middle" style="fill:#091320;font-size:13.5px">B4</text>
+<text class="label" x="1188" y="566" style="font-size:18px">Local memory</text>
+<text class="body" x="1142" y="593" style="font-size:17px">Private history and mood stay here. Shares</text>
+<text class="body" x="1142" y="615" style="font-size:17px">to-dos and milestones, asks for the rest.</text>
+</g>
+<g data-box="">
+<rect x="1128" y="654" width="404" height="104" rx="10" fill="#1b293b" stroke="#33475f" stroke-width="1.2"/>
+<rect x="1142" y="665" width="36" height="23" rx="7" fill="#ff93aa" stroke="none" stroke-width="1"/>
+<text class="en" x="1160.7" y="681.36" text-anchor="middle" style="fill:#091320;font-size:13.5px">P4</text>
+<text class="label" x="1188" y="682" style="font-size:18px">Interruption policy</text>
+<text class="body" x="1142" y="709" style="font-size:17px">Decides when the character may speak.</text>
+<text class="body" x="1142" y="731" style="font-size:17px">Skips what MUSE already said.</text>
+</g>
+</g>
+<text class="cap" x="586" y="377" style="fill:#85bbff">WHAT THE TWO SIDES EXCHANGE</text>
+<text class="note" x="586" y="402">Same messages on both sides. No central server.</text>
+<g id="system-X1" data-node="X1" data-status="built">
+<rect x="584" y="422" width="432" height="104" rx="14" fill="#151f2e" stroke="#40546c" stroke-width="1.4"/>
+<rect x="602" y="430.5" width="45" height="27" rx="7" fill="#85bbff" stroke="none" stroke-width="1"/>
+<text class="en" x="625.2" y="449.4" text-anchor="middle" style="fill:#091320;font-size:15px">X1</text>
+<text class="label" x="660" y="451" style="font-size:21px">Task exchange</text>
+<rect x="964" y="435" width="36" height="23" rx="6" fill="none" stroke="#a7bed6" stroke-width="1.5" data-pill=""/>
+<text class="cap" x="982" y="451.5" text-anchor="middle" style="fill:#a7bed6;font-size:14px">T2</text>
+<rect x="921" y="435" width="36" height="23" rx="6" fill="none" stroke="#a7bed6" stroke-width="1.5" data-pill=""/>
+<text class="cap" x="939" y="451.5" text-anchor="middle" style="fill:#a7bed6;font-size:14px">T1</text>
+<text class="body" x="603" y="475" style="font-size:17px">Request, progress, approval, pause, cancel</text>
+<text class="body" x="603" y="496" style="font-size:17px">and result. A failure gives its reason.</text>
+<text class="example" x="603" y="517" style="fill:#85bbff;font-size:16px">requester + task_id  ·  status  ·  reason</text>
+</g>
+<g id="system-X2" data-node="X2" data-status="built">
+<rect x="584" y="538" width="432" height="104" rx="14" fill="#151f2e" stroke="#40546c" stroke-width="1.4"/>
+<rect x="602" y="546.5" width="45" height="27" rx="7" fill="#85bbff" stroke="none" stroke-width="1"/>
+<text class="en" x="625.2" y="565.4" text-anchor="middle" style="fill:#091320;font-size:15px">X2</text>
+<text class="label" x="660" y="567" style="font-size:21px">Memory exchange</text>
+<rect x="964" y="551" width="36" height="23" rx="6" fill="none" stroke="#a7bed6" stroke-width="1.5" data-pill=""/>
+<text class="cap" x="982" y="567.5" text-anchor="middle" style="fill:#a7bed6;font-size:14px">T2</text>
+<text class="body" x="603" y="591" style="font-size:17px">Either side can correct or withdraw a fact.</text>
+<text class="body" x="603" y="612" style="font-size:17px">Each agent interprets experiences itself.</text>
+<text class="example" x="603" y="633" style="fill:#85bbff;font-size:16px">“Interview on Friday”  ·  “First rig done”</text>
+</g>
+<g id="system-X3" data-node="X3" data-status="built">
+<rect x="584" y="654" width="432" height="104" rx="14" fill="#151f2e" stroke="#40546c" stroke-width="1.4"/>
+<rect x="602" y="662.5" width="45" height="27" rx="7" fill="#85bbff" stroke="none" stroke-width="1"/>
+<text class="en" x="625.2" y="681.4" text-anchor="middle" style="fill:#091320;font-size:15px">X3</text>
+<text class="label" x="660" y="683" style="font-size:21px">Presence &amp; initiative</text>
+<rect x="964" y="667" width="36" height="23" rx="6" fill="none" stroke="#a7bed6" stroke-width="1.5" data-pill=""/>
+<text class="cap" x="982" y="683.5" text-anchor="middle" style="fill:#a7bed6;font-size:14px">T2</text>
+<rect x="921" y="667" width="36" height="23" rx="6" fill="none" stroke="#a7bed6" stroke-width="1.5" data-pill=""/>
+<text class="cap" x="939" y="683.5" text-anchor="middle" style="fill:#a7bed6;font-size:14px">T1</text>
+<text class="body" x="603" y="707" style="font-size:17px">Where the user is and who has already spoken,</text>
+<text class="body" x="603" y="728" style="font-size:17px">so only one side starts a conversation.</text>
+<text class="example" x="603" y="749" style="fill:#85bbff;font-size:16px">active  ·  full screen  ·  away</text>
+</g>
+<g id="system-S1" data-node="S1" data-status="partly">
+<rect x="54" y="814" width="432" height="118" rx="14" fill="#151f2e" stroke="#40546c" stroke-width="1.4"/>
+<rect x="72" y="824.5" width="45" height="27" rx="7" fill="#ffc278" stroke="none" stroke-width="1"/>
+<text class="en" x="95.2" y="843.4" text-anchor="middle" style="fill:#091320;font-size:15px">S1</text>
+<text class="label" x="130" y="845" style="font-size:23px">Calendar skill</text>
+<rect x="434" y="827" width="36" height="23" rx="6" fill="none" stroke="#ffc278" stroke-width="1.5" data-pill=""/>
+<text class="cap" x="452" y="843.5" text-anchor="middle" style="fill:#ffc278;font-size:14px">S0</text>
+<text class="body" x="73" y="871" style="font-size:18px">Owns the lookup and validates the date.</text>
+<text class="body" x="73" y="894" style="font-size:18px">Returns only the requested details.</text>
+<text class="example" x="73" y="919" style="fill:#ffc278;font-size:17px">calendar.lookup  ·  MUSE</text>
+</g>
+<g id="system-M2" data-node="M2" data-status="external">
+<rect x="54" y="974" width="432" height="118" rx="14" fill="#151f2e" stroke="#40546c" stroke-width="1.4"/>
+<rect x="72" y="984.5" width="45" height="27" rx="7" fill="#c9abff" stroke="none" stroke-width="1"/>
+<text class="en" x="95.2" y="1003.4" text-anchor="middle" style="fill:#091320;font-size:15px">M2</text>
+<text class="label" x="130" y="1005" style="font-size:23px">MUSE tools</text>
+<text class="body" x="73" y="1031" style="font-size:18px">Use the account connected to MUSE.</text>
+<text class="body" x="73" y="1054" style="font-size:18px">Sentinel allows, refuses or asks the user.</text>
+<text class="example" x="73" y="1079" style="fill:#c9abff;font-size:17px">google_calendar  ·  list events</text>
+</g>
+<g id="system-S2" data-node="S2" data-status="partly">
+<rect x="1114" y="814" width="432" height="118" rx="14" fill="#151f2e" stroke="#40546c" stroke-width="1.4"/>
+<rect x="1132" y="824.5" width="45" height="27" rx="7" fill="#ffc278" stroke="none" stroke-width="1"/>
+<text class="en" x="1155.2" y="843.4" text-anchor="middle" style="fill:#091320;font-size:15px">S2</text>
+<text class="label" x="1190" y="845" style="font-size:23px">Gameplay skill</text>
+<rect x="1494" y="827" width="36" height="23" rx="6" fill="none" stroke="#ffc278" stroke-width="1.5" data-pill=""/>
+<text class="cap" x="1512" y="843.5" text-anchor="middle" style="fill:#ffc278;font-size:14px">S0</text>
+<text class="body" x="1133" y="871" style="font-size:18px">Tracks the match, rules and legal moves.</text>
+<text class="body" x="1133" y="894" style="font-size:18px">Confirms each move and saves progress.</text>
+<text class="example" x="1133" y="919" style="fill:#ffc278;font-size:17px">game.play  ·  Local PC</text>
+</g>
+<g id="system-L2" data-node="L2" data-status="built">
+<rect x="1114" y="974" width="432" height="118" rx="14" fill="#151f2e" stroke="#40546c" stroke-width="1.4"/>
+<rect x="1132" y="984.5" width="45" height="27" rx="7" fill="#54dfc5" stroke="none" stroke-width="1"/>
+<text class="en" x="1155.2" y="1003.4" text-anchor="middle" style="fill:#091320;font-size:15px">L2</text>
+<text class="label" x="1190" y="1005" style="font-size:23px">Local services</text>
+<text class="body" x="1133" y="1031" style="font-size:18px">Read granted inputs and run inference.</text>
+<text class="body" x="1133" y="1054" style="font-size:18px">Check actions before game or OS access.</text>
+<text class="example" x="1133" y="1079" style="fill:#54dfc5;font-size:17px">P2  ·  B5  ·  B6  /  Spine playback via A3</text>
+</g>
+<text class="note" x="800" y="791" text-anchor="middle">Text inside a message is data. It cannot start a tool.</text>
+<text class="cap" x="586" y="832" style="fill:#a7bed6">HOW IT TRAVELS</text>
+<text class="note" x="1016" y="832" text-anchor="end">Arrows start at the side that connects.</text>
+<g id="system-T1" data-node="T1" data-status="partly">
+<rect x="584" y="846" width="432" height="76" rx="14" fill="#151f2e" stroke="#40546c" stroke-width="1.4"/>
+<rect x="602" y="852.5" width="45" height="27" rx="7" fill="#a7bed6" stroke="none" stroke-width="1"/>
+<text class="en" x="625.2" y="871.4" text-anchor="middle" style="fill:#091320;font-size:15px">T1</text>
+<text class="label" x="660" y="873" style="font-size:19px">Direct link</text>
+<text class="body" x="603" y="894" style="font-size:16px">MUSE opens it while the PC is awake.</text>
+<text class="example" x="603" y="913" style="fill:#a7bed6;font-size:15px">WebSocket over Tailscale  ·  tested on loopback</text>
+</g>
+<g id="system-T2" data-node="T2" data-status="partly">
+<rect x="584" y="931" width="432" height="76" rx="14" fill="#151f2e" stroke="#40546c" stroke-width="1.4"/>
+<rect x="602" y="937.5" width="45" height="27" rx="7" fill="#a7bed6" stroke="none" stroke-width="1"/>
+<text class="en" x="625.2" y="956.4" text-anchor="middle" style="fill:#091320;font-size:15px">T2</text>
+<text class="label" x="660" y="958" style="font-size:19px">Relay</text>
+<text class="body" x="603" y="979" style="font-size:16px">Keeps messages until the other side runs.</text>
+<text class="example" x="603" y="998" style="fill:#a7bed6;font-size:15px">Two GitHub branches  ·  tested with local git</text>
+</g>
+<g id="system-T3" data-node="T3" data-status="partly">
+<rect x="584" y="1016" width="432" height="76" rx="14" fill="#151f2e" stroke="#40546c" stroke-width="1.4"/>
+<rect x="602" y="1022.5" width="45" height="27" rx="7" fill="#a7bed6" stroke="none" stroke-width="1"/>
+<text class="en" x="625.2" y="1041.4" text-anchor="middle" style="fill:#091320;font-size:15px">T3</text>
+<text class="label" x="660" y="1043" style="font-size:19px">Wake-up</text>
+<text class="body" x="603" y="1064" style="font-size:16px">An always-on Mac wakes the PC for MUSE.</text>
+<text class="example" x="603" y="1083" style="fill:#a7bed6;font-size:15px">gate/gate.py  ·  tested on loopback</text>
+</g>
+<path d="M486 249H579" fill="none" stroke="#c9abff" stroke-width="2.25" stroke-linejoin="round" marker-end="url(#system-end-purple)" stroke-dasharray="6 6"/>
+<path d="M1114 249H1021" fill="none" stroke="#54dfc5" stroke-width="2.25" stroke-linejoin="round" marker-end="url(#system-end-teal)"/>
+<path d="M270 308V345" fill="none" stroke="#c9abff" stroke-width="2.25" stroke-linejoin="round" marker-end="url(#system-end-purple)" stroke-dasharray="6 6"/>
+<text class="cap" x="286" y="334" style="fill:#c9abff">Uses the PartnerAI Skill</text>
+<path d="M270 772V809" fill="none" stroke="#c9abff" stroke-width="2.25" stroke-linejoin="round" marker-end="url(#system-end-purple)"/>
+<text class="cap" x="286" y="798" style="fill:#c9abff">Runs on MUSE</text>
+<path d="M270 932V969" fill="none" stroke="#c9abff" stroke-width="2.25" stroke-linejoin="round" marker-end="url(#system-end-purple)" stroke-dasharray="6 6"/>
+<text class="cap" x="286" y="958" style="fill:#c9abff">Reads with permission</text>
+<path d="M1330 308V345" fill="none" stroke="#54dfc5" stroke-width="2.25" stroke-linejoin="round" marker-end="url(#system-end-teal)"/>
+<text class="cap" x="1346" y="334" style="fill:#54dfc5">Starts or sends a task</text>
+<path d="M1330 772V809" fill="none" stroke="#54dfc5" stroke-width="2.25" stroke-linejoin="round" marker-end="url(#system-end-teal)"/>
+<text class="cap" x="1346" y="798" style="fill:#54dfc5">Runs on the PC</text>
+<path d="M1330 932V969" fill="none" stroke="#54dfc5" stroke-width="2.25" stroke-linejoin="round" marker-end="url(#system-end-teal)"/>
+<text class="cap" x="1346" y="958" style="fill:#54dfc5">Checks each action</text>
+<path d="M486 461H579" fill="none" stroke="#c9abff" stroke-width="2.25" stroke-linejoin="round" marker-end="url(#system-end-purple)"/>
+<path d="M584 487H491" fill="none" stroke="#54dfc5" stroke-width="2.25" stroke-linejoin="round" marker-end="url(#system-end-teal)"/>
+<path d="M1016 461H1109" fill="none" stroke="#c9abff" stroke-width="2.25" stroke-linejoin="round" marker-end="url(#system-end-purple)"/>
+<path d="M1114 487H1021" fill="none" stroke="#54dfc5" stroke-width="2.25" stroke-linejoin="round" marker-end="url(#system-end-teal)"/>
+<path d="M486 577H579" fill="none" stroke="#c9abff" stroke-width="2.25" stroke-linejoin="round" marker-end="url(#system-end-purple)"/>
+<path d="M584 603H491" fill="none" stroke="#54dfc5" stroke-width="2.25" stroke-linejoin="round" marker-end="url(#system-end-teal)"/>
+<path d="M1016 577H1109" fill="none" stroke="#c9abff" stroke-width="2.25" stroke-linejoin="round" marker-end="url(#system-end-purple)"/>
+<path d="M1114 603H1021" fill="none" stroke="#54dfc5" stroke-width="2.25" stroke-linejoin="round" marker-end="url(#system-end-teal)"/>
+<path d="M486 693H579" fill="none" stroke="#c9abff" stroke-width="2.25" stroke-linejoin="round" marker-end="url(#system-end-purple)"/>
+<path d="M584 719H491" fill="none" stroke="#54dfc5" stroke-width="2.25" stroke-linejoin="round" marker-end="url(#system-end-teal)"/>
+<path d="M1016 693H1109" fill="none" stroke="#c9abff" stroke-width="2.25" stroke-linejoin="round" marker-end="url(#system-end-purple)"/>
+<path d="M1114 719H1021" fill="none" stroke="#54dfc5" stroke-width="2.25" stroke-linejoin="round" marker-end="url(#system-end-teal)"/>
+<path d="M508 884H579" fill="none" stroke="#c9abff" stroke-width="2.25" stroke-linejoin="round" marker-end="url(#system-end-purple)" stroke-dasharray="6 6"/>
+<path d="M1016 884H1087" fill="none" stroke="#c9abff" stroke-width="2.25" stroke-linejoin="round" marker-end="url(#system-end-purple)" stroke-dasharray="6 6"/>
+<path d="M508 969H579" fill="none" stroke="#c9abff" stroke-width="2.25" stroke-linejoin="round" marker-end="url(#system-end-purple)" stroke-dasharray="6 6"/>
+<path d="M1092 969H1021" fill="none" stroke="#54dfc5" stroke-width="2.25" stroke-linejoin="round" marker-end="url(#system-end-teal)" stroke-dasharray="6 6"/>
+<path d="M508 1054H579" fill="none" stroke="#c9abff" stroke-width="2.25" stroke-linejoin="round" marker-end="url(#system-end-purple)" stroke-dasharray="6 6"/>
+<path d="M1016 1054H1087" fill="none" stroke="#c9abff" stroke-width="2.25" stroke-linejoin="round" marker-end="url(#system-end-purple)" stroke-dasharray="6 6"/>
+<rect x="32" y="1126" width="900" height="184" rx="18" fill="#111d2d" stroke="none" stroke-width="1"/>
+<text class="en" x="56" y="1156" style="fill:#9ddcdc;font-size:14.5px">DELEGATION EXAMPLES</text>
+<text class="label" x="56" y="1185" style="font-size:16.5px">Game</text>
+<text class="body" x="150" y="1185" style="font-size:16px">MUSE asks</text>
+<text class="body" x="286" y="1185" style="fill:#a7bed6;font-size:17px">→</text>
+<text class="body" x="322" y="1185" style="font-size:16px">T3 wakes the PC, S2 plays each move</text>
+<text class="body" x="614" y="1185" style="fill:#a7bed6;font-size:17px">→</text>
+<text class="body" x="650" y="1185" style="font-size:16px">MUSE gets the score</text>
+<text class="label" x="56" y="1212" style="font-size:16.5px">Calendar</text>
+<text class="body" x="150" y="1212" style="font-size:16px">The PC asks</text>
+<text class="body" x="286" y="1212" style="fill:#a7bed6;font-size:17px">→</text>
+<text class="body" x="322" y="1212" style="font-size:16px">T2 holds it until MUSE runs S1</text>
+<text class="body" x="614" y="1212" style="fill:#a7bed6;font-size:17px">→</text>
+<text class="body" x="650" y="1212" style="font-size:16px">The PC gets 14:00</text>
+<text class="label" x="56" y="1239" style="font-size:16.5px">To-do</text>
+<text class="body" x="150" y="1239" style="font-size:16px">User tells the PC</text>
+<text class="body" x="286" y="1239" style="fill:#a7bed6;font-size:17px">→</text>
+<text class="body" x="322" y="1239" style="font-size:16px">X2 shares “Interview on Friday”</text>
+<text class="body" x="614" y="1239" style="fill:#a7bed6;font-size:17px">→</text>
+<text class="body" x="650" y="1239" style="font-size:16px">MUSE sends a phone reminder</text>
+<text class="label" x="56" y="1266" style="font-size:16.5px">Small talk</text>
+<text class="body" x="150" y="1266" style="font-size:16px">A schedule fires</text>
+<text class="body" x="286" y="1266" style="fill:#a7bed6;font-size:17px">→</text>
+<text class="body" x="322" y="1266" style="font-size:16px">X3 says the user is at the PC</text>
+<text class="body" x="614" y="1266" style="fill:#a7bed6;font-size:17px">→</text>
+<text class="body" x="650" y="1266" style="font-size:16px">The PC character says it</text>
+<text class="note" x="56" y="1294" style="font-size:15px">Outside v2 for now:  MUSE room  ·  official Spine 4.2 outfits  ·  chat photos and clips  ·  image and voice jobs from MUSE</text>
+<rect x="948" y="1126" width="620" height="184" rx="18" fill="#111d2d" stroke="none" stroke-width="1"/>
+<text class="en" x="972" y="1156" style="fill:#9ddcdc;font-size:14.5px">DECISIONS</text>
+<text class="label" x="972" y="1185" style="font-size:16.5px">Requests</text>
+<text class="body" x="1084" y="1185" style="font-size:16px">A MUSE schedule checks the relay, more than twice a day</text>
+<text class="label" x="972" y="1212" style="font-size:16.5px">Relay</text>
+<text class="body" x="1084" y="1212" style="font-size:16px">Two branches of a private GitHub repository</text>
+<text class="label" x="972" y="1239" style="font-size:16.5px">Corrections</text>
+<text class="body" x="1084" y="1239" style="font-size:16px">Both sides: to-dos, rules, follow-ups and deletions</text>
+<text class="label" x="972" y="1266" style="font-size:16.5px">Sharing</text>
+<text class="body" x="1084" y="1266" style="font-size:16px">To-dos and milestones by rule, everything else asks first</text>
+<text class="label" x="972" y="1293" style="font-size:16.5px">Approval</text>
+<text class="body" x="1084" y="1293" style="font-size:16px">On the device in use, one answer for one exact action</text>
+<path d="M36 1333H80" fill="none" stroke="#c9abff" stroke-width="2.25" stroke-linejoin="round" marker-end="url(#system-end-purple)"/>
+<text class="note" x="92" y="1338" style="font-size:15px">From MUSE</text>
+<path d="M190 1333H234" fill="none" stroke="#54dfc5" stroke-width="2.25" stroke-linejoin="round" marker-end="url(#system-end-teal)"/>
+<text class="note" x="246" y="1338" style="font-size:15px">From the PC</text>
+<path d="M352 1333H396" fill="none" stroke="#a7bed6" stroke-width="2.25" stroke-linejoin="round"/>
+<text class="note" x="404" y="1338" style="font-size:15px">Exists today, at least in part</text>
+<path d="M640 1333H684" fill="none" stroke="#a7bed6" stroke-width="2.25" stroke-linejoin="round" stroke-dasharray="6 6"/>
+<text class="note" x="692" y="1338" style="font-size:15px">Planned or not connected yet</text>
+<rect x="938" y="1321" width="36" height="23" rx="6" fill="none" stroke="#a7bed6" stroke-width="1.5" data-pill=""/>
+<text class="cap" x="956" y="1337.5" text-anchor="middle" style="fill:#a7bed6;font-size:14px">T1</text>
+<text class="note" x="982" y="1338" style="font-size:15px">Possible route</text>
+<rect x="1112" y="1321" width="36" height="23" rx="6" fill="none" stroke="#ffc278" stroke-width="1.5" data-pill=""/>
+<text class="cap" x="1130" y="1337.5" text-anchor="middle" style="fill:#ffc278;font-size:14px">S0</text>
+<text class="note" x="1156" y="1338" style="font-size:15px">Follows the skill contract</text>
+</svg>
+</div>
+<div id="local-map" class="sheet" hidden><svg xmlns="http://www.w3.org/2000/svg" width="1800" height="1160" viewBox="0 0 1800 1160" role="group" aria-labelledby="local-title local-description">
+<title id="local-title">PartnerAI v2 | Autonomous perception, live interaction and tasks on the PC</title>
+<desc id="local-description">The Electron desktop hosts the window shell, input, character controller and player. The Python process holds two groups. The initiative group plans observations, checks sources, interprets samples, applies the interruption policy and collects events and timers. The local agent group routes input, coordinates turns, produces replies, schedules models, keeps memory, checks tool permissions and runs skills such as gameplay. Task remarks and reminders reach the character through the interruption policy. Dashed lines are planned or not connected yet.</desc>
+<defs>
+<style>
+text{font-family:Arial,"Segoe UI",sans-serif;fill:#f0f5fd}
+.en{font-family:Arial,sans-serif;letter-spacing:1.4px;font-weight:bold}
+.cap{font-size:15px;font-weight:700;letter-spacing:.3px}
+.head{font-weight:700;font-size:24px}
+.label{font-weight:700;font-size:21px}
+.example{font-size:16px;font-weight:600}
+.body{font-size:17px;fill:#c9d5e5}
+.note{font-size:16px;fill:#a9bcd1}
+</style>
+<marker id="local-end-rose" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto" viewBox="0 0 8 8"><path d="M0 0 L8 4 L0 8 Z" fill="#ff93aa"/></marker>
+<marker id="local-end-blue" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto" viewBox="0 0 8 8"><path d="M0 0 L8 4 L0 8 Z" fill="#85bbff"/></marker>
+<marker id="local-end-teal" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto" viewBox="0 0 8 8"><path d="M0 0 L8 4 L0 8 Z" fill="#54dfc5"/></marker>
+<marker id="local-end-amber" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto" viewBox="0 0 8 8"><path d="M0 0 L8 4 L0 8 Z" fill="#ffc278"/></marker>
+<marker id="local-end-gray" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto" viewBox="0 0 8 8"><path d="M0 0 L8 4 L0 8 Z" fill="#a7bed6"/></marker>
+<marker id="local-start-gray" markerWidth="8" markerHeight="8" refX="1" refY="4" orient="auto" viewBox="0 0 8 8"><path d="M8 0 L0 4 L8 8 Z" fill="#a7bed6"/></marker>
+</defs>
+<rect x="0" y="0" width="1800" height="1160" rx="0" fill="#0b1019" stroke="none" stroke-width="1"/>
+<rect x="0" y="0" width="1800" height="112" rx="0" fill="#101c2d" stroke="none" stroke-width="1"/>
+<text class="en" x="36" y="28" style="fill:#9ddcdc;font-size:16px">PARTNERAI    /    V2     +     LOCAL RUNTIME     /     02 OF 03</text>
+<text class="head" x="34" y="69" style="fill:#fff;font-size:38px">Autonomous perception, live interaction &amp; tasks</text>
+<text class="body" x="36" y="99" style="font-size:19px">Direct input stays responsive during inference. Observations, reminders and task remarks share one interruption policy.</text>
+<text class="en" x="1764" y="42" text-anchor="end" style="fill:#bcebe6;font-size:16px">BASELINE 05    /    DECISIONS ADOPTED</text>
+<text class="note" x="1764" y="82" text-anchor="end" style="fill:#d3e1ee;font-size:18px">22 DEC 2026     ·     Based on 9ad7936</text>
+<rect x="32" y="132" width="444" height="970" rx="20" fill="#301d2c" stroke="none" stroke-width="1"/>
+<rect x="54" y="152" width="5" height="24" rx="2" fill="#ff93aa" stroke="none" stroke-width="1"/>
+<text class="head" x="73" y="172" style="fill:#ff93aa">P  Initiative  /  Python</text>
+<rect x="560" y="132" width="1208" height="290" rx="20" fill="#13263e" stroke="none" stroke-width="1"/>
+<rect x="582" y="152" width="5" height="24" rx="2" fill="#85bbff" stroke="none" stroke-width="1"/>
+<text class="head" x="601" y="172" style="fill:#85bbff">A  Desktop  /  Electron</text>
+<text class="note" x="1744" y="172" text-anchor="end">Clicks and Stop work without waiting for Python.</text>
+<rect x="560" y="516" width="1208" height="586" rx="20" fill="#0d2b2e" stroke="none" stroke-width="1"/>
+<rect x="582" y="536" width="5" height="24" rx="2" fill="#54dfc5" stroke="none" stroke-width="1"/>
+<text class="head" x="601" y="556" style="fill:#54dfc5">B  Local agent  /  Python</text>
+<g id="local-P1" data-node="P1" data-status="built">
+<rect x="92" y="190" width="364" height="118" rx="14" fill="#151f2e" stroke="#40546c" stroke-width="1.4"/>
+<rect x="110" y="200.5" width="45" height="27" rx="7" fill="#ff93aa" stroke="none" stroke-width="1"/>
+<text class="en" x="133.2" y="219.4" text-anchor="middle" style="fill:#091320;font-size:15px">P1</text>
+<text class="label" x="168" y="221" style="font-size:21px">Observation planner</text>
+<rect x="404" y="203" width="36" height="23" rx="6" fill="none" stroke="#54dfc5" stroke-width="1.5" data-pill=""/>
+<text class="cap" x="422" y="219.5" text-anchor="middle" style="fill:#54dfc5;font-size:14px">B5</text>
+<text class="body" x="111" y="246" style="font-size:17px">The model picks the next source and time.</text>
+<text class="body" x="111" y="268" style="font-size:17px">Fixed rules take over without a model.</text>
+<text class="example" x="111" y="293" style="fill:#ff93aa;font-size:16px">Build window in 30 seconds</text>
+</g>
+<g id="local-P2" data-node="P2" data-status="built">
+<rect x="92" y="382" width="364" height="118" rx="14" fill="#151f2e" stroke="#40546c" stroke-width="1.4"/>
+<rect x="110" y="392.5" width="45" height="27" rx="7" fill="#ff93aa" stroke="none" stroke-width="1"/>
+<text class="en" x="133.2" y="411.4" text-anchor="middle" style="fill:#091320;font-size:15px">P2</text>
+<text class="label" x="168" y="413" style="font-size:21px">Source access</text>
+<text class="body" x="111" y="438" style="font-size:17px">Rechecks the grant on every read.</text>
+<text class="body" x="111" y="460" style="font-size:17px">Skips windows on the private list.</text>
+<text class="example" x="111" y="485" style="fill:#ff93aa;font-size:16px">Window ID  ·  build-7</text>
+</g>
+<g id="local-P3" data-node="P3" data-status="built">
+<rect x="92" y="574" width="364" height="118" rx="14" fill="#151f2e" stroke="#40546c" stroke-width="1.4"/>
+<rect x="110" y="584.5" width="45" height="27" rx="7" fill="#ff93aa" stroke="none" stroke-width="1"/>
+<text class="en" x="133.2" y="603.4" text-anchor="middle" style="fill:#091320;font-size:15px">P3</text>
+<text class="label" x="168" y="605" style="font-size:21px">Scene interpretation</text>
+<rect x="404" y="587" width="36" height="23" rx="6" fill="none" stroke="#54dfc5" stroke-width="1.5" data-pill=""/>
+<text class="cap" x="422" y="603.5" text-anchor="middle" style="fill:#54dfc5;font-size:14px">B5</text>
+<text class="body" x="111" y="630" style="font-size:17px">Text it reads cannot start a tool.</text>
+<text class="body" x="111" y="652" style="font-size:17px">Stays quiet or proposes an interaction.</text>
+<text class="example" x="111" y="677" style="fill:#ff93aa;font-size:16px">Qwen3.5-9B + vision projector</text>
+</g>
+<g id="local-P4" data-node="P4" data-status="built">
+<rect x="92" y="764" width="364" height="140" rx="14" fill="#151f2e" stroke="#40546c" stroke-width="1.4"/>
+<rect x="110" y="774.5" width="45" height="27" rx="7" fill="#ff93aa" stroke="none" stroke-width="1"/>
+<text class="en" x="133.2" y="793.4" text-anchor="middle" style="fill:#091320;font-size:15px">P4</text>
+<text class="label" x="168" y="795" style="font-size:21px">Interruption policy</text>
+<rect x="404" y="777" width="36" height="23" rx="6" fill="none" stroke="#85bbff" stroke-width="1.5" data-pill=""/>
+<text class="cap" x="422" y="793.5" text-anchor="middle" style="fill:#85bbff;font-size:14px">X3</text>
+<text class="body" x="111" y="820" style="font-size:17px">Proposals wait for focus and cooldown.</text>
+<text class="body" x="111" y="842" style="font-size:17px">Reminders always ring on time.</text>
+<text class="body" x="111" y="864" style="font-size:17px">User away: sends a phone notice.</text>
+<text class="example" x="111" y="889" style="fill:#ff93aa;font-size:16px">Says once that the build is done</text>
+</g>
+<g id="local-P5" data-node="P5" data-status="built">
+<rect x="92" y="955" width="364" height="118" rx="14" fill="#151f2e" stroke="#40546c" stroke-width="1.4"/>
+<rect x="110" y="965.5" width="45" height="27" rx="7" fill="#ff93aa" stroke="none" stroke-width="1"/>
+<text class="en" x="133.2" y="984.4" text-anchor="middle" style="fill:#091320;font-size:15px">P5</text>
+<text class="label" x="168" y="986" style="font-size:21px">Events &amp; timers</text>
+<text class="body" x="111" y="1011" style="font-size:17px">Notices a new or full-screen program.</text>
+<text class="body" x="111" y="1033" style="font-size:17px">Keeps reminders without a loaded model.</text>
+<text class="example" x="111" y="1058" style="fill:#ff93aa;font-size:16px">“Your tea is ready” in 3 minutes</text>
+</g>
+<g id="local-A4" data-node="A4" data-status="built">
+<rect x="582" y="190" width="1164" height="82" rx="14" fill="#151f2e" stroke="#40546c" stroke-width="1.4"/>
+<rect x="600" y="200.5" width="45" height="27" rx="7" fill="#85bbff" stroke="none" stroke-width="1"/>
+<text class="en" x="623.2" y="219.4" text-anchor="middle" style="fill:#091320;font-size:15px">A4</text>
+<text class="label" x="658" y="221" style="font-size:21px">Window shell &amp; supervisor</text>
+<text class="body" x="1052" y="224">Places the pet window on a monitor and shows the tray menu.</text>
+<text class="body" x="1052" y="250">Restarts Python after a crash and sends the open turn again.</text>
+<text class="example" x="601" y="258" style="fill:#85bbff;font-size:16px">Up to 3 restarts in 5 minutes</text>
+</g>
+<g id="local-A1" data-node="A1" data-status="partly">
+<rect x="582" y="286" width="366" height="118" rx="14" fill="#151f2e" stroke="#40546c" stroke-width="1.4"/>
+<rect x="600" y="296.5" width="45" height="27" rx="7" fill="#85bbff" stroke="none" stroke-width="1"/>
+<text class="en" x="623.2" y="315.4" text-anchor="middle" style="fill:#091320;font-size:15px">A1</text>
+<text class="label" x="658" y="317" style="font-size:21px">Desktop input</text>
+<text class="body" x="601" y="342" style="font-size:17px">Takes text and approvals. Later: voice.</text>
+<text class="body" x="601" y="364" style="font-size:17px">Owns source grants. Cancels at once.</text>
+<text class="example" x="601" y="389" style="fill:#85bbff;font-size:16px">Electron  ·  desktopCapturer</text>
+</g>
+<g id="local-A2" data-node="A2" data-status="built">
+<rect x="981" y="286" width="366" height="118" rx="14" fill="#151f2e" stroke="#40546c" stroke-width="1.4"/>
+<rect x="999" y="296.5" width="45" height="27" rx="7" fill="#85bbff" stroke="none" stroke-width="1"/>
+<text class="en" x="1022.2" y="315.4" text-anchor="middle" style="fill:#091320;font-size:15px">A2</text>
+<text class="label" x="1057" y="317" style="font-size:21px">Character controller</text>
+<text class="body" x="1000" y="342" style="font-size:17px">Checks each cue against the loaded rig.</text>
+<text class="body" x="1000" y="364" style="font-size:17px">Clicks first, then replies, then idle.</text>
+<text class="example" x="1000" y="389" style="fill:#85bbff;font-size:16px">CharacterCue → wave</text>
+</g>
+<g id="local-A3" data-node="A3" data-status="partly">
+<rect x="1380" y="286" width="366" height="118" rx="14" fill="#151f2e" stroke="#40546c" stroke-width="1.4"/>
+<rect x="1398" y="296.5" width="45" height="27" rx="7" fill="#85bbff" stroke="none" stroke-width="1"/>
+<text class="en" x="1421.2" y="315.4" text-anchor="middle" style="fill:#091320;font-size:15px">A3</text>
+<text class="label" x="1456" y="317" style="font-size:21px">Player &amp; audio</text>
+<rect x="1694" y="299" width="36" height="23" rx="6" fill="none" stroke="#c9abff" stroke-width="1.5" data-pill=""/>
+<text class="cap" x="1712" y="315.5" text-anchor="middle" style="fill:#c9abff;font-size:14px">D1</text>
+<text class="body" x="1399" y="342" style="font-size:17px">Shows motion and captions. Later: speech.</text>
+<text class="body" x="1399" y="364" style="font-size:17px">Keeps the last working rig loaded.</text>
+<text class="example" x="1399" y="389" style="fill:#85bbff;font-size:16px">Spine 4.3  ·  WebGL</text>
+</g>
+<g id="local-B1" data-node="B1" data-status="partly">
+<rect x="582" y="574" width="366" height="118" rx="14" fill="#151f2e" stroke="#40546c" stroke-width="1.4"/>
+<rect x="600" y="584.5" width="45" height="27" rx="7" fill="#54dfc5" stroke="none" stroke-width="1"/>
+<text class="en" x="623.2" y="603.4" text-anchor="middle" style="fill:#091320;font-size:15px">B1</text>
+<text class="label" x="658" y="605" style="font-size:21px">Input routing</text>
+<rect x="896" y="587" width="36" height="23" rx="6" fill="none" stroke="#54dfc5" stroke-width="1.5" data-pill=""/>
+<text class="cap" x="914" y="603.5" text-anchor="middle" style="fill:#54dfc5;font-size:14px">B5</text>
+<text class="body" x="601" y="630" style="font-size:17px">Separates user input from proposals.</text>
+<text class="body" x="601" y="652" style="font-size:17px">Later: turns speech into text on the CPU.</text>
+<text class="example" x="601" y="677" style="fill:#54dfc5;font-size:16px">qwen3-asr-0.6b  ·  CPU</text>
+</g>
+<g id="local-B2" data-node="B2" data-status="built">
+<rect x="981" y="574" width="366" height="118" rx="14" fill="#151f2e" stroke="#40546c" stroke-width="1.4"/>
+<rect x="999" y="584.5" width="45" height="27" rx="7" fill="#54dfc5" stroke="none" stroke-width="1"/>
+<text class="en" x="1022.2" y="603.4" text-anchor="middle" style="fill:#091320;font-size:15px">B2</text>
+<text class="label" x="1057" y="605" style="font-size:21px">Turn coordinator</text>
+<rect x="1295" y="587" width="36" height="23" rx="6" fill="none" stroke="#54dfc5" stroke-width="1.5" data-pill=""/>
+<text class="cap" x="1313" y="603.5" text-anchor="middle" style="fill:#54dfc5;font-size:14px">B5</text>
+<text class="body" x="1000" y="630" style="font-size:17px">Owns each turn, its order and its end.</text>
+<text class="body" x="1000" y="652" style="font-size:17px">Sends cues to A2 and replies to B3.</text>
+<text class="example" x="1000" y="677" style="fill:#54dfc5;font-size:16px">Qwen3.5-9B</text>
+</g>
+<g id="local-B3" data-node="B3" data-status="partly">
+<rect x="1380" y="574" width="366" height="118" rx="14" fill="#151f2e" stroke="#40546c" stroke-width="1.4"/>
+<rect x="1398" y="584.5" width="45" height="27" rx="7" fill="#54dfc5" stroke="none" stroke-width="1"/>
+<text class="en" x="1421.2" y="603.4" text-anchor="middle" style="fill:#091320;font-size:15px">B3</text>
+<text class="label" x="1456" y="605" style="font-size:21px">Reply &amp; speech</text>
+<rect x="1694" y="587" width="36" height="23" rx="6" fill="none" stroke="#54dfc5" stroke-width="1.5" data-pill=""/>
+<text class="cap" x="1712" y="603.5" text-anchor="middle" style="fill:#54dfc5;font-size:14px">B5</text>
+<text class="body" x="1399" y="630" style="font-size:17px">Shows the text while it is written.</text>
+<text class="body" x="1399" y="652" style="font-size:17px">Later: speaks the sentences in order.</text>
+<text class="example" x="1399" y="677" style="fill:#54dfc5;font-size:16px">irodori-tts-v5-mf</text>
+</g>
+<g id="local-B5" data-node="B5" data-status="built">
+<rect x="582" y="756" width="366" height="140" rx="14" fill="#151f2e" stroke="#40546c" stroke-width="1.4"/>
+<rect x="600" y="766.5" width="45" height="27" rx="7" fill="#54dfc5" stroke="none" stroke-width="1"/>
+<text class="en" x="623.2" y="785.4" text-anchor="middle" style="fill:#091320;font-size:15px">B5</text>
+<text class="label" x="658" y="787" style="font-size:21px">Model scheduler</text>
+<text class="body" x="601" y="812" style="font-size:17px">User first, then tasks, then perception.</text>
+<text class="body" x="601" y="834" style="font-size:17px">Loads and unloads models within 12 GB.</text>
+<text class="body" x="601" y="856" style="font-size:17px">One queue for GPU work, one for CPU.</text>
+<text class="example" x="601" y="881" style="fill:#54dfc5;font-size:16px">llama-server  ·  speech  ·  ComfyUI</text>
+</g>
+<g id="local-B4" data-node="B4" data-status="partly">
+<rect x="981" y="756" width="366" height="140" rx="14" fill="#151f2e" stroke="#40546c" stroke-width="1.4"/>
+<rect x="999" y="766.5" width="45" height="27" rx="7" fill="#54dfc5" stroke="none" stroke-width="1"/>
+<text class="en" x="1022.2" y="785.4" text-anchor="middle" style="fill:#091320;font-size:15px">B4</text>
+<text class="label" x="1057" y="787" style="font-size:21px">Local memory</text>
+<rect x="1295" y="769" width="36" height="23" rx="6" fill="none" stroke="#85bbff" stroke-width="1.5" data-pill=""/>
+<text class="cap" x="1313" y="785.5" text-anchor="middle" style="fill:#85bbff;font-size:14px">X2</text>
+<rect x="1252" y="769" width="36" height="23" rx="6" fill="none" stroke="#54dfc5" stroke-width="1.5" data-pill=""/>
+<text class="cap" x="1270" y="785.5" text-anchor="middle" style="fill:#54dfc5;font-size:14px">B5</text>
+<text class="body" x="1000" y="812" style="font-size:17px">Keeps private history and mood.</text>
+<text class="body" x="1000" y="834" style="font-size:17px">Shares by fixed rules or asks first.</text>
+<text class="body" x="1000" y="856" style="font-size:17px">Later: finds related memories.</text>
+<text class="example" x="1000" y="881" style="fill:#54dfc5;font-size:16px">Qwen3-Embedding-0.6B</text>
+</g>
+<g id="local-B6" data-node="B6" data-status="built">
+<rect x="1380" y="756" width="366" height="140" rx="14" fill="#151f2e" stroke="#40546c" stroke-width="1.4"/>
+<rect x="1398" y="766.5" width="45" height="27" rx="7" fill="#54dfc5" stroke="none" stroke-width="1"/>
+<text class="en" x="1421.2" y="785.4" text-anchor="middle" style="fill:#091320;font-size:15px">B6</text>
+<text class="label" x="1456" y="787" style="font-size:21px">Tool permissions</text>
+<text class="body" x="1399" y="812" style="font-size:17px">Checks the tool, arguments and expiry.</text>
+<text class="body" x="1399" y="834" style="font-size:17px">Asks on the device in use.</text>
+<text class="body" x="1399" y="856" style="font-size:17px">One approval covers one exact action.</text>
+<text class="example" x="1399" y="881" style="fill:#54dfc5;font-size:16px">One move in a game</text>
+</g>
+<g id="local-B7" data-node="B7" data-status="built">
+<rect x="582" y="944" width="366" height="140" rx="14" fill="#151f2e" stroke="#40546c" stroke-width="1.4"/>
+<rect x="600" y="954.5" width="45" height="27" rx="7" fill="#54dfc5" stroke="none" stroke-width="1"/>
+<text class="en" x="623.2" y="973.4" text-anchor="middle" style="fill:#091320;font-size:15px">B7</text>
+<text class="label" x="658" y="975" style="font-size:21px">Task runner</text>
+<rect x="896" y="957" width="36" height="23" rx="6" fill="none" stroke="#85bbff" stroke-width="1.5" data-pill=""/>
+<text class="cap" x="914" y="973.5" text-anchor="middle" style="fill:#85bbff;font-size:14px">X1</text>
+<text class="body" x="601" y="1000" style="font-size:17px">Runs skills that outlast a chat turn.</text>
+<text class="body" x="601" y="1022" style="font-size:17px">Saves each step and survives a restart.</text>
+<text class="body" x="601" y="1044" style="font-size:17px">Never repeats an uncertain action.</text>
+<text class="example" x="601" y="1069" style="fill:#54dfc5;font-size:16px">task-42  ·  SQLite journal</text>
+</g>
+<g id="local-S2" data-node="S2" data-status="partly">
+<rect x="981" y="944" width="765" height="140" rx="14" fill="#151f2e" stroke="#40546c" stroke-width="1.4"/>
+<rect x="999" y="954.5" width="45" height="27" rx="7" fill="#ffc278" stroke="none" stroke-width="1"/>
+<text class="en" x="1022.2" y="973.4" text-anchor="middle" style="fill:#091320;font-size:15px">S2</text>
+<text class="label" x="1057" y="975" style="font-size:21px">Gameplay skill</text>
+<rect x="1694" y="957" width="36" height="23" rx="6" fill="none" stroke="#54dfc5" stroke-width="1.5" data-pill=""/>
+<text class="cap" x="1712" y="973.5" text-anchor="middle" style="fill:#54dfc5;font-size:14px">B5</text>
+<rect x="1651" y="957" width="36" height="23" rx="6" fill="none" stroke="#ffc278" stroke-width="1.5" data-pill=""/>
+<text class="cap" x="1669" y="973.5" text-anchor="middle" style="fill:#ffc278;font-size:14px">S0</text>
+<text class="body" x="1000" y="1000" style="font-size:17px">A skill owns its state and its steps. One move runs in this order:</text>
+<g data-box="">
+<rect x="1000" y="1013" width="134" height="33" rx="8" fill="#1b293b" stroke="#33475f" stroke-width="1.2"/>
+<text class="body" x="1067" y="1035" text-anchor="middle" style="font-size:16px">Ask the game</text>
+</g>
+<text class="body" x="1141.13" y="1035" text-anchor="middle" style="fill:#ffc278;font-size:16px">→</text>
+<g data-box="">
+<rect x="1148.25" y="1013" width="134" height="33" rx="8" fill="#1b293b" stroke="#33475f" stroke-width="1.2"/>
+<text class="body" x="1215.25" y="1035" text-anchor="middle" style="font-size:16px">Choose · B5</text>
+</g>
+<text class="body" x="1289.38" y="1035" text-anchor="middle" style="fill:#ffc278;font-size:16px">→</text>
+<g data-box="">
+<rect x="1296.5" y="1013" width="134" height="33" rx="8" fill="#1b293b" stroke="#33475f" stroke-width="1.2"/>
+<text class="body" x="1363.5" y="1035" text-anchor="middle" style="font-size:16px">Check the rules</text>
+</g>
+<text class="body" x="1437.63" y="1035" text-anchor="middle" style="fill:#ffc278;font-size:16px">→</text>
+<g data-box="">
+<rect x="1444.75" y="1013" width="134" height="33" rx="8" fill="#1b293b" stroke="#33475f" stroke-width="1.2"/>
+<text class="body" x="1511.75" y="1035" text-anchor="middle" style="font-size:16px">Act · B6</text>
+</g>
+<text class="body" x="1585.88" y="1035" text-anchor="middle" style="fill:#ffc278;font-size:16px">→</text>
+<g data-box="">
+<rect x="1593" y="1013" width="134" height="33" rx="8" fill="#1b293b" stroke="#33475f" stroke-width="1.2"/>
+<text class="body" x="1660" y="1035" text-anchor="middle" style="font-size:16px">Confirm, save</text>
+</g>
+<text class="example" x="1000" y="1070" style="fill:#ffc278;font-size:16px">“Good move!” goes to P5 as a remark</text>
+</g>
+<path d="M274 308V377" fill="none" stroke="#ff93aa" stroke-width="2.25" stroke-linejoin="round" marker-end="url(#local-end-rose)"/>
+<text class="cap" x="290" y="350" style="fill:#ff93aa">Timer fires</text>
+<path d="M274 500V569" fill="none" stroke="#ff93aa" stroke-width="2.25" stroke-linejoin="round" marker-end="url(#local-end-rose)"/>
+<text class="cap" x="290" y="542" style="fill:#ff93aa">Local sample</text>
+<path d="M274 692V759" fill="none" stroke="#ff93aa" stroke-width="2.25" stroke-linejoin="round" marker-end="url(#local-end-rose)"/>
+<text class="cap" x="290" y="733" style="fill:#ff93aa">Optional proposal</text>
+<path d="M274 955V909" fill="none" stroke="#ff93aa" stroke-width="2.25" stroke-linejoin="round" marker-end="url(#local-end-rose)"/>
+<text class="cap" x="290" y="934.5" style="fill:#ff93aa">Reminder or remark</text>
+<path d="M92 646H72V272H87" fill="none" stroke="#ff93aa" stroke-width="2.25" stroke-linejoin="round" marker-end="url(#local-end-rose)"/>
+<text class="cap" x="96" y="350" style="fill:#ff93aa">Replan</text>
+<path d="M92 1014H50V234H87" fill="none" stroke="#ff93aa" stroke-width="2.25" stroke-linejoin="round" marker-end="url(#local-end-rose)"/>
+<text class="cap" x="96" y="934.5" style="fill:#ff93aa">Event: check now</text>
+<path d="M456 420H500V326H577" fill="none" stroke="#ff93aa" stroke-width="2.25" stroke-linejoin="round" marker-end="url(#local-end-rose)"/>
+<path d="M582 366H526V462H461" fill="none" stroke="#85bbff" stroke-width="2.25" stroke-linejoin="round" marker-end="url(#local-end-blue)"/>
+<text class="cap" x="506" y="316" style="fill:#ff93aa">Read</text>
+<text class="cap" x="484" y="482" style="fill:#85bbff">Sample</text>
+<path d="M456 806H500V614H577" fill="none" stroke="#ff93aa" stroke-width="2.25" stroke-linejoin="round" marker-end="url(#local-end-rose)"/>
+<text class="cap" x="555" y="604" text-anchor="end" style="fill:#ff93aa">Proposal</text>
+<path d="M456 990H526V852H577" fill="none" stroke="#ff93aa" stroke-width="2.25" stroke-linejoin="round" marker-end="url(#local-end-rose)"/>
+<text class="cap" x="555" y="842" text-anchor="end" style="fill:#ff93aa">Free GPU</text>
+<path d="M582 1046H461" fill="none" stroke="#54dfc5" stroke-width="2.25" stroke-linejoin="round" marker-end="url(#local-end-teal)"/>
+<text class="cap" x="519" y="1036" text-anchor="middle" style="fill:#54dfc5">Remarks</text>
+<path d="M948 345H976" fill="none" stroke="#85bbff" stroke-width="2.25" stroke-linejoin="round" marker-end="url(#local-end-blue)"/>
+<path d="M1347 345H1375" fill="none" stroke="#85bbff" stroke-width="2.25" stroke-linejoin="round" marker-end="url(#local-end-blue)"/>
+<path d="M894 404V569" fill="none" stroke="#85bbff" stroke-width="2.25" stroke-linejoin="round" marker-end="url(#local-end-blue)"/>
+<text class="cap" x="882" y="474" text-anchor="end" style="fill:#85bbff">Input or cancel</text>
+<path d="M928 409V569" fill="none" stroke="#a7bed6" stroke-width="2.25" stroke-linejoin="round" marker-end="url(#local-end-gray)" marker-start="url(#local-start-gray)"/>
+<text class="cap" x="940" y="474" style="fill:#a7bed6">Approval</text>
+<path d="M1080 574V409" fill="none" stroke="#54dfc5" stroke-width="2.25" stroke-linejoin="round" marker-end="url(#local-end-teal)"/>
+<text class="cap" x="1092" y="474" style="fill:#54dfc5">Character cue</text>
+<path d="M1236 409V569" fill="none" stroke="#a7bed6" stroke-width="2.25" stroke-linejoin="round" marker-end="url(#local-end-gray)" marker-start="url(#local-start-gray)"/>
+<text class="cap" x="1248" y="463" style="fill:#a7bed6">Rig abilities</text>
+<text class="cap" x="1248" y="485" style="fill:#a7bed6">New-turn notice</text>
+<path d="M1480 574V409" fill="none" stroke="#54dfc5" stroke-width="2.25" stroke-linejoin="round" marker-end="url(#local-end-teal)"/>
+<text class="cap" x="1492" y="474" style="fill:#54dfc5">Captions</text>
+<path d="M1612 409V569" fill="none" stroke="#a7bed6" stroke-width="2.25" stroke-linejoin="round" marker-end="url(#local-end-gray)" marker-start="url(#local-start-gray)" stroke-dasharray="6 6"/>
+<text class="cap" x="1624" y="463" style="fill:#a7bed6">Audio</text>
+<text class="cap" x="1624" y="485" style="fill:#a7bed6">Playback status</text>
+<path d="M1746 231H1784V548H1773" fill="none" stroke="#85bbff" stroke-width="2.25" stroke-linejoin="round" marker-end="url(#local-end-blue)"/>
+<text class="cap" x="1776" y="508" text-anchor="end" style="fill:#85bbff">Restart</text>
+<path d="M948 633H976" fill="none" stroke="#54dfc5" stroke-width="2.25" stroke-linejoin="round" marker-end="url(#local-end-teal)"/>
+<path d="M1347 633H1375" fill="none" stroke="#54dfc5" stroke-width="2.25" stroke-linejoin="round" marker-end="url(#local-end-teal)"/>
+<path d="M765 724H1563" fill="none" stroke="#54dfc5" stroke-width="2.25" stroke-linejoin="round" data-join=""/>
+<path d="M765 692V751" fill="none" stroke="#54dfc5" stroke-width="2.25" stroke-linejoin="round" marker-end="url(#local-end-teal)"/>
+<path d="M1164 692V751" fill="none" stroke="#54dfc5" stroke-width="2.25" stroke-linejoin="round" marker-end="url(#local-end-teal)"/>
+<path d="M1563 692V724" fill="none" stroke="#54dfc5" stroke-width="2.25" stroke-linejoin="round" data-join=""/>
+<path d="M1563 724V751" fill="none" stroke="#54dfc5" stroke-width="2.25" stroke-linejoin="round" marker-end="url(#local-end-teal)"/>
+<text class="cap" x="964.5" y="715" text-anchor="middle" style="fill:#54dfc5">Typed calls inside one process</text>
+<path d="M964.5 724V920H880V939" fill="none" stroke="#54dfc5" stroke-width="2.25" stroke-linejoin="round" marker-end="url(#local-end-teal)"/>
+<text class="cap" x="868" y="925" text-anchor="end" style="fill:#54dfc5">Start, pause, cancel</text>
+<path d="M948 1014H976" fill="none" stroke="#54dfc5" stroke-width="2.25" stroke-linejoin="round" marker-end="url(#local-end-teal)"/>
+<path d="M1563 944V901" fill="none" stroke="#ffc278" stroke-width="2.25" stroke-linejoin="round" marker-end="url(#local-end-amber)"/>
+<text class="cap" x="1577" y="925" style="fill:#ffc278">Ask before acting</text>
+<text class="note" x="36" y="1136" style="font-size:15px">Line colour shows the sender.</text>
+<path d="M270 1131H314" fill="none" stroke="#a7bed6" stroke-width="2.25" stroke-linejoin="round"/>
+<text class="note" x="322" y="1136" style="font-size:15px">Exists today, at least in part</text>
+<path d="M560 1131H604" fill="none" stroke="#a7bed6" stroke-width="2.25" stroke-linejoin="round" stroke-dasharray="6 6"/>
+<text class="note" x="612" y="1136" style="font-size:15px">Planned or not connected yet</text>
+<rect x="844" y="1119" width="36" height="23" rx="6" fill="none" stroke="#54dfc5" stroke-width="1.5" data-pill=""/>
+<text class="cap" x="862" y="1135.5" text-anchor="middle" style="fill:#54dfc5;font-size:14px">B5</text>
+<text class="note" x="888" y="1136" style="font-size:15px">Uses a model through B5</text>
+<rect x="1086" y="1119" width="36" height="23" rx="6" fill="none" stroke="#85bbff" stroke-width="1.5" data-pill=""/>
+<text class="cap" x="1104" y="1135.5" text-anchor="middle" style="fill:#85bbff;font-size:14px">X1</text>
+<text class="note" x="1130" y="1136" style="font-size:15px">Continues on sheet 01 or 03</text>
+<rect x="1346" y="1119" width="36" height="23" rx="6" fill="none" stroke="#ffc278" stroke-width="1.5" data-pill=""/>
+<text class="cap" x="1364" y="1135.5" text-anchor="middle" style="fill:#ffc278;font-size:14px">S0</text>
+<text class="note" x="1390" y="1136" style="font-size:15px">Follows the skill contract</text>
+</svg>
+</div>
+<div id="spine-map" class="sheet" hidden><svg xmlns="http://www.w3.org/2000/svg" width="1600" height="716" viewBox="0 0 1600 716" role="group" aria-labelledby="spine-title spine-description">
+<title id="spine-title">PartnerAI v2 | Spine production and asset library</title>
+<desc id="spine-description">A source snapshot feeds layers and rigging, which writes a candidate version with its manifest. The hash of the manifest is the version. A person reviews that exact version. Publication accepts only the approved version and switches one pointer, keeping the previous version for rollback. The desktop player loads published versions. The MUSE room and the official Spine 4.2 outfits are outside v2 for now.</desc>
+<defs>
+<style>
+text{font-family:Arial,"Segoe UI",sans-serif;fill:#f0f5fd}
+.en{font-family:Arial,sans-serif;letter-spacing:1.4px;font-weight:bold}
+.cap{font-size:15px;font-weight:700;letter-spacing:.3px}
+.head{font-weight:700;font-size:24px}
+.label{font-weight:700;font-size:21px}
+.example{font-size:16px;font-weight:600}
+.body{font-size:17px;fill:#c9d5e5}
+.note{font-size:16px;fill:#a9bcd1}
+</style>
+<marker id="spine-end-amber" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto" viewBox="0 0 8 8"><path d="M0 0 L8 4 L0 8 Z" fill="#ffc278"/></marker>
+<marker id="spine-end-purple" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto" viewBox="0 0 8 8"><path d="M0 0 L8 4 L0 8 Z" fill="#c9abff"/></marker>
+<marker id="spine-end-gray" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto" viewBox="0 0 8 8"><path d="M0 0 L8 4 L0 8 Z" fill="#a7bed6"/></marker>
+</defs>
+<rect x="0" y="0" width="1600" height="716" rx="0" fill="#0b1019" stroke="none" stroke-width="1"/>
+<rect x="0" y="0" width="1600" height="112" rx="0" fill="#101c2d" stroke="none" stroke-width="1"/>
+<text class="en" x="36" y="28" style="fill:#9ddcdc;font-size:16px">PARTNERAI    /    V2     +     SPINE PRODUCTION     /     03 OF 03</text>
+<text class="head" x="34" y="69" style="fill:#fff;font-size:38px">Spine production &amp; asset library</text>
+<text class="body" x="36" y="99" style="font-size:19px">Every version is complete and unchangeable. Only the version that a person approved can go live.</text>
+<text class="en" x="1564" y="42" text-anchor="end" style="fill:#bcebe6;font-size:16px">BASELINE 05    /    DECISIONS ADOPTED</text>
+<text class="note" x="1564" y="82" text-anchor="end" style="fill:#d3e1ee;font-size:18px">22 DEC 2026     ·     Based on 9ad7936</text>
+<rect x="32" y="132" width="1122" height="216" rx="20" fill="#302619" stroke="none" stroke-width="1"/>
+<rect x="54" y="152" width="5" height="24" rx="2" fill="#ffc278" stroke="none" stroke-width="1"/>
+<text class="head" x="73" y="172" style="fill:#ffc278">C  Spine production  /  Python</text>
+<text class="note" x="1130" y="172" text-anchor="end">Background jobs give way to the user at safe points.</text>
+<rect x="32" y="430" width="1122" height="216" rx="20" fill="#261f39" stroke="none" stroke-width="1"/>
+<rect x="54" y="450" width="5" height="24" rx="2" fill="#c9abff" stroke="none" stroke-width="1"/>
+<text class="head" x="73" y="470" style="fill:#c9abff">D  Asset library  /  files on disk</text>
+<rect x="1200" y="132" width="368" height="514" rx="20" fill="#13263e" stroke="none" stroke-width="1"/>
+<rect x="1222" y="152" width="5" height="24" rx="2" fill="#85bbff" stroke="none" stroke-width="1"/>
+<text class="head" x="1241" y="172" style="fill:#85bbff">A  Players</text>
+<g id="spine-C1" data-node="C1" data-status="partly">
+<rect x="54" y="190" width="330" height="140" rx="14" fill="#151f2e" stroke="#40546c" stroke-width="1.4"/>
+<rect x="72" y="200.5" width="45" height="27" rx="7" fill="#ffc278" stroke="none" stroke-width="1"/>
+<text class="en" x="95.2" y="219.4" text-anchor="middle" style="fill:#091320;font-size:15px">C1</text>
+<text class="label" x="130" y="221" style="font-size:21px">Source snapshot</text>
+<rect x="332" y="203" width="36" height="23" rx="6" fill="none" stroke="#54dfc5" stroke-width="1.5" data-pill=""/>
+<text class="cap" x="350" y="219.5" text-anchor="middle" style="fill:#54dfc5;font-size:14px">B5</text>
+<text class="body" x="73" y="246" style="font-size:17px">Keeps the description, art and seed.</text>
+<text class="body" x="73" y="268" style="font-size:17px">Goes on after any interruption.</text>
+<text class="body" x="73" y="290" style="font-size:17px">Later: asks B5 for the GPU.</text>
+<text class="example" x="73" y="315" style="fill:#ffc278;font-size:16px">WAI-17  ·  OpenPose</text>
+</g>
+<g id="spine-C2" data-node="C2" data-status="partly">
+<rect x="428" y="190" width="330" height="140" rx="14" fill="#151f2e" stroke="#40546c" stroke-width="1.4"/>
+<rect x="446" y="200.5" width="45" height="27" rx="7" fill="#ffc278" stroke="none" stroke-width="1"/>
+<text class="en" x="469.2" y="219.4" text-anchor="middle" style="fill:#091320;font-size:15px">C2</text>
+<text class="label" x="504" y="221" style="font-size:21px">Layers &amp; rigging</text>
+<rect x="706" y="203" width="36" height="23" rx="6" fill="none" stroke="#54dfc5" stroke-width="1.5" data-pill=""/>
+<text class="cap" x="724" y="219.5" text-anchor="middle" style="fill:#54dfc5;font-size:14px">B5</text>
+<text class="body" x="447" y="246" style="font-size:17px">Splits the art and binds the bones.</text>
+<text class="body" x="447" y="268" style="font-size:17px">Adds depth, gestures and clothes.</text>
+<text class="body" x="447" y="290" style="font-size:17px">Stops when a part is missing.</text>
+<text class="example" x="447" y="315" style="fill:#ffc278;font-size:16px">See-through  ·  rig-c/parts</text>
+</g>
+<g id="spine-C3" data-node="C3" data-status="built">
+<rect x="802" y="190" width="330" height="140" rx="14" fill="#151f2e" stroke="#40546c" stroke-width="1.4"/>
+<rect x="820" y="200.5" width="45" height="27" rx="7" fill="#ffc278" stroke="none" stroke-width="1"/>
+<text class="en" x="843.2" y="219.4" text-anchor="middle" style="fill:#091320;font-size:15px">C3</text>
+<text class="label" x="878" y="221" style="font-size:21px">Asset review</text>
+<text class="body" x="821" y="246" style="font-size:17px">Draws every pose and marks changes.</text>
+<text class="body" x="821" y="268" style="font-size:17px">A person checks seams and clipping.</text>
+<text class="body" x="821" y="290" style="font-size:17px">The approval names one exact version.</text>
+<text class="example" x="821" y="315" style="fill:#ffc278;font-size:16px">Raised arm  ·  bent elbow</text>
+</g>
+<g data-box="">
+<rect x="54" y="488" width="330" height="140" rx="14" fill="#1b1930" stroke="#4b3f6b" stroke-width="1.2"/>
+<text class="label" x="73" y="519" style="fill:#c9abff;font-size:19px">Inside one version</text>
+<text class="body" x="73" y="546">skeleton.json  ·  skeleton.atlas</text>
+<text class="body" x="73" y="568">skeleton.png  ·  sets.json</text>
+<text class="body" x="73" y="590">manifest.json</text>
+<text class="note" x="73" y="613">Beside it: pictures and the decision</text>
+</g>
+<g id="spine-D1" data-node="D1" data-status="built">
+<rect x="428" y="488" width="330" height="140" rx="14" fill="#151f2e" stroke="#40546c" stroke-width="1.4"/>
+<rect x="446" y="498.5" width="45" height="27" rx="7" fill="#c9abff" stroke="none" stroke-width="1"/>
+<text class="en" x="469.2" y="517.4" text-anchor="middle" style="fill:#091320;font-size:15px">D1</text>
+<text class="label" x="504" y="519" style="font-size:21px">Manifest</text>
+<text class="body" x="447" y="544" style="font-size:17px">Lists motions, outfits, checks, sources</text>
+<text class="body" x="447" y="566" style="font-size:17px">and a hash for every file.</text>
+<text class="body" x="447" y="588" style="font-size:17px">Its own hash is the version ID.</text>
+<text class="example" x="447" y="613" style="fill:#c9abff;font-size:16px">version = sha256(manifest)</text>
+</g>
+<g id="spine-D2" data-node="D2" data-status="built">
+<rect x="802" y="488" width="330" height="140" rx="14" fill="#151f2e" stroke="#40546c" stroke-width="1.4"/>
+<rect x="820" y="498.5" width="45" height="27" rx="7" fill="#c9abff" stroke="none" stroke-width="1"/>
+<text class="en" x="843.2" y="517.4" text-anchor="middle" style="fill:#091320;font-size:15px">D2</text>
+<text class="label" x="878" y="519" style="font-size:21px">Publication</text>
+<text class="body" x="821" y="544" style="font-size:17px">Checks the approved version again.</text>
+<text class="body" x="821" y="566" style="font-size:17px">Switches one pointer in a single step.</text>
+<text class="body" x="821" y="588" style="font-size:17px">Can roll back to the previous version.</text>
+<text class="example" x="821" y="613" style="fill:#c9abff;font-size:16px">current.json</text>
+</g>
+<g data-box="">
+<rect x="1220" y="190" width="328" height="82" rx="14" fill="#151f2e" stroke="#8fa6bf" stroke-width="1.7" stroke-dasharray="8 6"/>
+<text class="label" x="1239" y="223" style="font-size:19px">MUSE room</text>
+<text class="body" x="1239" y="250">Outside v2 for now. Plays Spine too.</text>
+</g>
+<g data-box="">
+<rect x="1220" y="288" width="328" height="82" rx="14" fill="#151f2e" stroke="#8fa6bf" stroke-width="1.7" stroke-dasharray="8 6"/>
+<text class="label" x="1239" y="321" style="font-size:19px">Official outfits</text>
+<text class="body" x="1239" y="348">Outside v2 for now. Use Spine 4.2.</text>
+</g>
+<g id="spine-A3" data-node="A3" data-status="partly">
+<rect x="1220" y="488" width="328" height="140" rx="14" fill="#151f2e" stroke="#40546c" stroke-width="1.4"/>
+<rect x="1238" y="498.5" width="45" height="27" rx="7" fill="#85bbff" stroke="none" stroke-width="1"/>
+<text class="en" x="1261.2" y="517.4" text-anchor="middle" style="fill:#091320;font-size:15px">A3</text>
+<text class="label" x="1296" y="519" style="font-size:21px">Player &amp; audio</text>
+<text class="body" x="1239" y="544" style="font-size:17px">Follows current.json by itself.</text>
+<text class="body" x="1239" y="566" style="font-size:17px">Swaps only after the new version</text>
+<text class="body" x="1239" y="588" style="font-size:17px">has loaded, or keeps the old one.</text>
+<text class="example" x="1239" y="613" style="fill:#85bbff;font-size:16px">Spine 4.3  ·  WebGL</text>
+</g>
+<path d="M384 260H423" fill="none" stroke="#ffc278" stroke-width="2.25" stroke-linejoin="round" marker-end="url(#spine-end-amber)"/>
+<path d="M593 330V483" fill="none" stroke="#ffc278" stroke-width="2.25" stroke-linejoin="round" marker-end="url(#spine-end-amber)"/>
+<text class="cap" x="607" y="394" style="fill:#ffc278">Candidate version</text>
+<path d="M384 558H428" fill="none" stroke="#c9abff" stroke-width="2.25" stroke-linejoin="round"/>
+<path d="M758 558H780V260H797" fill="none" stroke="#c9abff" stroke-width="2.25" stroke-linejoin="round" marker-end="url(#spine-end-purple)"/>
+<text class="cap" x="792" y="394" style="fill:#c9abff">To review</text>
+<path d="M967 330V483" fill="none" stroke="#ffc278" stroke-width="2.25" stroke-linejoin="round" marker-end="url(#spine-end-amber)"/>
+<text class="cap" x="981" y="394" style="fill:#ffc278">Approved version ID</text>
+<path d="M1132 582H1215" fill="none" stroke="#c9abff" stroke-width="2.25" stroke-linejoin="round" marker-end="url(#spine-end-purple)"/>
+<path d="M1132 534H1177V231H1215" fill="none" stroke="#a7bed6" stroke-width="2.25" stroke-linejoin="round" marker-end="url(#spine-end-gray)" stroke-dasharray="6 6"/>
+<path d="M1177 329H1215" fill="none" stroke="#a7bed6" stroke-width="2.25" stroke-linejoin="round" marker-end="url(#spine-end-gray)" stroke-dasharray="6 6" data-join=""/>
+<text class="note" x="36" y="684" style="font-size:15px">Line colour shows the sender.</text>
+<path d="M270 679H314" fill="none" stroke="#a7bed6" stroke-width="2.25" stroke-linejoin="round"/>
+<text class="note" x="322" y="684" style="font-size:15px">Exists today, at least in part</text>
+<path d="M560 679H604" fill="none" stroke="#a7bed6" stroke-width="2.25" stroke-linejoin="round" stroke-dasharray="6 6"/>
+<text class="note" x="612" y="684" style="font-size:15px">Planned or not connected yet</text>
+<rect x="844" y="667" width="36" height="23" rx="6" fill="none" stroke="#54dfc5" stroke-width="1.5" data-pill=""/>
+<text class="cap" x="862" y="683.5" text-anchor="middle" style="fill:#54dfc5;font-size:14px">B5</text>
+<text class="note" x="888" y="684" style="font-size:15px">Uses a model through B5</text>
+</svg>
+</div>
+</div>
+<aside aria-live="polite">
+<header><span id="code"></span><span id="sheet-name"></span><span id="status"></span><span id="progress"></span></header>
+<h1 id="title"></h1>
+<p id="intro"></p>
+<p id="example"><span>Example</span> <b id="sample"></b><small id="source"></small></p>
+<div class="actions"><button id="prev">← Previous</button><button id="next">Next →</button></div>
+<div data-part="decide"><h2>Decision</h2><p></p></div>
+<div data-part="today"><h2>Today</h2><p></p></div>
+<div data-part="next"><h2>Still to build</h2><p></p></div>
+<div data-part="boundary"><h2>Module boundary</h2><p></p></div>
+<div data-part="messages"><h2>Messages</h2><p></p></div>
+<div data-part="reuse"><h2>Taken from v1</h2><p></p></div>
+<div data-part="test"><h2>Test</h2><p></p></div>
+</aside>
+</section>
+<footer>Use Previous and Next to follow a walkthrough. The page switches between the three diagrams by itself. Select a card with a click or with Tab and Enter to inspect the module. Dashed lines are planned or not connected yet. The walkthroughs also show steps that are still to come. No model, screen capture or external service runs on this page.</footer>
+</main>
+<script id="data" type="application/json">
+{
+ "viewNames": {
+  "system": "System overview",
+  "local": "Local runtime",
+  "spine": "Spine production"
+ },
+ "views": {
+  "system": [
+   "M1",
+   "M3",
+   "S1",
+   "M2",
+   "S0",
+   "X1",
+   "X2",
+   "X3",
+   "T1",
+   "T2",
+   "T3",
+   "L1",
+   "L3",
+   "S2",
+   "L2"
+  ],
+  "local": [
+   "P1",
+   "P2",
+   "P3",
+   "P4",
+   "P5",
+   "A4",
+   "A1",
+   "A2",
+   "A3",
+   "B1",
+   "B2",
+   "B3",
+   "B5",
+   "B4",
+   "B6",
+   "B7",
+   "S2"
+  ],
+  "spine": [
+   "C1",
+   "C2",
+   "D1",
+   "C3",
+   "D2",
+   "A3"
+  ]
+ },
+ "modules": {
+  "M1": {
+   "intro": "MUSE is Meta’s personal agent. It runs on its own cloud computer when the user writes to it or when one of its schedules fires. It starts from the same character profile as the PC and then develops on its own.",
+   "today": "v2 is not installed on MUSE yet. The tests run the MUSE half as a separate program on this PC.",
+   "next": "Connect MUSE through the PartnerAI Skill in M3. Treat it as a side that is often not running, so a request from the PC may wait until the next chat or schedule.",
+   "boundary": "MUSE owns its native persona and memory. PartnerAI never reads, edits, replaces or links SOUL.md or MEMORY.md.",
+   "reuse": "The intent examples in SKILL.md and the scenarios in test_muse_simulation.py still have to go into the new Skill text.",
+   "test": "tests/test_muse.py plays the phone. Every call starts a new program, and only the files stay between two calls."
+  },
+  "M2": {
+   "intro": "Each MUSE tool performs one operation with a connected account. MUSE’s own Sentinel decides whether to allow the operation, refuse it or ask the user.",
+   "today": "Not connected. It is not certain that a program inside the Skill can call the calendar tool. So its report names the range that it needs, and the MUSE agent reads the calendar and hands the entries in with the next call.",
+   "next": "Try this with the real google_calendar tool.",
+   "boundary": "Credentials and all entries that nobody asked for stay on MUSE. A refused access comes back as a reason.",
+   "reuse": "The authorization cases in skills/secretary.md.",
+   "test": "tests/test_muse.py: the first call asks for a range, the second one hands in the entries and sends the answer. A refused calendar becomes a reason."
+  },
+  "M3": {
+   "intro": "The MUSE half of the shared interfaces. It keeps a task journal, the shared records and a log of what MUSE already told the user. Nothing has to stay running there. The MUSE agent calls one program, which exchanges messages, does what it can and prints a report.",
+   "today": "partnerai/muse.py has the commands sync, play, say, note, change, drop, answer and calendar. It uses the same endpoint code as the PC and was tested on this PC with real git branches and a real WebSocket.",
+   "next": "Write the Skill text and the schedule, install both on MUSE, and check there whether git and the way out through the proxy work. Rules from the PC apply only while the Skill is active, so a normal MUSE chat may not follow them.",
+   "decide": "MUSE collects waiting requests with one of its schedules, and every chat that uses the Skill checks the relay too. With only the two daily schedules from v1, a question from the PC could wait more than twelve hours, so this needs an extra schedule. Choose its interval after measuring a few runs on MUSE. A program that stays on would answer faster, but Meta does not say whether a program may keep listening there.",
+   "boundary": "Keep data only in the Skill’s own folder. Do not touch SOUL.md or MEMORY.md. Use MUSE tools for account data and never store credentials.",
+   "messages": "Hello comes first and compares the protocol, the skill catalog and the shared records. Then X1, X2 and X3 follow.",
+   "reuse": "publish and update from link.py. The two schedules in skills/proactive.md still have to be adapted.",
+   "test": "tests/test_muse.py: a question waits for the next call, a fact crosses only after the user agreed, and a game asked for on the phone runs on the PC."
+  },
+  "S0": {
+   "intro": "A skill describes one capability and names the side that executes it. Both agents use the same definition.",
+   "today": "core/catalog.py holds the inputs, the result, the permission, the approval rule, the time limit and how long a request may wait. A hash over all of this is the catalog version, which both sides compare. A skill can also say which words may ask for it and how its result is told.",
+   "next": "More skills, for example images and desktop actions. They come after the parts that this page still marks as missing.",
+   "boundary": "The executing side owns progress across turns. The requesting side tracks the status. A request cannot widen the permissions listed here.",
+   "reuse": "v1 kept such rules inside Home. Here every skill brings its own, and game state and calendar credentials stay where the skill runs.",
+   "test": "tests/test_tasks.py: an unknown skill, the wrong side, a missing permission and a different catalog are refused with their own reasons, and nothing runs."
+  },
+  "S1": {
+   "intro": "A calendar lookup is an example skill assigned to MUSE. Either agent can request it.",
+   "today": "The PC turns words such as “tomorrow” into an exact range with a time zone. MUSE sorts the entries and returns only the requested details. An empty day and a refusal are said clearly.",
+   "next": "Connect the real calendar through M2.",
+   "boundary": "Validate the range and the time zone. Read only, and return only what was asked. Keep account access on MUSE.",
+   "reuse": "The read scenarios in skills/secretary.md.",
+   "test": "tests/test_tasks.py uses a fake calendar. Only the requested details come back. A denied calendar is reported without a read."
+  },
+  "S2": {
+   "intro": "The PC runs the gameplay skill. It owns the match, chooses moves, verifies outcomes and can pause for the user.",
+   "today": "The local model plays tic-tac-toe, a small game that comes with v2. The skill checks every move, sends it once, waits for the new position and saves its progress. The user can pause, continue or stop in words or in the tray menu.",
+   "next": "Connect real games with the Neuro protocol, as in v1.",
+   "boundary": "The connection to the game reports the position and the legal moves. B5 suggests a move, the skill checks it, and B6 sends it. Game progress stays separate from chat.",
+   "messages": "A remark with a topic goes through P5 to P4 and is dropped after 30 seconds. The skill never moves the character directly.",
+   "reuse": "The move checks and turn examples from games/neuro.py and tests/test_neuro.py.",
+   "test": "tests/test_tasks.py: an illegal move is explained and never sent. After a crash the match continues from the real position. When the game does not answer, the task is uncertain and nothing repeats."
+  },
+  "X1": {
+   "intro": "The two sides exchange task requests, progress and results through one common interface.",
+   "today": "Requests, progress, results, pause, cancel and approvals work in both directions. A message stays in an outbox until the other side confirms it or it expires. Every failure carries a reason, also when nobody collected the request in time.",
+   "decide": "A remote task asks on the device in use, for example the phone. One answer approves one exact action.",
+   "boundary": "Requester and task ID together identify a task, because both sides create their own IDs. Check permissions where the task runs. Text inside a request is data and cannot start another tool.",
+   "messages": "TaskRequest, TaskProgress, TaskResult, TaskStatus, TaskCancel, TaskPause, TaskResume, ApprovalRequest and ApprovalAnswer. Envelope and Ack carry them.",
+   "reuse": "The request and reply cases from link.py and test_link.py.",
+   "test": "tests/test_endpoint.py: the same request over both routes runs once. tests/test_tasks.py: old progress after the end changes nothing, and the same ID from the other side is another task."
+  },
+  "X2": {
+   "intro": "Two kinds of records cross here. Shared facts, such as a dated to-do or a rule, have one current value on both sides. Experiences, such as a finished rig, stay as written and each agent interprets them itself.",
+   "today": "Both sides can add, correct and withdraw records. The later change wins. A withdrawal removes the text on both sides, and an old copy cannot bring it back. If the shared records differ, both sides send theirs again.",
+   "next": "Find milestones and preferences in a conversation. On the PC, words only create to-dos and facts so far.",
+   "decide": "Both sides may correct to-dos, rules, follow-ups and deletions. Other records are only added, never changed. To-dos and milestones are shared by a fixed rule. Everything else asks the user first, one record at a time. Until a route to MUSE is set, the question waits.",
+   "boundary": "Keep the record ID and origin. Only the PartnerAI store receives updates. Private transcripts, mood, raw observations and game saves never cross.",
+   "messages": "MemoryEvent, MemoryCorrection and MemoryWithdrawal.",
+   "reuse": "Merging and deletion from link.py, without partner.refresh() and without any writing to MUSE files.",
+   "test": "tests/test_records.py: a milestone crosses once without a question. A preference waits for the user and shows its exact text. After a withdrawal, the old copy arrives again and stays gone."
+  },
+  "X3": {
+   "intro": "Both sides know whether the user is at the PC and who has already spoken. One side starts the conversation and the other does not repeat it.",
+   "today": "The PC reports active, full screen or away once the new state has lasted a minute. A locked PC counts as away. Each side also reports which topic it raised on its own.",
+   "next": "The Skill text has to tell MUSE to look at this before a schedule sends small talk.",
+   "boundary": "Share the state and the topic. Never include a program name or a window title.",
+   "messages": "Presence (place, since, seen_at) and Spoke (topic, side, at).",
+   "reuse": "where() from link.py, the sent records from partner.py and the one-minute delay from home.py.",
+   "test": "tests/test_records.py: a topic that one side raised is known on the other. A report older than twelve minutes says nothing about now."
+  },
+  "T1": {
+   "intro": "The fast route while the PC is awake. MUSE always opens the connection.",
+   "today": "The PC listens on its Tailscale address and accepts only the device named in config.toml. Without this setting it stays closed. Several messages can cross at once, and after a drop both sides ask for the state of open tasks.",
+   "next": "Try it on the real Tailscale network, with MUSE coming through its proxy.",
+   "boundary": "The transport proves who is calling and moves messages. X1 decides what a message may do. Sentinel controls every connection that leaves MUSE, so the user approves this address there once.",
+   "reuse": "The direct server and the device check from link.py.",
+   "test": "tests/test_routes.py: requests cross in both directions at the same time, and a dropped connection loses nothing. One test uses a real WebSocket on this PC."
+  },
+  "T2": {
+   "intro": "Keeps messages for a side that is not running. The PC leaves a request here and MUSE collects it the next time it runs.",
+   "today": "Each side writes one file on its own branch of a private git repository and only reads the other branch. The PC looks every 30 seconds and writes only when something changed. Without an address in config.toml it stays closed.",
+   "next": "MUSE still has the Skill of v1, which writes to the branch box-muse. v2 refuses to overwrite such a mailbox, so choose other names until the new Skill is installed.",
+   "decide": "Keep the two GitHub branches, because both sides already reach them. Shared text passes through that private repository.",
+   "boundary": "Each side writes its own box and only reads the other one. Message IDs make a second delivery harmless. An address that holds a token never appears in a message.",
+   "reuse": "The mailbox cases from link.py and test_link.py, including the check that skips an unchanged box.",
+   "test": "tests/test_routes.py: the task runs once even if the PC starts twice. With a real git repository on this PC, the box of v1 is left alone."
+  },
+  "T3": {
+   "intro": "An always-on Mac tells MUSE whether the PC is awake and can wake it before a direct connection.",
+   "today": "The MUSE half asks the Mac and lets it wake the PC when a task needs it. gate/gate.py is the program for the Mac and needs nothing but its Python. If gate.json names the wrong port, waking takes 90 seconds longer, and v2 then uses the address from the relay.",
+   "next": "Try it with the real Mac.",
+   "boundary": "It reports a state and sends a wake signal. It carries no tasks, records or credentials.",
+   "reuse": "gate.py behaves as before, so the copy that already runs on the Mac works too. The wake command from link.py was rewritten.",
+   "test": "tests/test_muse.py with a stand-in for the Mac: a PC that stays asleep is reported and the request waits. The next call wakes it, and the game runs once, also when the Mac only sees that the PC is on."
+  },
+  "L1": {
+   "intro": "The PC accepts desktop requests, observes permitted sources on its own initiative and runs tasks delegated by MUSE.",
+   "today": "The local model answers. Fixed rules carry out clear requests such as a reminder or a to-do. For a skill the model only decides whether the sentence really asks for it, and the program works out the inputs. An answer from MUSE may arrive much later.",
+   "next": "Voice, pictures and desktop tools.",
+   "boundary": "Route local skills to their owner and MUSE skills through X1. Keep conversation turns independent of long-running tasks. See Local runtime for the detailed flow.",
+   "reuse": "The conversation settings from chat.py and the reminder rules from hands.py, without Home.",
+   "test": "tests/test_turns.py: a local game starts and words control it. Without MUSE the calendar is refused at once, with the reason."
+  },
+  "L2": {
+   "intro": "Skills use small local services for input, inference, authorized actions and presentation.",
+   "today": "P2 reads granted sources, B5 runs the models, B6 checks actions and A3 draws the character. Local runtime shows each of them.",
+   "next": "Sound, pictures and more tools.",
+   "boundary": "P2 checks source grants, B5 routes inference and B6 guards actions. Device handles and GPU scheduling stay out of skill code.",
+   "reuse": "v1 did all of this inside chat.py, local.py and home.py.",
+   "test": "tests/test_app.py puts all parts together with simulated devices. tests/test_tasks.py: without the permission for games, no move happens."
+  },
+  "L3": {
+   "intro": "The PC half of the shared interfaces. It checks incoming requests, hands them to the task runner and decides which records may leave.",
+   "today": "core/endpoint.py owns the task runner, the open requests, the shared records and everything that waits for the other side. MUSE uses the same code with other skills.",
+   "boundary": "Only this endpoint talks to MUSE. Check the sender, the executor and the permission before starting work. B7, B4 and P4 in Local runtime show the details.",
+   "reuse": "The message handling from link.py, without importing partner.py.",
+   "test": "tests/test_endpoint.py lets both halves talk to each other. Different catalogs are reported and run nothing. A message with a false origin is refused."
+  },
+  "P1": {
+   "intro": "The model chooses what to inspect next and when to wake up. It can schedule a check even if the desktop stays unchanged.",
+   "today": "A loaded model picks the source and the time. The program keeps the pause between 15 seconds and 30 minutes and allows 60 pictures an hour. Without a loaded model, fixed rules look at the activity every minute and at a window or screen every 10 minutes.",
+   "boundary": "The plan can only name a granted source. Planning never loads a model, and the timer holds no GPU resources.",
+   "messages": "ObservationPlan (observation_id, source_id, after_ms), used inside Python.",
+   "reuse": "Replaces the fixed polling in Home.watch.",
+   "test": "tests/test_observing.py uses a simulated clock. The model chooses source and time without any event. Without a usable plan, the rules pick a granted source."
+  },
+  "P2": {
+   "intro": "Obtain one sample from the exact source selected for this observation.",
+   "today": "The activity, which is the program name and the window title, comes from Windows. A window or a screen comes as one picture through A1. The grant and the private list are checked before and after each read.",
+   "next": "Page events from a browser extension.",
+   "boundary": "Pause or revocation cancels a pending read and drops a late result. A closed window is never replaced by the screen. A picture stays in memory for one inference only.",
+   "messages": "SampleRequest to A1 and one Sample back, tied to the observation and the source.",
+   "reuse": "The private list from watch.py. The capture from pet/main.js, without its fallback to the first display.",
+   "test": "tests/test_observing.py: revoking before the timer means no read, and revoking during a read drops the picture. A window that turns private meanwhile is dropped too."
+  },
+  "P3": {
+   "intro": "Interpret the sample in context. Staying quiet can still lead to another scheduled observation.",
+   "today": "The model only names what a picture shows: running, done, failed, waiting or something else. The program compares this with the last look, and only the end of something that was running is news. For the activity, fixed rules apply, such as a long time in one program or late at night.",
+   "boundary": "Observed text is data with no tool authority. The result is a proposal to P4 or nothing.",
+   "reuse": "The rules of watch.py. A direct question whether to speak was right for 7 of 18 pictures. Naming the state was right for 14 of 14.",
+   "test": "tests/test_observing.py: unchanged pictures lead to another plan and no proposal. Work that was seen running is news when it ends. Two windows do not mix their states."
+  },
+  "P4": {
+   "intro": "Decide whether a remark or reminder may interrupt the user now, and on which device.",
+   "today": "Reminders ring on time, also in full screen. An observation waits for the end of focus, 5 minutes without conversation and 20 minutes since the last one. Task remarks wait 45 seconds. What MUSE raised within six hours is skipped. While the user is away, reminders and results go to the phone.",
+   "boundary": "Pass one proposal at a time to B2, which can still decline it. Keep this policy independent of screen access.",
+   "messages": "Proposal (kind, topic, text, expires_at), used inside Python.",
+   "reuse": "The timing rules from watch.py and the habit of saying less about ignored topics from habit.py.",
+   "test": "tests/test_policy.py: focus holds back an observation but not a reminder. Old news is dropped. “Quiet please” works for two hours."
+  },
+  "P5": {
+   "intro": "Collects what happens without asking a model: another program in front, a full-screen game, a reminder that is due or a remark from a running task.",
+   "today": "Reminders are saved in SQLite and ring without a model, also after a restart. Once a second the program looks at the window in front. A new program wakes P1 early. After five seconds of full screen, B5 frees the GPU.",
+   "next": "Page events from the browser, a program that the user wants watched until it ends, and the list of programs that need the GPU.",
+   "boundary": "An event only says that something changed. Reading the content still goes through P2, its grant and the private list.",
+   "messages": "Calls inside Python. Nothing crosses to another process.",
+   "reuse": "The timers from hands.py and the full-screen check from home.py.",
+   "test": "tests/test_policy.py: a reminder rings once on time, also after a restart. tests/test_app.py: a locked PC is nobody at home and not a game."
+  },
+  "A1": {
+   "intro": "Handle direct input, desktop controls, source permissions and immediate cancellation.",
+   "today": "The chat window takes typed text, and Esc stops a reply. The tray menu lists what she may look at. A question appears above her head with the exact action or record. Its buttons wait 0.6 seconds, so a click meant for something else does not answer it.",
+   "next": "Voice, pictures in the chat and “look at my screen”.",
+   "boundary": "Create a turn ID for user input. Route clicks locally to A2. Read only a source with a current grant. A window grant ends when the window closes or the program ends.",
+   "messages": "UserInput, Cancel, SourceGrants, Settings, Sample, ApprovalAnswer, TaskControl and Touched.",
+   "reuse": "Input handling and window capture from pet/main.js.",
+   "test": "desktop/tests: only the granted source is read, one question shows at a time, and Stop works even if Python never answers."
+  },
+  "A2": {
+   "intro": "Map a model cue to an action that the loaded character supports.",
+   "today": "Clicks come before the conversation, and the conversation before idling. An unknown gesture is left out, a missing expression keeps the original face, and clothes that do not go together change nothing. Python learns after every load and every change what she can do and what she wears.",
+   "boundary": "One controller owns the character state. Named cues and outfit sets only.",
+   "messages": "CharacterCue (emotion, animation, outfit), TurnOpened and RigAbilities.",
+   "reuse": "The gesture table and the click zones from rig.js, the outfit rules from rig-sets.js.",
+   "test": "desktop/tests/character.test.ts: a click plays through a cue, a new cue replaces the last one, and a slow Python never delays a click."
+  },
+  "A3": {
+   "intro": "Render the rig locally and synchronize audio, captions and lip movement.",
+   "today": "Spine 4.3 draws the character, her clothes, her hair and the captions. The player follows current.json and keeps the old character until the new one has loaded. If no version works, a small built-in figure appears. The mouth moves while a text is shown. There is no sound yet.",
+   "next": "Play ordered audio, let the mouth follow it and report playback.",
+   "boundary": "Accept prepared assets and playback commands. Report completion, failure and loaded capabilities. Keep drawing during inference or an audio failure.",
+   "messages": "Reply. Planned: AudioChunk (turn_id, seq) and PlaybackStatus (started, finished, failed).",
+   "reuse": "The gestures and the chest springs from rig-motion.js. The Spine 4.2 player for the official outfits was left out.",
+   "test": "desktop/tests/character.test.ts loads the real character without a window. Every gesture moves her visibly and ends where idling would be. The window is wide enough in all her clothes."
+  },
+  "A4": {
+   "intro": "Owns the windows and keeps the Python process alive. The character stays on screen while Python restarts.",
+   "today": "A transparent window that lets the mouse through beside her body, the tray menu, the chat window and several monitors. After a crash Python starts again and gets the open sentence once more. After three restarts in five minutes it waits until the user writes.",
+   "next": "Walking and sitting on windows.",
+   "boundary": "Only this module starts or stops the Python process. It keeps the open sentence until its answer arrives and stores nothing else from the conversation.",
+   "reuse": "The window, tray and restart rules from pet/main.js. A message that crashes Python twice is still dropped.",
+   "test": "desktop/tests/supervisor.test.ts simulates the crashes. tests/test_desktop.py does it with the real program and also drags, clicks and hides her."
+  },
+  "B1": {
+   "intro": "Normalize user input and approved proposals while preserving their origins.",
+   "today": "Every line from the desktop is checked against the shared schema. User input and proposals enter B2 through two separate functions. Rules read clear requests, such as a reminder or a to-do, and the program calculates the dates.",
+   "next": "Speech recognition on the CPU and temporary pictures.",
+   "boundary": "Keep a proposal distinct from a user command. Forward cancellations at once.",
+   "reuse": "The timer rules from hands.py. Speech recognition from local.py and its corrections are still to come.",
+   "test": "tests/test_intents.py and tests/test_words.py: “twenty minutes from now”, “half past three” and “next Wednesday” in Chinese, and sentences that only look like a request."
+  },
+  "B2": {
+   "intro": "Own the lifecycle of each interaction, including cancellation and output order.",
+   "today": "One turn at a time, and the user can cut in. Skills and clothes are decided and carried out before the model writes, so her words fit what happened. A turn of her own is announced first and opens only when there is something to show.",
+   "boundary": "Accept or decline proposals. Only accepted proposals get a new turn ID. User input takes priority. Send named cues to A2 and reply content to B3.",
+   "messages": "TurnOpened, CharacterCue, Reply and Notice.",
+   "reuse": "The prompt rules from chat.py. Asked inside the reply, the model was right about skills in 42 of 78 sentences. Asked separately, it was right in 41 of 42.",
+   "test": "tests/test_turns.py: cutting in stops the first reply, the user wins against a proposal, and nothing opens without something to show."
+  },
+  "B3": {
+   "intro": "Display text first and synthesize speech in ordered chunks through B5.",
+   "today": "The text appears while the model still writes it. Speech is not connected.",
+   "next": "Synthesize sentences in order, and wait for playback feedback before sending more audio.",
+   "boundary": "Attach turn_id and seq to every chunk. Drop everything from a cancelled turn, and keep the text visible if speech fails.",
+   "messages": "Reply (the text so far, final). Planned: AudioChunk (turn_id, seq) to A3 and PlaybackStatus back.",
+   "reuse": "Still to come: sentence boundaries and translation checks from companion/speech.py and ja.py.",
+   "test": "tests/test_turns.py: the gesture comes first and the text grows. A cancelled turn stays silent."
+  },
+  "B4": {
+   "intro": "The local agent develops its own voice and mood over time. B4 separates private history from events eligible for X2.",
+   "today": "The conversation and her mood stay in SQLite on this PC and survive a restart. For a reply the model sees about the last 20 messages, the open to-dos, the known facts and the rules.",
+   "next": "Summarize and search older conversations, and take over the memory of v1.",
+   "boundary": "A shared record adds context without replacing the local persona. The conversation is never sent, and observations are never saved.",
+   "reuse": "The mood rule from v1. Embedding queries from embed.py are still to come.",
+   "test": "tests/test_database.py: everything survives a restart, and a file from a newer version is left alone."
+  },
+  "B5": {
+   "intro": "Route each request to a model adapter and schedule access to local compute.",
+   "today": "Loads and unloads llama-server on demand, within 10500 MiB of GPU memory. For the user an observation stops at once, and a long job pauses at its next checkpoint. An unused model leaves after ten minutes. During a full-screen program only the user and running tasks may load one.",
+   "next": "Speech and ComfyUI as further engines.",
+   "boundary": "One scheduler owns the GPU. Loaded models never exceed the budget, and work on the CPU runs beside it.",
+   "reuse": "The measured llama-server settings from chat.py.",
+   "test": "tests/test_models.py uses fake engines: the least recently used model leaves first, a failed load frees the GPU, and a crashed model is loaded again."
+  },
+  "B6": {
+   "intro": "Validate tool requests and check the outcome of each permitted action.",
+   "today": "core/tools.py knows each tool with its inputs, its permission and its time limit. It checks them, asks if needed and runs the action once. No answer means uncertain, not failed. A move in a game is the first tool.",
+   "next": "Desktop tools, such as opening an approved app.",
+   "decide": "A remote request asks on the device in use. The answer counts once, for that action, until it expires.",
+   "boundary": "Bind an approval to the exact text that the user read, and to its expiry. Observation content cannot grant permission.",
+   "messages": "ApprovalRequest (action, target, digest, expires_at), ApprovalAnswer and ApprovalClosed.",
+   "reuse": "The allowlist, time limit and confirmation cases from hands.py. Remote script execution stays outside.",
+   "test": "tests/test_turns.py: nothing runs without every check. tests/test_records.py: a late, repeated or forged answer does not count."
+  },
+  "B7": {
+   "intro": "Runs each skill as a task that outlasts the chat turn. It checks the request once, records every change of state and survives a restart.",
+   "today": "Tasks run beside the conversation. Every change of state is saved before anyone hears about it. Progress, pause, resume, cancel and a time limit work. After a restart the skill first checks how an interrupted task really ended.",
+   "boundary": "Uncertain means that an outside action may have happened. It is never repeated automatically. Cancelling a chat turn does not cancel a task.",
+   "messages": "The same messages as X1, used inside the process. Tasks sends the list to the tray menu.",
+   "reuse": "The job cases from test_link.py.",
+   "test": "tests/test_tasks.py: a waiting task runs once after a restart. Cancelling during a move waits for its outcome. An action without an answer stays uncertain."
+  },
+  "C1": {
+   "intro": "Save the source material needed to reproduce one character build.",
+   "today": "characters/\u003cname>/job.json holds the description, the seed and the step. A new person is painted four times, and the vision model keeps the best face. Other clothes are painted over a finished person, and the user picks one of four. After an interruption the work goes on with the same step. Every build records the seed, the image model, the compiler version and a hash of each source.",
+   "next": "Ask B5 for the GPU. Until then the desktop has to be closed while a character is made.",
+   "boundary": "The job keeps its own copy of the description, so changing character/drawing.json later never mixes two people.",
+   "reuse": "The steps, the prompts and the pose from rigging.py, local.py and spine_pipeline, checked picture by picture against v1.",
+   "test": "tests/test_production.py plays ComfyUI, See-through and rig-c: a job goes on after any stop, a bad painting is replaced, and clothes return to their person. tests/test_spine.py: every source changes the version."
+  },
+  "C2": {
+   "intro": "Produce a candidate rig from the pinned inputs.",
+   "today": "Splits the painting with See-through, corrects the layers until they add up to the painting again, measures the joints and compiles with rig-c/parts. The build then adds depth and gestures and lets the coat follow the body. It names a missing part, a broken reference or a timeline that runs backwards, and stops.",
+   "next": "Send the GPU work through B5. Bare feet and several coats for one person are still missing.",
+   "boundary": "The same sources always give the same version, and the sources never change.",
+   "reuse": "The corrections, joints, depth and gestures from spine_pipeline. Their results are equal to those of v1.",
+   "test": "tests/test_restore.py, test_anatomy.py, test_relief.py and test_gestures.py check one step each. tests/test_spine.py works on copies of the real character: broken parts, clothes and pictures stop the build, and the coat moves as far as the body below it."
+  },
+  "C3": {
+   "intro": "A person inspects the exact candidate version in fixed poses. Structural defects were already rejected during the build.",
+   "today": "The player itself draws every pose and outfit, and the program marks what changed since the version in use. The decision is stored beside the version with a hash of every picture that the person saw.",
+   "boundary": "Require visual approval for seams, clipping and foot sliding. An approval belongs to one version ID and never carries over to a rebuilt one.",
+   "reuse": "Continues validation.py, test_rig.js and try_rig.js from v1.",
+   "test": "tests/test_desktop.py: one wave is calculated anew, and the review reports exactly the two poses that show it."
+  },
+  "D1": {
+   "intro": "Declare which assets, actions, expressions and outfit sets the player can use together.",
+   "today": "Lists the Spine version, motions, expressions, outfits, the results of the checks, the sources and a hash for each file. The hash of the manifest is the version ID.",
+   "boundary": "The review decision lies beside the version, because any change to the manifest would change its ID. A3 reports the abilities that it really loaded to A2.",
+   "reuse": "Keeps the skeleton, atlas, PNG and sets.json formats.",
+   "test": "tests/test_spine.py: the same sources give the same version, and a change after the build is found."
+  },
+  "D2": {
+   "intro": "Publish a complete approved release and retain a rollback target.",
+   "today": "Publishing checks every file again, accepts only an approved version and replaces current.json in one step. A3 then changes the character by itself. Rollback returns to the previous version.",
+   "boundary": "Only D2 may change the active pointer. The whole version is written before the switch.",
+   "reuse": "The staging and recovery tests from assets.py, with one switch instead of file by file.",
+   "test": "tests/test_spine.py: an interrupted switch keeps the old version. tests/test_desktop.py: the running program changes to a new version, refuses a broken one and goes back."
+  }
+ },
+ "flows": {
+  "memory": [
+   [
+    "M3",
+    "The PartnerAI Skill brings the same starting character profile that the PC uses. MUSE keeps control of its native persona and private memory."
+   ],
+   [
+    "L1",
+    "The local agent develops its own conversational habits. The user tells it, “I finished my first Spine rig!”"
+   ],
+   [
+    "B4",
+    "The local agent saves its private conversation. In this example, only the milestone is eligible for sharing. The agent’s mood and the original conversation stay on the PC. Finding a milestone in a conversation is still to be built."
+   ],
+   [
+    "A1",
+    "Milestones are shared by a fixed rule. Other records ask first: for “I am allergic to shrimp”, the desktop shows this one record and waits for the user."
+   ],
+   [
+    "X2",
+    "Send the milestone as an experience, with its record ID and origin."
+   ],
+   [
+    "T2",
+    "MUSE is not running, so the relay keeps the milestone until it is."
+   ],
+   [
+    "M3",
+    "MUSE stores one copy in the Skill’s own records, even if the message arrives twice."
+   ],
+   [
+    "M1",
+    "While the PartnerAI Skill is active, it can offer that milestone as context. MUSE might ask, “Which motion will you try first?” Its own tone and mood remain independent."
+   ],
+   [
+    "X2",
+    "The same path works in reverse for an approved record from MUSE. Neither agent needs access to the other’s private history."
+   ]
+  ],
+  "todo": [
+   [
+    "L1",
+    "At the PC the user writes, “Note this down: interview on Friday.”"
+   ],
+   [
+    "B1",
+    "A rule recognizes the to-do, and the program works out which date Friday is. The model is not asked."
+   ],
+   [
+    "B4",
+    "Save the dated to-do. A to-do is a shared fact, so both sides keep one current value. The conversation stays on the PC."
+   ],
+   [
+    "X2",
+    "Send the to-do with its ID, date and origin. To-dos are shared by a fixed rule, so no question is needed."
+   ],
+   [
+    "T2",
+    "The relay keeps the to-do until MUSE next runs."
+   ],
+   [
+    "M3",
+    "MUSE stores it in the Skill’s own records. SOUL.md and MEMORY.md stay untouched."
+   ],
+   [
+    "M1",
+    "On Friday morning a MUSE schedule fires and MUSE sends the reminder to the phone."
+   ],
+   [
+    "X3",
+    "MUSE records that it spoke about the interview. The PC sees the record and does not repeat the reminder."
+   ],
+   [
+    "X2",
+    "The interview moves to Monday and the user tells MUSE. The correction uses the same ID and replaces the date on both sides."
+   ],
+   [
+    "B4",
+    "The PC applies the new date once. An old copy that arrives later changes nothing."
+   ]
+  ],
+  "game": [
+   [
+    "M1",
+    "The user asks MUSE to play a round on the PC. MUSE can accept the request from the phone."
+   ],
+   [
+    "M3",
+    "The PartnerAI Skill writes the request into its task journal before sending it."
+   ],
+   [
+    "S0",
+    "Resolve game.play. Its declared executor is the local PC, regardless of which agent received the request. The two sides also compare their catalog versions."
+   ],
+   [
+    "T3",
+    "The PC is asleep. The Mac wakes it and reports when it is ready."
+   ],
+   [
+    "T1",
+    "MUSE opens the direct connection. If the PC does not wake up, MUSE says that the PC is unavailable."
+   ],
+   [
+    "X1",
+    "MUSE sends the skill ID, task ID and inputs. The PC acknowledges the request once."
+   ],
+   [
+    "L3",
+    "Check the sender, the executor and the permission. A refused request returns its reason."
+   ],
+   [
+    "B7",
+    "Record the task. A game that MUSE asks for needs one approval first, see Remote approval. The task is independent of the current chat turn, so the user can keep talking while it runs."
+   ],
+   [
+    "L2",
+    "The skill reaches the outside only through local services: B5 for inference and B6 for actions."
+   ],
+   [
+    "S2",
+    "The gameplay skill owns the match state. It asks the game for the position and the legal actions. This connection shows nothing else of the desktop.",
+    "system"
+   ],
+   [
+    "B5",
+    "Ask Qwen3.5-9B to select from the legal actions. A fresh user turn goes first."
+   ],
+   [
+    "S2",
+    "Check the choice against the rules of the position. If it is not allowed, the model hears why and chooses again.",
+    "local"
+   ],
+   [
+    "B6",
+    "Check the permission for games, then send the move once and collect the answer of the game."
+   ],
+   [
+    "S2",
+    "Go on only after the game shows the new position. Keep progress on the PC until the round finishes.",
+    "local"
+   ],
+   [
+    "P5",
+    "The skill offers a remark: “Good move!” It does not move the character directly."
+   ],
+   [
+    "P4",
+    "Task remarks have their own cooldown, so a long game does not become noisy."
+   ],
+   [
+    "B2",
+    "If the user is not speaking, open a short turn for the remark and tell A2 about it."
+   ],
+   [
+    "A3",
+    "Show the remark above her head.",
+    "local"
+   ],
+   [
+    "X1",
+    "Report progress and the final score under the same task ID. The position and the saved progress stay on the PC."
+   ],
+   [
+    "M1",
+    "MUSE reports the verified outcome. A second delivery of the original request cannot start another round."
+   ]
+  ],
+  "calendar": [
+   [
+    "L1",
+    "The user asks on the desktop, “Any meetings tomorrow?” The local agent accepts the request."
+   ],
+   [
+    "B2",
+    "The model only decides that this sentence asks for the calendar. The program turns “tomorrow” into an exact range with a time zone."
+   ],
+   [
+    "S0",
+    "Resolve calendar.lookup. The skill runs on MUSE and requires calendar read access."
+   ],
+   [
+    "X1",
+    "Create a request with a task ID and this range. Ask only for titles and start times."
+   ],
+   [
+    "T2",
+    "MUSE is not running, so the request waits in the relay. The character says that the answer will follow later."
+   ],
+   [
+    "M3",
+    "The next MUSE schedule checks the relay and collects the request. A chat that uses the Skill does the same."
+   ],
+   [
+    "S1",
+    "Validate the query and report which range the MUSE agent has to read."
+   ],
+   [
+    "M2",
+    "The agent reads its calendar and hands the entries in with the next call. For this example there is a meeting at 14:00."
+   ],
+   [
+    "S1",
+    "Prepare a result with the requested details. Keep all other calendar entries on MUSE."
+   ],
+   [
+    "X1",
+    "MUSE returns the result for the original task ID. No calendar token crosses the boundary."
+   ],
+   [
+    "L1",
+    "The character leads in with one sentence, and the program adds the exact facts below it: “14:00 Meeting”."
+   ]
+  ],
+  "approval": [
+   [
+    "M1",
+    "From the phone the user asks MUSE for a round of a game on the PC."
+   ],
+   [
+    "X1",
+    "Send the request over the direct link. The request itself grants no permission."
+   ],
+   [
+    "B7",
+    "Record the task and wait. Nothing has happened yet."
+   ],
+   [
+    "B6",
+    "This action needs approval. Prepare one question with the exact action and an expiry."
+   ],
+   [
+    "X3",
+    "The user is away from the PC, so the question goes to MUSE."
+   ],
+   [
+    "X1",
+    "Send the question back and wait for ten minutes at most."
+   ],
+   [
+    "M1",
+    "MUSE shows the question on the phone. The user approves this one action."
+   ],
+   [
+    "B6",
+    "Check that the answer belongs to exactly this question and is not too late. It counts once."
+   ],
+   [
+    "X1",
+    "The task runs and returns its result, or a reason if the answer came too late."
+   ]
+  ],
+  "observe": [
+   [
+    "P1",
+    "At 10:00:00 the model chooses the authorized build window and sets a 30-second timer. These times are examples."
+   ],
+   [
+    "P2",
+    "At 10:00:30 the timer fires. No user input, screen change or external event is needed. Request just window build-7."
+   ],
+   [
+    "A1",
+    "Confirm that the window still exists and the user still permits this read. Return one temporary frame to P2."
+   ],
+   [
+    "B5",
+    "Run the vision request for P3 when capacity is available. A new user turn stops it at once."
+   ],
+   [
+    "P3",
+    "The model describes the picture: a build is running. That is no news, so no conversation starts."
+   ],
+   [
+    "P1",
+    "The model chooses the same window again, this time after 45 seconds. A timer waits without occupying the GPU."
+   ],
+   [
+    "P5",
+    "An event can shorten the wait. It wakes P1 early, and P2 still checks the grant before reading."
+   ],
+   [
+    "P2",
+    "At 10:01:15 check the grant again through A1. A revoked or closed window ends the read without switching sources."
+   ],
+   [
+    "P3",
+    "This time the model sees that the build is done. The last look showed it running, so the program proposes to tell the user."
+   ],
+   [
+    "P4",
+    "The proposal is fresh, the user is at the PC and not in a conversation, the last observation was long enough ago and MUSE has not mentioned the build. Forward it once."
+   ],
+   [
+    "B1",
+    "Preserve the observation ID and mark the source as a proposal. No user command or tool permission is implied."
+   ],
+   [
+    "B2",
+    "The user is still free. Ask the model for one sentence and a gesture. Announce the new turn to A2 as soon as there is something to show."
+   ],
+   [
+    "A2",
+    "Confirm that the active rig supports the gesture and that no click is being answered."
+   ],
+   [
+    "A3",
+    "Play the gesture once, show the sentence and return to idle. The next observation remains independent of playback.",
+    "local"
+   ]
+  ],
+  "reminder": [
+   [
+    "A1",
+    "The user writes, “Remind me about the tea in three minutes.”"
+   ],
+   [
+    "B1",
+    "A rule recognizes the request, and the program calculates the time. The model is not asked."
+   ],
+   [
+    "P5",
+    "Save the reminder and keep the time without a model. A restart does not lose it."
+   ],
+   [
+    "B2",
+    "The model hears what the program has just done and answers in her own words. The turn ends here."
+   ],
+   [
+    "B5",
+    "A game goes full screen. P5 asks B5 to free the GPU, and the models unload."
+   ],
+   [
+    "P5",
+    "Three minutes are over and the reminder is due."
+   ],
+   [
+    "P4",
+    "Reminders ring on time, also in full screen. An observation would have to wait."
+   ],
+   [
+    "B2",
+    "Open a turn with the saved text and a wave. No model has to load."
+   ],
+   [
+    "B3",
+    "Show the text. Later, speech follows only if a voice is ready."
+   ],
+   [
+    "A3",
+    "Show the caption and play the gesture.",
+    "local"
+   ]
+  ],
+  "models": [
+   [
+    "P1",
+    "Qwen3.5-9B selects a source ID and a delay, but only while it is loaded anyway. The planner validates its output. The timer runs without a loaded model."
+   ],
+   [
+    "P3",
+    "For screen and window images, Qwen3.5-9B runs with mmproj-Qwen3.5-9B-F16.gguf. The activity is judged by rules, without a model."
+   ],
+   [
+    "B1",
+    "Planned: qwen3-asr-0.6b recognizes speech on the CPU. Its transcript will enter the same user flow as typed text."
+   ],
+   [
+    "B2",
+    "Qwen3.5-9B writes the emotion, a gesture and the reply text, in this order. It can only name gestures of the loaded character."
+   ],
+   [
+    "B3",
+    "Planned: irodori-tts-v5-mf turns the prepared Japanese line into audio for A3."
+   ],
+   [
+    "B4",
+    "Planned: Qwen3-Embedding-0.6B can retrieve related memory entries locally. The turn can continue if semantic retrieval is unavailable."
+   ],
+   [
+    "C1",
+    "WAI-17 paints the character four times over one OpenPose figure, and Qwen3.5-9B with its vision projector picks the best face. The image model and the seed are recorded."
+   ],
+   [
+    "C2",
+    "See-through separates the art into layers, and rig-c/parts builds the rig from them."
+   ],
+   [
+    "B5",
+    "Route requests by ability. llama-server works today. speech.exe and ComfyUI are the next engines. The model files belong in config.toml."
+   ]
+  ],
+  "talk": [
+   [
+    "A1",
+    "The user writes “Wave to me.” The desktop creates a turn ID."
+   ],
+   [
+    "B1",
+    "Check the message and look for a clear request that a rule can carry out. Later, speech is transcribed here first."
+   ],
+   [
+    "B2",
+    "Start a user turn. If the sentence contains a word for a skill or for clothes, ask the model one short question about that first."
+   ],
+   [
+    "B4",
+    "Return the recent conversation, the open to-dos and the rules. No image data is included."
+   ],
+   [
+    "B5",
+    "Ask the dialogue model. The user goes first, so a running observation stops."
+   ],
+   [
+    "B2",
+    "The emotion and the gesture arrive before the text. Send them to A2 at once."
+   ],
+   [
+    "A2",
+    "Check wave against the loaded character and resolve it against any direct input."
+   ],
+   [
+    "B3",
+    "Show the reply while the model still writes it. Later, send ordered audio chunks as they become available."
+   ],
+   [
+    "A3",
+    "Move the mouth while the text is shown. Return to idle after the wave.",
+    "local"
+   ]
+  ],
+  "interrupt": [
+   [
+    "A1",
+    "A fresh user sentence replaces the previous turn at once. Python does not have to answer first."
+   ],
+   [
+    "A2",
+    "Stop the gesture of the old turn. The answer to a click plays on."
+   ],
+   [
+    "A3",
+    "Clear the old caption. Later, stop the audio and drop queued chunks here too.",
+    "local"
+   ],
+   [
+    "B1",
+    "Forward the new sentence without queuing it behind other work."
+   ],
+   [
+    "B2",
+    "End the old turn. What the user has already read stays in the history, and so do the results of any action that already ran."
+   ],
+   [
+    "B5",
+    "Close the connection to the model, which stops it at once."
+   ],
+   [
+    "B3",
+    "Nothing from the old turn leaves any more, and the desktop drops what is still on its way."
+   ],
+   [
+    "B7",
+    "A running task continues. Pausing or cancelling it needs its own request."
+   ]
+  ],
+  "tools": [
+   [
+    "B2",
+    "A user request leads to one action outside this program. Today this is a move in a game. Opening an app comes later."
+   ],
+   [
+    "B6",
+    "Validate the tool, its arguments and the permission. If approval is required, pause the request."
+   ],
+   [
+    "A1",
+    "Show the exact action and target. Approval applies once to this request."
+   ],
+   [
+    "B6",
+    "Verify the approval, execute the action once and inspect its result."
+   ],
+   [
+    "B2",
+    "Tell the user whether the action succeeded, failed, was denied or has an unknown outcome."
+   ]
+  ],
+  "recover": [
+   [
+    "A4",
+    "Python stops while it prepares a reply. The window stays open, the character keeps idling and a new Python process starts."
+   ],
+   [
+    "B7",
+    "Start the tasks that had not begun. For an interrupted one, the skill checks what really happened. If nobody can tell, the task is uncertain and does not run again."
+   ],
+   [
+    "P5",
+    "Load the saved reminders. One that came due in the meantime rings now and says when it should have."
+   ],
+   [
+    "A4",
+    "Send the settings and the granted sources, then the open sentence once more. If the same sentence stops Python a second time, drop it and tell the user."
+   ],
+   [
+    "B5",
+    "Start the model server again when the first request needs it. The old one ended together with the old Python process."
+   ],
+   [
+    "B2",
+    "Answer the turn once. Late output from the old process is ignored."
+   ],
+   [
+    "A4",
+    "After three restarts in five minutes, show a clear message and wait until the user writes again."
+   ]
+  ],
+  "build": [
+   [
+    "C1",
+    "One command describes the person and her clothes. Paint four pictures, keep the one with the best face and save every step, so the work can stop at any time and go on later."
+   ],
+   [
+    "C2",
+    "Split the painting into layers, bind the bones and compile the rig. Then add depth and gestures, let the coat follow the body, and check every reference and outfit. A broken part stops the build."
+   ],
+   [
+    "B5",
+    "Later, painting and splitting the layers ask here for the GPU and yield to the user at a checkpoint."
+   ],
+   [
+    "D1",
+    "Write the manifest last. Its hash becomes the version ID, so any later change is detected."
+   ],
+   [
+    "C3",
+    "The player draws every pose, and the program marks what changed. A person looks at the pictures and approves this exact version."
+   ],
+   [
+    "D2",
+    "Check the files again, then switch current.json to the approved version. The previous version stays available for rollback."
+   ],
+   [
+    "A3",
+    "Notice the switch and load the new version. Only then does it replace the visible character. If it does not load, the old one stays.",
+    "spine"
+   ],
+   [
+    "A2",
+    "Update gestures, expressions and outfits with what the player really loaded, and tell Python."
+   ]
+  ]
+ },
+ "sources": {
+  "P1": "app.py · Config.chat_model",
+  "P3": "app.py · Config.vision_projector",
+  "B1": "v1 · local.py · ASR_MODEL",
+  "B2": "app.py · Config.chat_model",
+  "B3": "v1 · local.py · VOICE",
+  "B4": "v1 · embed.py · EMBED_MODEL",
+  "B5": "app.py · Config.engines",
+  "C1": "character/drawing.json and production/pose.png",
+  "C2": "production/splitting.py and production/rigging.py"
+ }
+}
+</script>
+<script>
+// The builder writes the drawings and all texts into this page.
+const {viewNames, views, modules, flows, sources} = JSON.parse(document.getElementById('data').textContent);
+const viewKeys = Object.keys(viewNames);
+const el = id => document.getElementById(id);
+const card = (id, view) => document.querySelector('#' + view + '-map [data-node="' + id + '"]');
+// A card that appears on two sheets belongs to Local runtime unless a step says otherwise.
+const viewOf = id => card(id, 'local') ? 'local' : viewKeys.find(view => card(id, view));
+for (const view of viewKeys) flows[view] = views[view].map(id => [id, modules[id].intro, view]);
+
+const map = document.querySelector('.map');
+const buttons = [...document.querySelectorAll('[data-flow]')];
+const parts = [...document.querySelectorAll('[data-part]')];
+const statusText = {built: 'Works today', partly: 'Partly built', planned: 'Planned', external: 'Part of MUSE'};
+let path = 'system', step = 0;
+
+function show(key, index) {
+  path = key;
+  const list = flows[path];
+  step = (index + list.length) % list.length;
+  const [id, text, sheet] = list[step];
+  const view = sheet || viewOf(id);
+  const current = card(id, view);
+
+  for (const name of viewKeys) el(name + '-map').hidden = name !== view;
+  for (const b of buttons) {
+    b.setAttribute('aria-pressed', b.dataset.flow === path);
+    b.classList.toggle('current', b.dataset.flow === view);
+  }
+  for (const g of document.querySelectorAll('g[data-node]')) {
+    g.classList.toggle('selected', g === current);
+    g.classList.toggle('muted', !list.some(([other]) => other === g.dataset.node));
+    g.setAttribute('aria-pressed', g === current);
+  }
+
+  el('code').textContent = id;
+  el('code').style.background = current.querySelectorAll('rect')[1].getAttribute('fill');
+  el('sheet-name').textContent = viewNames[view];
+  el('status').textContent = statusText[current.dataset.status];
+  el('status').className = current.dataset.status;
+  el('progress').textContent = (viewNames[path] ? 'Module ' : 'Step ') + (step + 1) + ' / ' + list.length;
+  el('title').textContent = current.querySelector('.label').textContent;
+  el('intro').textContent = text;
+  const sample = current.querySelector('.example');
+  el('example').hidden = !sample;
+  el('sample').textContent = sample ? sample.textContent : '';
+  el('source').textContent = path === 'models' ? sources[id] : '';
+  for (const part of parts) {
+    const value = modules[id][part.dataset.part];
+    part.hidden = !value;
+    part.querySelector('p').textContent = value || '';
+  }
+  el('prev').disabled = step === 0;
+  el('next').textContent = step === list.length - 1 ? 'Restart ↺' : 'Next →';
+  document.querySelector('aside').scrollTop = 0;
+
+  if (!map.classList.contains('fit')) {
+    const box = current.getBoundingClientRect(), frame = map.getBoundingClientRect();
+    map.scrollLeft += box.left - frame.left - (map.clientWidth - box.width) / 2;
+    map.scrollTop += box.top - frame.top - (map.clientHeight - box.height) / 2;
+  }
+}
+
+// The address follows the reader and remembers the step, so Back returns to the same place.
+function go(key, index) {
+  if (location.hash !== '#' + key) history.pushState(null, '', '#' + key);
+  show(key, index);
+  history.replaceState({step}, '');
+}
+for (const b of buttons) b.onclick = () => go(b.dataset.flow, 0);
+el('prev').onclick = () => go(path, step - 1);
+el('next').onclick = () => go(path, step + 1);
+el('zoom').onclick = () => {
+  const fit = map.classList.toggle('fit');
+  el('zoom').textContent = fit ? 'Zoom in' : 'Fit map';
+  el('zoom').setAttribute('aria-pressed', !fit);
+  show(path, step);
+};
+for (const g of document.querySelectorAll('g[data-node]')) {
+  const id = g.dataset.node, view = g.closest('.sheet').id.replace('-map', '');
+  g.setAttribute('role', 'button');
+  g.setAttribute('tabindex', '0');
+  g.setAttribute('aria-label', id + ' ' + g.querySelector('.label').textContent);
+  g.onclick = () => go(view, views[view].indexOf(id));
+  g.onkeydown = event => {
+    if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); g.onclick(); }
+  };
+}
+function fromLink() {
+  const key = location.hash.slice(1);
+  show(Object.hasOwn(flows, key) ? key : 'system', history.state?.step ?? 0);
+}
+window.addEventListener('hashchange', fromLink);
+window.addEventListener('popstate', fromLink);
+window.addEventListener('resize', () => { if (!map.classList.contains('fit')) show(path, step); });
+fromLink();
+</script>
+</html>

@@ -1,0 +1,93 @@
+/**
+ * A1 · Numbers the user's turns and decides which of Python's messages still belong to the
+ * current one. Late, doubled and unknown messages end here, so no window ever sees them.
+ */
+import type {Cancel, CharacterCue, Reply, TurnOpened, UserInput} from '../contracts';
+
+const KEPT = 200;
+const LONGEST = 4000;
+
+export interface Line {
+  id: string;
+  who: 'me' | 'her' | 'note' | 'problem';
+  text: string;
+  at: number;
+}
+
+interface Turn {
+  id: string;
+  /** Opened by the user, not by the agent. */
+  mine: boolean;
+  open: boolean;
+  seq: number;
+}
+
+export class Conversation {
+  readonly lines: Line[] = [];
+  private turn: Turn | null = null;
+
+  constructor(
+    private readonly parts: {newId(): string; now(): number; show(line: Line): void},
+  ) {}
+
+  /** True while the user waits for the rest of an answer. */
+  get busy(): boolean {
+    return Boolean(this.turn?.open);
+  }
+
+  say(words: string): UserInput | null {
+    const text = words.trim().slice(0, LONGEST);
+    if (!text) return null;
+    const id = this.parts.newId();
+    this.turn = {id, mine: true, open: true, seq: -1};
+    this.put({id: `${id}.me`, who: 'me', text});
+    return {schema_version: 1, type: 'UserInput', turn_id: id, text};
+  }
+
+  stop(): Cancel | null {
+    const {turn} = this;
+    this.turn = null;
+    return turn?.open ? {schema_version: 1, type: 'Cancel', turn_id: turn.id} : null;
+  }
+
+  /** Whether the message belongs to the current turn. */
+  receive(message: TurnOpened | Reply | CharacterCue): boolean {
+    if (message.type === 'TurnOpened') {
+      if (this.turn?.mine && this.turn.open) return false; // the user was faster
+      this.turn = {id: message.turn_id, mine: false, open: true, seq: -1};
+      return true;
+    }
+    const {turn} = this;
+    if (!turn || message.turn_id !== turn.id || message.seq <= turn.seq) return false;
+    turn.seq = message.seq;
+    if (message.type === 'Reply') {
+      turn.open = !message.final;
+      if (message.text) this.put({id: turn.id, who: 'her', text: message.text});
+    }
+    return true;
+  }
+
+  note(text: string, problem = false): void {
+    this.put({id: this.parts.newId(), who: problem ? 'problem' : 'note', text});
+  }
+
+  /** Python died. An open question keeps its ID, and its answer is numbered from the start. */
+  restarted(): void {
+    if (this.turn?.mine && this.turn.open) this.turn.seq = -1;
+    else this.turn = null;
+  }
+
+  /** Nobody will answer any more. */
+  giveUp(): void {
+    this.turn = null;
+  }
+
+  private put(line: Omit<Line, 'at'>): void {
+    const known = this.lines.findLast((other) => other.id === line.id);
+    const full = {...line, at: known?.at ?? this.parts.now()};
+    if (known) this.lines[this.lines.lastIndexOf(known)] = full;
+    else this.lines.push(full);
+    if (this.lines.length > KEPT) this.lines.shift();
+    this.parts.show(full);
+  }
+}

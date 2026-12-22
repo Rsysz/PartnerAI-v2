@@ -1,0 +1,510 @@
+{
+  "$defs": {
+    "Activity": {
+      "additionalProperties": false,
+      "description": "What the agent is doing now, for a small status text.",
+      "properties": {
+        "schema_version": {
+          "const": 1,
+          "default": 1,
+          "type": "integer"
+        },
+        "type": {
+          "const": "Activity",
+          "default": "Activity",
+          "type": "string"
+        },
+        "state": {
+          "enum": [
+            "idle",
+            "thinking",
+            "loading",
+            "yielding"
+          ],
+          "type": "string"
+        },
+        "note": {
+          "default": "",
+          "maxLength": 300,
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema_version",
+        "type",
+        "state",
+        "note"
+      ],
+      "type": "object"
+    },
+    "ApprovalClosed": {
+      "additionalProperties": false,
+      "description": "An approval expired or was answered elsewhere, so the prompt can go.",
+      "properties": {
+        "schema_version": {
+          "const": 1,
+          "default": 1,
+          "type": "integer"
+        },
+        "type": {
+          "const": "ApprovalClosed",
+          "default": "ApprovalClosed",
+          "type": "string"
+        },
+        "approval_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema_version",
+        "type",
+        "approval_id"
+      ],
+      "type": "object"
+    },
+    "ApprovalRequest": {
+      "additionalProperties": false,
+      "description": "One exact action. The answer repeats the digest and counts once.",
+      "properties": {
+        "schema_version": {
+          "const": 1,
+          "default": 1,
+          "type": "integer"
+        },
+        "type": {
+          "const": "ApprovalRequest",
+          "default": "ApprovalRequest",
+          "type": "string"
+        },
+        "approval_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$",
+          "type": "string"
+        },
+        "asked_by": {
+          "enum": [
+            "pc",
+            "muse"
+          ],
+          "type": "string"
+        },
+        "action": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$",
+          "type": "string"
+        },
+        "target": {
+          "maxLength": 4000,
+          "minLength": 1,
+          "type": "string"
+        },
+        "digest": {
+          "pattern": "^[0-9a-f]{64}$",
+          "type": "string"
+        },
+        "expires_at": {
+          "format": "date-time",
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema_version",
+        "type",
+        "approval_id",
+        "asked_by",
+        "action",
+        "target",
+        "digest",
+        "expires_at"
+      ],
+      "type": "object"
+    },
+    "CharacterCue": {
+      "additionalProperties": false,
+      "properties": {
+        "schema_version": {
+          "const": 1,
+          "default": 1,
+          "type": "integer"
+        },
+        "type": {
+          "const": "CharacterCue",
+          "default": "CharacterCue",
+          "type": "string"
+        },
+        "turn_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$",
+          "type": "string"
+        },
+        "seq": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "intent": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$",
+          "type": "string"
+        },
+        "emotion": {
+          "enum": [
+            "calm",
+            "happy",
+            "smug",
+            "shy",
+            "angry",
+            "surprised",
+            "tired",
+            "jealous",
+            "miss",
+            "horny"
+          ],
+          "type": "string"
+        },
+        "animation": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "outfit": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OutfitChange"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "schema_version",
+        "type",
+        "turn_id",
+        "seq",
+        "intent",
+        "emotion",
+        "animation",
+        "outfit"
+      ],
+      "type": "object"
+    },
+    "Notice": {
+      "additionalProperties": false,
+      "description": "Something the user should know that is not a reply.",
+      "properties": {
+        "schema_version": {
+          "const": 1,
+          "default": 1,
+          "type": "integer"
+        },
+        "type": {
+          "const": "Notice",
+          "default": "Notice",
+          "type": "string"
+        },
+        "text": {
+          "maxLength": 300,
+          "type": "string"
+        },
+        "level": {
+          "default": "info",
+          "enum": [
+            "info",
+            "problem"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema_version",
+        "type",
+        "text",
+        "level"
+      ],
+      "type": "object"
+    },
+    "OutfitChange": {
+      "additionalProperties": false,
+      "description": "One piece of clothing. Asking for what she already wears changes nothing.",
+      "properties": {
+        "name": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$",
+          "type": "string"
+        },
+        "on": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "name",
+        "on"
+      ],
+      "type": "object"
+    },
+    "Ready": {
+      "additionalProperties": false,
+      "description": "Python finished starting. The desktop may now send a waiting turn.",
+      "properties": {
+        "schema_version": {
+          "const": 1,
+          "default": 1,
+          "type": "integer"
+        },
+        "type": {
+          "const": "Ready",
+          "default": "Ready",
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema_version",
+        "type"
+      ],
+      "type": "object"
+    },
+    "Reply": {
+      "additionalProperties": false,
+      "description": "The whole text so far. `final` marks the last one of a turn.",
+      "properties": {
+        "schema_version": {
+          "const": 1,
+          "default": 1,
+          "type": "integer"
+        },
+        "type": {
+          "const": "Reply",
+          "default": "Reply",
+          "type": "string"
+        },
+        "turn_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$",
+          "type": "string"
+        },
+        "seq": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "text": {
+          "type": "string"
+        },
+        "final": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "schema_version",
+        "type",
+        "turn_id",
+        "seq",
+        "text",
+        "final"
+      ],
+      "type": "object"
+    },
+    "SampleRequest": {
+      "additionalProperties": false,
+      "properties": {
+        "schema_version": {
+          "const": 1,
+          "default": 1,
+          "type": "integer"
+        },
+        "type": {
+          "const": "SampleRequest",
+          "default": "SampleRequest",
+          "type": "string"
+        },
+        "observation_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$",
+          "type": "string"
+        },
+        "source_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$",
+          "type": "string"
+        },
+        "capture": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "schema_version",
+        "type",
+        "observation_id",
+        "source_id",
+        "capture"
+      ],
+      "type": "object"
+    },
+    "TaskView": {
+      "additionalProperties": false,
+      "description": "One row of the task list in the tray.",
+      "properties": {
+        "requester": {
+          "enum": [
+            "pc",
+            "muse"
+          ],
+          "type": "string"
+        },
+        "task_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$",
+          "type": "string"
+        },
+        "title": {
+          "maxLength": 300,
+          "type": "string"
+        },
+        "executor": {
+          "enum": [
+            "pc",
+            "muse"
+          ],
+          "type": "string"
+        },
+        "state": {
+          "enum": [
+            "queued",
+            "waiting",
+            "running",
+            "paused",
+            "completed",
+            "failed",
+            "cancelled",
+            "uncertain"
+          ],
+          "type": "string"
+        },
+        "note": {
+          "default": "",
+          "maxLength": 300,
+          "type": "string"
+        }
+      },
+      "required": [
+        "requester",
+        "task_id",
+        "title",
+        "executor",
+        "state",
+        "note"
+      ],
+      "type": "object"
+    },
+    "Tasks": {
+      "additionalProperties": false,
+      "properties": {
+        "schema_version": {
+          "const": 1,
+          "default": 1,
+          "type": "integer"
+        },
+        "type": {
+          "const": "Tasks",
+          "default": "Tasks",
+          "type": "string"
+        },
+        "tasks": {
+          "items": {
+            "$ref": "#/$defs/TaskView"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "schema_version",
+        "type",
+        "tasks"
+      ],
+      "type": "object"
+    },
+    "TurnOpened": {
+      "additionalProperties": false,
+      "description": "Python opened this turn itself. Without the notice the desktop would drop its cues.",
+      "properties": {
+        "schema_version": {
+          "const": 1,
+          "default": 1,
+          "type": "integer"
+        },
+        "type": {
+          "const": "TurnOpened",
+          "default": "TurnOpened",
+          "type": "string"
+        },
+        "turn_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$",
+          "type": "string"
+        },
+        "source": {
+          "enum": [
+            "observation",
+            "reminder",
+            "remark",
+            "answer"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema_version",
+        "type",
+        "turn_id",
+        "source"
+      ],
+      "type": "object"
+    }
+  },
+  "discriminator": {
+    "mapping": {
+      "Activity": "#/$defs/Activity",
+      "ApprovalClosed": "#/$defs/ApprovalClosed",
+      "ApprovalRequest": "#/$defs/ApprovalRequest",
+      "CharacterCue": "#/$defs/CharacterCue",
+      "Notice": "#/$defs/Notice",
+      "Ready": "#/$defs/Ready",
+      "Reply": "#/$defs/Reply",
+      "SampleRequest": "#/$defs/SampleRequest",
+      "Tasks": "#/$defs/Tasks",
+      "TurnOpened": "#/$defs/TurnOpened"
+    },
+    "propertyName": "type"
+  },
+  "oneOf": [
+    {
+      "$ref": "#/$defs/Ready"
+    },
+    {
+      "$ref": "#/$defs/TurnOpened"
+    },
+    {
+      "$ref": "#/$defs/Reply"
+    },
+    {
+      "$ref": "#/$defs/CharacterCue"
+    },
+    {
+      "$ref": "#/$defs/SampleRequest"
+    },
+    {
+      "$ref": "#/$defs/ApprovalRequest"
+    },
+    {
+      "$ref": "#/$defs/ApprovalClosed"
+    },
+    {
+      "$ref": "#/$defs/Notice"
+    },
+    {
+      "$ref": "#/$defs/Activity"
+    },
+    {
+      "$ref": "#/$defs/Tasks"
+    }
+  ]
+}

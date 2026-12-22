@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PartnerAI v2 | Architecture</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark}
+body{margin:0;background:#080d15;color:#e0e9f5;font:16px/1.45 "Segoe UI",Arial,sans-serif}
+main{max-width:2140px;margin:auto;padding:14px 18px 18px}
+nav,.actions,header{display:flex;align-items:center;flex-wrap:wrap;gap:9px}
+nav{padding:0 0 12px;gap:8px}
+nav .row{display:flex;align-items:center;gap:7px;flex-wrap:wrap;width:100%}
+nav .row strong{width:92px;font-size:13px;font-weight:600;color:#a9bcd1}
+button{font:inherit;font-size:14.5px;color:inherit;cursor:pointer;border-radius:9px;padding:6px 11px;border:1px solid #344761;background:#131e2e}
+button:enabled:hover{border-color:#63e0c9;color:#a6efdf}
+button[aria-pressed=true],button[aria-pressed=true]:hover{background:#63e0c9;color:#081621;border-color:#63e0c9}
+button:focus-visible{outline:3px solid #9bc7ff;outline-offset:2px}
+.row:first-child button:not([aria-pressed=true]).current{border-color:#54dfc5;color:#87edda}
+#zoom{margin-left:auto}
+section{display:grid;grid-template-columns:minmax(0,1fr) clamp(332px,25vw,430px);gap:16px;align-items:start}
+.map{border-radius:16px;background:#0b1019;overflow:auto}
+.sheet[hidden],[data-part][hidden],#example[hidden]{display:none}
+.sheet svg{display:block;color-scheme:dark;width:max(145%,1800px);height:auto}
+.map.fit{overflow:hidden}
+.map.fit svg{width:100%;max-height:calc(100vh - 146px)}
+@media screen{.map:not(.fit){max-height:calc(100vh - 146px)}}
+svg g[data-node]{cursor:pointer;transition:opacity .12s}
+svg g[data-node].muted{opacity:.4}
+svg g[data-node]:hover,svg g[data-node]:focus,svg g[data-node].selected{opacity:1;outline:none}
+svg g[data-node]:hover>rect:first-child,svg g[data-node]:focus>rect:first-child,svg g.selected>rect:first-child{stroke:#f2f7ff;stroke-width:3.2;fill:#223149}
+aside{border-radius:16px;background:#121d2b;border:1px solid #293b53;padding:18px 20px;position:sticky;top:12px;max-height:calc(100vh - 26px);overflow:auto}
+header{color:#a9bcd1;font-size:14px}
+#code{color:#091320;background:#85bbff;padding:3px 12px;border-radius:7px;font-weight:700}
+#status{border:1.5px solid #5d7590;border-radius:7px;padding:1px 8px;font-size:12.5px;color:#d0deef}
+#status.planned{border-style:dashed;border-color:#8fa6bf}
+#progress{margin-left:auto;font-variant-numeric:tabular-nums}
+h1{font-size:23px;line-height:1.25;margin:12px 0 6px}
+h2{font-size:14px;color:#54dfc5;margin:14px 0 3px}
+p{margin:6px 0 12px;overflow-wrap:anywhere}
+#intro{color:#d0deef}
+#example{background:#1d2c40;padding:9px 11px;border-radius:8px;font-size:15px;font-weight:600;margin-top:7px}
+#example span{font-weight:400;color:#a9bcd1;margin-right:7px}
+#example b{font-weight:600}
+#source{display:block;font-size:13px;font-weight:400;color:#a9bcd1;margin-top:4px}
+#source:empty{display:none}
+.actions button{flex:1;white-space:nowrap}
+.actions button:disabled{opacity:.45;cursor:default}
+[data-part=decide]{background:#2b2438;border-radius:10px;padding:10px 12px;margin-top:14px}
+[data-part=decide] h2{color:#c9abff;margin:0 0 3px}
+[data-part=test]{background:#113039;border-radius:10px;padding:10px 12px;margin-top:14px}
+[data-part=test] h2{margin-top:0}
+[data-part] p{margin:0}
+footer{margin:14px 2px 0;color:#a9bcd1;font-size:14px}
+@media screen and (max-width:1100px){
+ main{padding:10px}
+ section{display:flex;flex-direction:column}
+ .map,aside{width:100%}
+ .map.fit svg{max-height:none}
+ .map:not(.fit){max-height:48vh}
+ aside{position:static;max-height:none}
+ nav{position:sticky;top:0;background:#080d15;z-index:2;padding:7px 0}
+ nav .row:nth-child(2){flex-wrap:nowrap;overflow:auto;white-space:nowrap;padding:2px 0;scrollbar-width:thin}
+ nav .row strong{display:none}
+ button{padding:6px 10px}
+}
+@media screen and (max-width:620px){
+ .map:not(.fit){max-height:43vh}
+ .sheet svg{width:min(1630px,360vw)}
+ aside{padding:16px}
+ nav .row{gap:5px}
+ nav .row:first-child button{padding:6px 7px;font-size:13px}
+}
+@media print{
+ *{print-color-adjust:exact}
+ body,main{background:#0b1019;margin:0;padding:0}
+ aside,nav,footer{display:none}
+ section{display:block}
+ .map{max-height:none!important;overflow:visible;border-radius:0}
+ .sheet[hidden]{display:block}
+ .sheet:not(:last-child){break-after:page}
+ .sheet svg,.map.fit svg{width:100%;max-height:276mm}
+ svg g[data-node]{opacity:1!important}
+ svg g.selected>rect:first-child{stroke:#40546c;stroke-width:1.4;fill:#151f2e}
+ @page{size:A3 landscape;margin:9mm}
+}
+</style>
+<main>
+<nav aria-label="Architecture views and walkthroughs">
+<div class="row"><strong>View</strong><!--views--><button id="zoom" aria-pressed="false">Zoom in</button></div>
+<div class="row"><strong>Walkthrough</strong><!--walkthroughs--></div>
+</nav>
+<section>
+<div class="map fit">
+<!--sheets-->
+</div>
+<aside aria-live="polite">
+<header><span id="code"></span><span id="sheet-name"></span><span id="status"></span><span id="progress"></span></header>
+<h1 id="title"></h1>
+<p id="intro"></p>
+<p id="example"><span>Example</span> <b id="sample"></b><small id="source"></small></p>
+<div class="actions"><button id="prev">← Previous</button><button id="next">Next →</button></div>
+<div data-part="decide"><h2>Decision</h2><p></p></div>
+<div data-part="today"><h2>Today</h2><p></p></div>
+<div data-part="next"><h2>Still to build</h2><p></p></div>
+<div data-part="boundary"><h2>Module boundary</h2><p></p></div>
+<div data-part="messages"><h2>Messages</h2><p></p></div>
+<div data-part="reuse"><h2>Taken from v1</h2><p></p></div>
+<div data-part="test"><h2>Test</h2><p></p></div>
+</aside>
+</section>
+<footer>Use Previous and Next to follow a walkthrough. The page switches between the three diagrams by itself. Select a card with a click or with Tab and Enter to inspect the module. Dashed lines are planned or not connected yet. The walkthroughs also show steps that are still to come. No model, screen capture or external service runs on this page.</footer>
+</main>
+<script id="data" type="application/json">
+<!--data-->
+</script>
+<script>
+// The builder writes the drawings and all texts into this page.
+const {viewNames, views, modules, flows, sources} = JSON.parse(document.getElementById('data').textContent);
+const viewKeys = Object.keys(viewNames);
+const el = id => document.getElementById(id);
+const card = (id, view) => document.querySelector('#' + view + '-map [data-node="' + id + '"]');
+// A card that appears on two sheets belongs to Local runtime unless a step says otherwise.
+const viewOf = id => card(id, 'local') ? 'local' : viewKeys.find(view => card(id, view));
+for (const view of viewKeys) flows[view] = views[view].map(id => [id, modules[id].intro, view]);
+
+const map = document.querySelector('.map');
+const buttons = [...document.querySelectorAll('[data-flow]')];
+const parts = [...document.querySelectorAll('[data-part]')];
+const statusText = {built: 'Works today', partly: 'Partly built', planned: 'Planned', external: 'Part of MUSE'};
+let path = 'system', step = 0;
+
+function show(key, index) {
+  path = key;
+  const list = flows[path];
+  step = (index + list.length) % list.length;
+  const [id, text, sheet] = list[step];
+  const view = sheet || viewOf(id);
+  const current = card(id, view);
+
+  for (const name of viewKeys) el(name + '-map').hidden = name !== view;
+  for (const b of buttons) {
+    b.setAttribute('aria-pressed', b.dataset.flow === path);
+    b.classList.toggle('current', b.dataset.flow === view);
+  }
+  for (const g of document.querySelectorAll('g[data-node]')) {
+    g.classList.toggle('selected', g === current);
+    g.classList.toggle('muted', !list.some(([other]) => other === g.dataset.node));
+    g.setAttribute('aria-pressed', g === current);
+  }
+
+  el('code').textContent = id;
+  el('code').style.background = current.querySelectorAll('rect')[1].getAttribute('fill');
+  el('sheet-name').textContent = viewNames[view];
+  el('status').textContent = statusText[current.dataset.status];
+  el('status').className = current.dataset.status;
+  el('progress').textContent = (viewNames[path] ? 'Module ' : 'Step ') + (step + 1) + ' / ' + list.length;
+  el('title').textContent = current.querySelector('.label').textContent;
+  el('intro').textContent = text;
+  const sample = current.querySelector('.example');
+  el('example').hidden = !sample;
+  el('sample').textContent = sample ? sample.textContent : '';
+  el('source').textContent = path === 'models' ? sources[id] : '';
+  for (const part of parts) {
+    const value = modules[id][part.dataset.part];
+    part.hidden = !value;
+    part.querySelector('p').textContent = value || '';
+  }
+  el('prev').disabled = step === 0;
+  el('next').textContent = step === list.length - 1 ? 'Restart ↺' : 'Next →';
+  document.querySelector('aside').scrollTop = 0;
+
+  if (!map.classList.contains('fit')) {
+    const box = current.getBoundingClientRect(), frame = map.getBoundingClientRect();
+    map.scrollLeft += box.left - frame.left - (map.clientWidth - box.width) / 2;
+    map.scrollTop += box.top - frame.top - (map.clientHeight - box.height) / 2;
+  }
+}
+
+// The address follows the reader and remembers the step, so Back returns to the same place.
+function go(key, index) {
+  if (location.hash !== '#' + key) history.pushState(null, '', '#' + key);
+  show(key, index);
+  history.replaceState({step}, '');
+}
+for (const b of buttons) b.onclick = () => go(b.dataset.flow, 0);
+el('prev').onclick = () => go(path, step - 1);
+el('next').onclick = () => go(path, step + 1);
+el('zoom').onclick = () => {
+  const fit = map.classList.toggle('fit');
+  el('zoom').textContent = fit ? 'Zoom in' : 'Fit map';
+  el('zoom').setAttribute('aria-pressed', !fit);
+  show(path, step);
+};
+for (const g of document.querySelectorAll('g[data-node]')) {
+  const id = g.dataset.node, view = g.closest('.sheet').id.replace('-map', '');
+  g.setAttribute('role', 'button');
+  g.setAttribute('tabindex', '0');
+  g.setAttribute('aria-label', id + ' ' + g.querySelector('.label').textContent);
+  g.onclick = () => go(view, views[view].indexOf(id));
+  g.onkeydown = event => {
+    if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); g.onclick(); }
+  };
+}
+function fromLink() {
+  const key = location.hash.slice(1);
+  show(Object.hasOwn(flows, key) ? key : 'system', history.state?.step ?? 0);
+}
+window.addEventListener('hashchange', fromLink);
+window.addEventListener('popstate', fromLink);
+window.addEventListener('resize', () => { if (!map.classList.contains('fit')) show(path, step); });
+fromLink();
+</script>
+</html>

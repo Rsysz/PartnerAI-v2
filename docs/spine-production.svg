@@ -1,0 +1,137 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="716" viewBox="0 0 1600 716" role="img" aria-labelledby="spine-title spine-description">
+<title id="spine-title">PartnerAI v2 | Spine production and asset library</title>
+<desc id="spine-description">A source snapshot feeds layers and rigging, which writes a candidate version with its manifest. The hash of the manifest is the version. A person reviews that exact version. Publication accepts only the approved version and switches one pointer, keeping the previous version for rollback. The desktop player loads published versions. The MUSE room and the official Spine 4.2 outfits are outside v2 for now.</desc>
+<defs>
+<style>
+text{font-family:Arial,"Segoe UI",sans-serif;fill:#f0f5fd}
+.en{font-family:Arial,sans-serif;letter-spacing:1.4px;font-weight:bold}
+.cap{font-size:15px;font-weight:700;letter-spacing:.3px}
+.head{font-weight:700;font-size:24px}
+.label{font-weight:700;font-size:21px}
+.example{font-size:16px;font-weight:600}
+.body{font-size:17px;fill:#c9d5e5}
+.note{font-size:16px;fill:#a9bcd1}
+</style>
+<marker id="spine-end-amber" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto" viewBox="0 0 8 8"><path d="M0 0 L8 4 L0 8 Z" fill="#ffc278"/></marker>
+<marker id="spine-end-purple" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto" viewBox="0 0 8 8"><path d="M0 0 L8 4 L0 8 Z" fill="#c9abff"/></marker>
+<marker id="spine-end-gray" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto" viewBox="0 0 8 8"><path d="M0 0 L8 4 L0 8 Z" fill="#a7bed6"/></marker>
+</defs>
+<rect x="0" y="0" width="1600" height="716" rx="0" fill="#0b1019" stroke="none" stroke-width="1"/>
+<rect x="0" y="0" width="1600" height="112" rx="0" fill="#101c2d" stroke="none" stroke-width="1"/>
+<text class="en" x="36" y="28" style="fill:#9ddcdc;font-size:16px">PARTNERAI    /    V2     +     SPINE PRODUCTION     /     03 OF 03</text>
+<text class="head" x="34" y="69" style="fill:#fff;font-size:38px">Spine production &amp; asset library</text>
+<text class="body" x="36" y="99" style="font-size:19px">Every version is complete and unchangeable. Only the version that a person approved can go live.</text>
+<text class="en" x="1564" y="42" text-anchor="end" style="fill:#bcebe6;font-size:16px">BASELINE 05    /    DECISIONS ADOPTED</text>
+<text class="note" x="1564" y="82" text-anchor="end" style="fill:#d3e1ee;font-size:18px">22 DEC 2026     ·     Based on 9ad7936</text>
+<rect x="32" y="132" width="1122" height="216" rx="20" fill="#302619" stroke="none" stroke-width="1"/>
+<rect x="54" y="152" width="5" height="24" rx="2" fill="#ffc278" stroke="none" stroke-width="1"/>
+<text class="head" x="73" y="172" style="fill:#ffc278">C  Spine production  /  Python</text>
+<text class="note" x="1130" y="172" text-anchor="end">Background jobs give way to the user at safe points.</text>
+<rect x="32" y="430" width="1122" height="216" rx="20" fill="#261f39" stroke="none" stroke-width="1"/>
+<rect x="54" y="450" width="5" height="24" rx="2" fill="#c9abff" stroke="none" stroke-width="1"/>
+<text class="head" x="73" y="470" style="fill:#c9abff">D  Asset library  /  files on disk</text>
+<rect x="1200" y="132" width="368" height="514" rx="20" fill="#13263e" stroke="none" stroke-width="1"/>
+<rect x="1222" y="152" width="5" height="24" rx="2" fill="#85bbff" stroke="none" stroke-width="1"/>
+<text class="head" x="1241" y="172" style="fill:#85bbff">A  Players</text>
+<g id="C1" data-node="C1" data-status="partly">
+<rect x="54" y="190" width="330" height="140" rx="14" fill="#151f2e" stroke="#40546c" stroke-width="1.4"/>
+<rect x="72" y="200.5" width="45" height="27" rx="7" fill="#ffc278" stroke="none" stroke-width="1"/>
+<text class="en" x="95.2" y="219.4" text-anchor="middle" style="fill:#091320;font-size:15px">C1</text>
+<text class="label" x="130" y="221" style="font-size:21px">Source snapshot</text>
+<rect x="332" y="203" width="36" height="23" rx="6" fill="none" stroke="#54dfc5" stroke-width="1.5" data-pill=""/>
+<text class="cap" x="350" y="219.5" text-anchor="middle" style="fill:#54dfc5;font-size:14px">B5</text>
+<text class="body" x="73" y="246" style="font-size:17px">Keeps the description, art and seed.</text>
+<text class="body" x="73" y="268" style="font-size:17px">Goes on after any interruption.</text>
+<text class="body" x="73" y="290" style="font-size:17px">Later: asks B5 for the GPU.</text>
+<text class="example" x="73" y="315" style="fill:#ffc278;font-size:16px">WAI-17  ·  OpenPose</text>
+</g>
+<g id="C2" data-node="C2" data-status="partly">
+<rect x="428" y="190" width="330" height="140" rx="14" fill="#151f2e" stroke="#40546c" stroke-width="1.4"/>
+<rect x="446" y="200.5" width="45" height="27" rx="7" fill="#ffc278" stroke="none" stroke-width="1"/>
+<text class="en" x="469.2" y="219.4" text-anchor="middle" style="fill:#091320;font-size:15px">C2</text>
+<text class="label" x="504" y="221" style="font-size:21px">Layers &amp; rigging</text>
+<rect x="706" y="203" width="36" height="23" rx="6" fill="none" stroke="#54dfc5" stroke-width="1.5" data-pill=""/>
+<text class="cap" x="724" y="219.5" text-anchor="middle" style="fill:#54dfc5;font-size:14px">B5</text>
+<text class="body" x="447" y="246" style="font-size:17px">Splits the art and binds the bones.</text>
+<text class="body" x="447" y="268" style="font-size:17px">Adds depth, gestures and clothes.</text>
+<text class="body" x="447" y="290" style="font-size:17px">Stops when a part is missing.</text>
+<text class="example" x="447" y="315" style="fill:#ffc278;font-size:16px">See-through  ·  rig-c/parts</text>
+</g>
+<g id="C3" data-node="C3" data-status="built">
+<rect x="802" y="190" width="330" height="140" rx="14" fill="#151f2e" stroke="#40546c" stroke-width="1.4"/>
+<rect x="820" y="200.5" width="45" height="27" rx="7" fill="#ffc278" stroke="none" stroke-width="1"/>
+<text class="en" x="843.2" y="219.4" text-anchor="middle" style="fill:#091320;font-size:15px">C3</text>
+<text class="label" x="878" y="221" style="font-size:21px">Asset review</text>
+<text class="body" x="821" y="246" style="font-size:17px">Draws every pose and marks changes.</text>
+<text class="body" x="821" y="268" style="font-size:17px">A person checks seams and clipping.</text>
+<text class="body" x="821" y="290" style="font-size:17px">The approval names one exact version.</text>
+<text class="example" x="821" y="315" style="fill:#ffc278;font-size:16px">Raised arm  ·  bent elbow</text>
+</g>
+<g data-box="">
+<rect x="54" y="488" width="330" height="140" rx="14" fill="#1b1930" stroke="#4b3f6b" stroke-width="1.2"/>
+<text class="label" x="73" y="519" style="fill:#c9abff;font-size:19px">Inside one version</text>
+<text class="body" x="73" y="546">skeleton.json  ·  skeleton.atlas</text>
+<text class="body" x="73" y="568">skeleton.png  ·  sets.json</text>
+<text class="body" x="73" y="590">manifest.json</text>
+<text class="note" x="73" y="613">Beside it: pictures and the decision</text>
+</g>
+<g id="D1" data-node="D1" data-status="built">
+<rect x="428" y="488" width="330" height="140" rx="14" fill="#151f2e" stroke="#40546c" stroke-width="1.4"/>
+<rect x="446" y="498.5" width="45" height="27" rx="7" fill="#c9abff" stroke="none" stroke-width="1"/>
+<text class="en" x="469.2" y="517.4" text-anchor="middle" style="fill:#091320;font-size:15px">D1</text>
+<text class="label" x="504" y="519" style="font-size:21px">Manifest</text>
+<text class="body" x="447" y="544" style="font-size:17px">Lists motions, outfits, checks, sources</text>
+<text class="body" x="447" y="566" style="font-size:17px">and a hash for every file.</text>
+<text class="body" x="447" y="588" style="font-size:17px">Its own hash is the version ID.</text>
+<text class="example" x="447" y="613" style="fill:#c9abff;font-size:16px">version = sha256(manifest)</text>
+</g>
+<g id="D2" data-node="D2" data-status="built">
+<rect x="802" y="488" width="330" height="140" rx="14" fill="#151f2e" stroke="#40546c" stroke-width="1.4"/>
+<rect x="820" y="498.5" width="45" height="27" rx="7" fill="#c9abff" stroke="none" stroke-width="1"/>
+<text class="en" x="843.2" y="517.4" text-anchor="middle" style="fill:#091320;font-size:15px">D2</text>
+<text class="label" x="878" y="519" style="font-size:21px">Publication</text>
+<text class="body" x="821" y="544" style="font-size:17px">Checks the approved version again.</text>
+<text class="body" x="821" y="566" style="font-size:17px">Switches one pointer in a single step.</text>
+<text class="body" x="821" y="588" style="font-size:17px">Can roll back to the previous version.</text>
+<text class="example" x="821" y="613" style="fill:#c9abff;font-size:16px">current.json</text>
+</g>
+<g data-box="">
+<rect x="1220" y="190" width="328" height="82" rx="14" fill="#151f2e" stroke="#8fa6bf" stroke-width="1.7" stroke-dasharray="8 6"/>
+<text class="label" x="1239" y="223" style="font-size:19px">MUSE room</text>
+<text class="body" x="1239" y="250">Outside v2 for now. Plays Spine too.</text>
+</g>
+<g data-box="">
+<rect x="1220" y="288" width="328" height="82" rx="14" fill="#151f2e" stroke="#8fa6bf" stroke-width="1.7" stroke-dasharray="8 6"/>
+<text class="label" x="1239" y="321" style="font-size:19px">Official outfits</text>
+<text class="body" x="1239" y="348">Outside v2 for now. Use Spine 4.2.</text>
+</g>
+<g id="A3" data-node="A3" data-status="partly">
+<rect x="1220" y="488" width="328" height="140" rx="14" fill="#151f2e" stroke="#40546c" stroke-width="1.4"/>
+<rect x="1238" y="498.5" width="45" height="27" rx="7" fill="#85bbff" stroke="none" stroke-width="1"/>
+<text class="en" x="1261.2" y="517.4" text-anchor="middle" style="fill:#091320;font-size:15px">A3</text>
+<text class="label" x="1296" y="519" style="font-size:21px">Player &amp; audio</text>
+<text class="body" x="1239" y="544" style="font-size:17px">Follows current.json by itself.</text>
+<text class="body" x="1239" y="566" style="font-size:17px">Swaps only after the new version</text>
+<text class="body" x="1239" y="588" style="font-size:17px">has loaded, or keeps the old one.</text>
+<text class="example" x="1239" y="613" style="fill:#85bbff;font-size:16px">Spine 4.3  ·  WebGL</text>
+</g>
+<path d="M384 260H423" fill="none" stroke="#ffc278" stroke-width="2.25" stroke-linejoin="round" marker-end="url(#spine-end-amber)"/>
+<path d="M593 330V483" fill="none" stroke="#ffc278" stroke-width="2.25" stroke-linejoin="round" marker-end="url(#spine-end-amber)"/>
+<text class="cap" x="607" y="394" style="fill:#ffc278">Candidate version</text>
+<path d="M384 558H428" fill="none" stroke="#c9abff" stroke-width="2.25" stroke-linejoin="round"/>
+<path d="M758 558H780V260H797" fill="none" stroke="#c9abff" stroke-width="2.25" stroke-linejoin="round" marker-end="url(#spine-end-purple)"/>
+<text class="cap" x="792" y="394" style="fill:#c9abff">To review</text>
+<path d="M967 330V483" fill="none" stroke="#ffc278" stroke-width="2.25" stroke-linejoin="round" marker-end="url(#spine-end-amber)"/>
+<text class="cap" x="981" y="394" style="fill:#ffc278">Approved version ID</text>
+<path d="M1132 582H1215" fill="none" stroke="#c9abff" stroke-width="2.25" stroke-linejoin="round" marker-end="url(#spine-end-purple)"/>
+<path d="M1132 534H1177V231H1215" fill="none" stroke="#a7bed6" stroke-width="2.25" stroke-linejoin="round" marker-end="url(#spine-end-gray)" stroke-dasharray="6 6"/>
+<path d="M1177 329H1215" fill="none" stroke="#a7bed6" stroke-width="2.25" stroke-linejoin="round" marker-end="url(#spine-end-gray)" stroke-dasharray="6 6" data-join=""/>
+<text class="note" x="36" y="684" style="font-size:15px">Line colour shows the sender.</text>
+<path d="M270 679H314" fill="none" stroke="#a7bed6" stroke-width="2.25" stroke-linejoin="round"/>
+<text class="note" x="322" y="684" style="font-size:15px">Exists today, at least in part</text>
+<path d="M560 679H604" fill="none" stroke="#a7bed6" stroke-width="2.25" stroke-linejoin="round" stroke-dasharray="6 6"/>
+<text class="note" x="612" y="684" style="font-size:15px">Planned or not connected yet</text>
+<rect x="844" y="667" width="36" height="23" rx="6" fill="none" stroke="#54dfc5" stroke-width="1.5" data-pill=""/>
+<text class="cap" x="862" y="683.5" text-anchor="middle" style="fill:#54dfc5;font-size:14px">B5</text>
+<text class="note" x="888" y="684" style="font-size:15px">Uses a model through B5</text>
+</svg>

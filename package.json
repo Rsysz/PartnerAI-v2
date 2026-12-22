@@ -1,0 +1,39 @@
+{
+  "name": "partnerai-v2",
+  "private": true,
+  "version": "0.2.0",
+  "type": "module",
+  "main": "dist/main.cjs",
+  "scripts": {
+    "start": "npm run build && node desktop/launch.mjs",
+    "test": "uv run --locked python -m pytest && npm run test:desktop",
+    "test:desktop": "node desktop/test.mjs",
+    "test:integration": "npm run build && uv run --locked python -m pytest -m integration",
+    "verify": "uv run --locked ruff check . && uv run --locked mypy && npm run check && npm test",
+    "check": "tsc --noEmit",
+    "contracts": "uv run --locked python -m partnerai.schemas && node desktop/contracts.mjs",
+    "build": "npm run check && node desktop/build.mjs",
+    "character": "uv run --locked python -m partnerai.spine",
+    "docs": "node docs/diagrams/build.mjs",
+    "docs:check": "npm run docs && node docs/diagrams/check.cjs"
+  },
+  "engines": {
+    "node": ">=22.12"
+  },
+  "dependencies": {
+    "@esotericsoftware/spine-webgl": "4.3.14",
+    "ajv": "^8.17.1",
+    "ajv-formats": "^3.0.1"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "electron": "45.7.0",
+    "esbuild": "^0.27.0",
+    "json-schema-to-typescript": "^16.0.0",
+    "typescript": "^5.9.3",
+    "vitest": "^4.0.0"
+  },
+  "allowScripts": {
+    "esbuild": false
+  }
+}

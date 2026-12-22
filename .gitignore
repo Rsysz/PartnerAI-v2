@@ -1,0 +1,16 @@
+.venv/
+node_modules/
+dist/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+__pycache__/
+*.pyc
+*.egg-info/
+coverage/
+
+# personal data, the asset library and logs
+data/
+
+# archives of the whole folder
+*.rar

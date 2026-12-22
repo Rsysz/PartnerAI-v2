@@ -1,0 +1,434 @@
+{
+  "$defs": {
+    "ApprovalAnswer": {
+      "additionalProperties": false,
+      "properties": {
+        "schema_version": {
+          "const": 1,
+          "default": 1,
+          "type": "integer"
+        },
+        "type": {
+          "const": "ApprovalAnswer",
+          "default": "ApprovalAnswer",
+          "type": "string"
+        },
+        "approval_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$",
+          "type": "string"
+        },
+        "digest": {
+          "pattern": "^[0-9a-f]{64}$",
+          "type": "string"
+        },
+        "approved": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "schema_version",
+        "type",
+        "approval_id",
+        "digest",
+        "approved"
+      ],
+      "type": "object"
+    },
+    "Cancel": {
+      "additionalProperties": false,
+      "properties": {
+        "schema_version": {
+          "const": 1,
+          "default": 1,
+          "type": "integer"
+        },
+        "type": {
+          "const": "Cancel",
+          "default": "Cancel",
+          "type": "string"
+        },
+        "turn_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema_version",
+        "type",
+        "turn_id"
+      ],
+      "type": "object"
+    },
+    "RigAbilities": {
+      "additionalProperties": false,
+      "description": "What the loaded character can really do. Comes again whenever she changes her clothes.",
+      "properties": {
+        "schema_version": {
+          "const": 1,
+          "default": 1,
+          "type": "integer"
+        },
+        "type": {
+          "const": "RigAbilities",
+          "default": "RigAbilities",
+          "type": "string"
+        },
+        "version": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$",
+          "type": "string"
+        },
+        "animations": {
+          "items": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$",
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "emotions": {
+          "items": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$",
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "outfits": {
+          "items": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$",
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "worn": {
+          "items": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$",
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "schema_version",
+        "type",
+        "version",
+        "animations",
+        "emotions",
+        "outfits",
+        "worn"
+      ],
+      "type": "object"
+    },
+    "Sample": {
+      "additionalProperties": false,
+      "description": "One answer to a SampleRequest. Without an image, `problem` says why.",
+      "properties": {
+        "schema_version": {
+          "const": 1,
+          "default": 1,
+          "type": "integer"
+        },
+        "type": {
+          "const": "Sample",
+          "default": "Sample",
+          "type": "string"
+        },
+        "observation_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$",
+          "type": "string"
+        },
+        "source_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$",
+          "type": "string"
+        },
+        "image": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "problem": {
+          "anyOf": [
+            {
+              "enum": [
+                "not_granted",
+                "closed",
+                "paused",
+                "failed"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "schema_version",
+        "type",
+        "observation_id",
+        "source_id"
+      ],
+      "type": "object"
+    },
+    "Settings": {
+      "additionalProperties": false,
+      "properties": {
+        "schema_version": {
+          "const": 1,
+          "default": 1,
+          "type": "integer"
+        },
+        "type": {
+          "const": "Settings",
+          "default": "Settings",
+          "type": "string"
+        },
+        "observe": {
+          "type": "boolean"
+        },
+        "speak_first": {
+          "type": "boolean"
+        },
+        "focus_until": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "permissions": {
+          "default": [],
+          "items": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$",
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "schema_version",
+        "type",
+        "observe",
+        "speak_first"
+      ],
+      "type": "object"
+    },
+    "Source": {
+      "additionalProperties": false,
+      "description": "Something the user allows the agent to look at.",
+      "properties": {
+        "source_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "screen",
+            "window",
+            "activity"
+          ],
+          "type": "string"
+        },
+        "label": {
+          "maxLength": 300,
+          "type": "string"
+        }
+      },
+      "required": [
+        "source_id",
+        "kind",
+        "label"
+      ],
+      "type": "object"
+    },
+    "SourceGrants": {
+      "additionalProperties": false,
+      "description": "The complete current list. A source that is missing here is revoked.",
+      "properties": {
+        "schema_version": {
+          "const": 1,
+          "default": 1,
+          "type": "integer"
+        },
+        "type": {
+          "const": "SourceGrants",
+          "default": "SourceGrants",
+          "type": "string"
+        },
+        "sources": {
+          "items": {
+            "$ref": "#/$defs/Source"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "schema_version",
+        "type",
+        "sources"
+      ],
+      "type": "object"
+    },
+    "TaskControl": {
+      "additionalProperties": false,
+      "description": "The user pauses, resumes or cancels a task from the desktop.",
+      "properties": {
+        "schema_version": {
+          "const": 1,
+          "default": 1,
+          "type": "integer"
+        },
+        "requester": {
+          "enum": [
+            "pc",
+            "muse"
+          ],
+          "type": "string"
+        },
+        "task_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$",
+          "type": "string"
+        },
+        "type": {
+          "const": "TaskControl",
+          "default": "TaskControl",
+          "type": "string"
+        },
+        "action": {
+          "enum": [
+            "pause",
+            "resume",
+            "cancel"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema_version",
+        "requester",
+        "task_id",
+        "type",
+        "action"
+      ],
+      "type": "object"
+    },
+    "Touched": {
+      "additionalProperties": false,
+      "description": "The user clicked or stroked the character. The desktop already reacted.",
+      "properties": {
+        "schema_version": {
+          "const": 1,
+          "default": 1,
+          "type": "integer"
+        },
+        "type": {
+          "const": "Touched",
+          "default": "Touched",
+          "type": "string"
+        },
+        "animation": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "type": "object",
+      "required": [
+        "schema_version",
+        "type"
+      ]
+    },
+    "UserInput": {
+      "additionalProperties": false,
+      "properties": {
+        "schema_version": {
+          "const": 1,
+          "default": 1,
+          "type": "integer"
+        },
+        "type": {
+          "const": "UserInput",
+          "default": "UserInput",
+          "type": "string"
+        },
+        "turn_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$",
+          "type": "string"
+        },
+        "text": {
+          "maxLength": 4000,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema_version",
+        "type",
+        "turn_id",
+        "text"
+      ],
+      "type": "object"
+    }
+  },
+  "discriminator": {
+    "mapping": {
+      "ApprovalAnswer": "#/$defs/ApprovalAnswer",
+      "Cancel": "#/$defs/Cancel",
+      "RigAbilities": "#/$defs/RigAbilities",
+      "Sample": "#/$defs/Sample",
+      "Settings": "#/$defs/Settings",
+      "SourceGrants": "#/$defs/SourceGrants",
+      "TaskControl": "#/$defs/TaskControl",
+      "Touched": "#/$defs/Touched",
+      "UserInput": "#/$defs/UserInput"
+    },
+    "propertyName": "type"
+  },
+  "oneOf": [
+    {
+      "$ref": "#/$defs/UserInput"
+    },
+    {
+      "$ref": "#/$defs/Cancel"
+    },
+    {
+      "$ref": "#/$defs/SourceGrants"
+    },
+    {
+      "$ref": "#/$defs/Settings"
+    },
+    {
+      "$ref": "#/$defs/Sample"
+    },
+    {
+      "$ref": "#/$defs/RigAbilities"
+    },
+    {
+      "$ref": "#/$defs/Touched"
+    },
+    {
+      "$ref": "#/$defs/ApprovalAnswer"
+    },
+    {
+      "$ref": "#/$defs/TaskControl"
+    }
+  ]
+}

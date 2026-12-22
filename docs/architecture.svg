@@ -1,0 +1,308 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1360" viewBox="0 0 1600 1360" role="img" aria-labelledby="system-title system-description">
+<title id="system-title">PartnerAI v2 | MUSE and the local agent</title>
+<desc id="system-description">MUSE and the local PC each have an agent, a PartnerAI endpoint, a skill and tools. The two endpoints exchange tasks, memory and presence through shared interfaces. Messages travel over a direct link that MUSE opens, or wait in a relay until the other side runs. The PC does not open connections to MUSE. A skill contract says which side runs each skill. Dashed lines are planned or not connected yet. A panel lists the five decisions of 22 December 2026.</desc>
+<defs>
+<style>
+text{font-family:Arial,"Segoe UI",sans-serif;fill:#f0f5fd}
+.en{font-family:Arial,sans-serif;letter-spacing:1.4px;font-weight:bold}
+.cap{font-size:15px;font-weight:700;letter-spacing:.3px}
+.head{font-weight:700;font-size:24px}
+.label{font-weight:700;font-size:21px}
+.example{font-size:16px;font-weight:600}
+.body{font-size:17px;fill:#c9d5e5}
+.note{font-size:16px;fill:#a9bcd1}
+</style>
+<marker id="system-end-teal" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto" viewBox="0 0 8 8"><path d="M0 0 L8 4 L0 8 Z" fill="#54dfc5"/></marker>
+<marker id="system-end-purple" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto" viewBox="0 0 8 8"><path d="M0 0 L8 4 L0 8 Z" fill="#c9abff"/></marker>
+</defs>
+<rect x="0" y="0" width="1600" height="1360" rx="0" fill="#0b1019" stroke="none" stroke-width="1"/>
+<rect x="0" y="0" width="1600" height="112" rx="0" fill="#101c2d" stroke="none" stroke-width="1"/>
+<text class="en" x="36" y="28" style="fill:#9ddcdc;font-size:16px">PARTNERAI    /    V2     +     SYSTEM OVERVIEW     /     01 OF 03</text>
+<text class="head" x="34" y="69" style="fill:#fff;font-size:38px">MUSE &amp; the local PartnerAI agent</text>
+<text class="body" x="36" y="99" style="font-size:19px">Both agents start with the same character profile, develop independently and share approved facts and experiences.</text>
+<text class="en" x="1564" y="42" text-anchor="end" style="fill:#bcebe6;font-size:16px">BASELINE 05    /    DECISIONS ADOPTED</text>
+<text class="note" x="1564" y="82" text-anchor="end" style="fill:#d3e1ee;font-size:18px">22 DEC 2026     ·     Based on 9ad7936</text>
+<rect x="32" y="132" width="476" height="978" rx="20" fill="#261f39" stroke="none" stroke-width="1"/>
+<rect x="54" y="152" width="5" height="24" rx="2" fill="#c9abff" stroke="none" stroke-width="1"/>
+<text class="head" x="73" y="172" style="fill:#c9abff">MUSE  /  Meta’s personal agent</text>
+<rect x="562" y="132" width="476" height="978" rx="20" fill="#13263e" stroke="none" stroke-width="1"/>
+<rect x="584" y="152" width="5" height="24" rx="2" fill="#85bbff" stroke="none" stroke-width="1"/>
+<text class="head" x="603" y="172" style="fill:#85bbff">Shared interfaces</text>
+<rect x="1092" y="132" width="476" height="978" rx="20" fill="#0d2b2e" stroke="none" stroke-width="1"/>
+<rect x="1114" y="152" width="5" height="24" rx="2" fill="#54dfc5" stroke="none" stroke-width="1"/>
+<text class="head" x="1133" y="172" style="fill:#54dfc5">Local PC  /  PartnerAI</text>
+<g id="M1" data-node="M1" data-status="external">
+<rect x="54" y="190" width="432" height="118" rx="14" fill="#151f2e" stroke="#40546c" stroke-width="1.4"/>
+<rect x="72" y="200.5" width="45" height="27" rx="7" fill="#c9abff" stroke="none" stroke-width="1"/>
+<text class="en" x="95.2" y="219.4" text-anchor="middle" style="fill:#091320;font-size:15px">M1</text>
+<text class="label" x="130" y="221" style="font-size:23px">MUSE agent</text>
+<text class="body" x="73" y="247" style="font-size:18px">Runs when the user chats or a schedule fires.</text>
+<text class="body" x="73" y="270" style="font-size:18px">Keeps its own personality and memory.</text>
+<text class="example" x="73" y="295" style="fill:#c9abff;font-size:17px">“Play a round on my PC.”</text>
+</g>
+<g id="S0" data-node="S0" data-status="built">
+<rect x="584" y="190" width="432" height="118" rx="14" fill="#151f2e" stroke="#40546c" stroke-width="1.4"/>
+<rect x="602" y="200.5" width="45" height="27" rx="7" fill="#ffc278" stroke="none" stroke-width="1"/>
+<text class="en" x="625.2" y="219.4" text-anchor="middle" style="fill:#091320;font-size:15px">S0</text>
+<text class="label" x="660" y="221" style="font-size:23px">Skill contract</text>
+<text class="body" x="603" y="247" style="font-size:18px">Says which side runs a skill, its inputs,</text>
+<text class="body" x="603" y="270" style="font-size:18px">permissions and approval rule.</text>
+<text class="example" x="603" y="295" style="fill:#ffc278;font-size:17px">skill_id  ·  executor  ·  catalog version</text>
+</g>
+<g id="L1" data-node="L1" data-status="built">
+<rect x="1114" y="190" width="432" height="118" rx="14" fill="#151f2e" stroke="#40546c" stroke-width="1.4"/>
+<rect x="1132" y="200.5" width="45" height="27" rx="7" fill="#54dfc5" stroke="none" stroke-width="1"/>
+<text class="en" x="1155.2" y="219.4" text-anchor="middle" style="fill:#091320;font-size:15px">L1</text>
+<text class="label" x="1190" y="221" style="font-size:23px">Local agent</text>
+<text class="body" x="1133" y="247" style="font-size:18px">Handles chat and autonomous perception.</text>
+<text class="body" x="1133" y="270" style="font-size:18px">Runs a local skill or asks MUSE.</text>
+<text class="example" x="1133" y="295" style="fill:#54dfc5;font-size:17px">Qwen3.5-9B  ·  authorized windows</text>
+</g>
+<g id="M3" data-node="M3" data-status="partly">
+<rect x="54" y="350" width="432" height="422" rx="14" fill="#151f2e" stroke="#40546c" stroke-width="1.4"/>
+<rect x="72" y="360.5" width="45" height="27" rx="7" fill="#c9abff" stroke="none" stroke-width="1"/>
+<text class="en" x="95.2" y="379.4" text-anchor="middle" style="fill:#091320;font-size:15px">M3</text>
+<text class="label" x="130" y="381" style="font-size:23px">PartnerAI Skill</text>
+<text class="body" x="73" y="407" style="font-size:17px">The MUSE half. A schedule checks the relay.</text>
+<g data-box="">
+<rect x="68" y="422" width="404" height="104" rx="10" fill="#1b293b" stroke="#33475f" stroke-width="1.2"/>
+<text class="label" x="82" y="450" style="font-size:18px">Task journal</text>
+<text class="body" x="82" y="477" style="font-size:17px">Requests sent to the PC and tasks</text>
+<text class="body" x="82" y="499" style="font-size:17px">running here, each with its last status.</text>
+</g>
+<g data-box="">
+<rect x="68" y="538" width="404" height="104" rx="10" fill="#1b293b" stroke="#33475f" stroke-width="1.2"/>
+<text class="label" x="82" y="566" style="font-size:18px">Shared records</text>
+<text class="body" x="82" y="593" style="font-size:17px">Facts and experiences MUSE may use.</text>
+<text class="body" x="82" y="615" style="font-size:17px">Its own memory files stay untouched.</text>
+</g>
+<g data-box="">
+<rect x="68" y="654" width="404" height="104" rx="10" fill="#1b293b" stroke="#33475f" stroke-width="1.2"/>
+<text class="label" x="82" y="682" style="font-size:18px">Sent log</text>
+<text class="body" x="82" y="709" style="font-size:17px">What MUSE already told the user, so</text>
+<text class="body" x="82" y="731" style="font-size:17px">the PC does not say it again.</text>
+</g>
+</g>
+<g id="L3" data-node="L3" data-status="built">
+<rect x="1114" y="350" width="432" height="422" rx="14" fill="#151f2e" stroke="#40546c" stroke-width="1.4"/>
+<rect x="1132" y="360.5" width="45" height="27" rx="7" fill="#54dfc5" stroke="none" stroke-width="1"/>
+<text class="en" x="1155.2" y="379.4" text-anchor="middle" style="fill:#091320;font-size:15px">L3</text>
+<text class="label" x="1190" y="381" style="font-size:23px">Local endpoint</text>
+<text class="body" x="1133" y="407" style="font-size:17px">The PC half. Sheet 02 shows the details.</text>
+<g data-box="">
+<rect x="1128" y="422" width="404" height="104" rx="10" fill="#1b293b" stroke="#33475f" stroke-width="1.2"/>
+<rect x="1142" y="433" width="36" height="23" rx="7" fill="#54dfc5" stroke="none" stroke-width="1"/>
+<text class="en" x="1160.7" y="449.36" text-anchor="middle" style="fill:#091320;font-size:13.5px">B7</text>
+<text class="label" x="1188" y="450" style="font-size:18px">Task runner</text>
+<text class="body" x="1142" y="477" style="font-size:17px">Checks sender, skill and permission.</text>
+<text class="body" x="1142" y="499" style="font-size:17px">The same task never runs twice.</text>
+</g>
+<g data-box="">
+<rect x="1128" y="538" width="404" height="104" rx="10" fill="#1b293b" stroke="#33475f" stroke-width="1.2"/>
+<rect x="1142" y="549" width="36" height="23" rx="7" fill="#54dfc5" stroke="none" stroke-width="1"/>
+<text class="en" x="1160.7" y="565.36" text-anchor="middle" style="fill:#091320;font-size:13.5px">B4</text>
+<text class="label" x="1188" y="566" style="font-size:18px">Local memory</text>
+<text class="body" x="1142" y="593" style="font-size:17px">Private history and mood stay here. Shares</text>
+<text class="body" x="1142" y="615" style="font-size:17px">to-dos and milestones, asks for the rest.</text>
+</g>
+<g data-box="">
+<rect x="1128" y="654" width="404" height="104" rx="10" fill="#1b293b" stroke="#33475f" stroke-width="1.2"/>
+<rect x="1142" y="665" width="36" height="23" rx="7" fill="#ff93aa" stroke="none" stroke-width="1"/>
+<text class="en" x="1160.7" y="681.36" text-anchor="middle" style="fill:#091320;font-size:13.5px">P4</text>
+<text class="label" x="1188" y="682" style="font-size:18px">Interruption policy</text>
+<text class="body" x="1142" y="709" style="font-size:17px">Decides when the character may speak.</text>
+<text class="body" x="1142" y="731" style="font-size:17px">Skips what MUSE already said.</text>
+</g>
+</g>
+<text class="cap" x="586" y="377" style="fill:#85bbff">WHAT THE TWO SIDES EXCHANGE</text>
+<text class="note" x="586" y="402">Same messages on both sides. No central server.</text>
+<g id="X1" data-node="X1" data-status="built">
+<rect x="584" y="422" width="432" height="104" rx="14" fill="#151f2e" stroke="#40546c" stroke-width="1.4"/>
+<rect x="602" y="430.5" width="45" height="27" rx="7" fill="#85bbff" stroke="none" stroke-width="1"/>
+<text class="en" x="625.2" y="449.4" text-anchor="middle" style="fill:#091320;font-size:15px">X1</text>
+<text class="label" x="660" y="451" style="font-size:21px">Task exchange</text>
+<rect x="964" y="435" width="36" height="23" rx="6" fill="none" stroke="#a7bed6" stroke-width="1.5" data-pill=""/>
+<text class="cap" x="982" y="451.5" text-anchor="middle" style="fill:#a7bed6;font-size:14px">T2</text>
+<rect x="921" y="435" width="36" height="23" rx="6" fill="none" stroke="#a7bed6" stroke-width="1.5" data-pill=""/>
+<text class="cap" x="939" y="451.5" text-anchor="middle" style="fill:#a7bed6;font-size:14px">T1</text>
+<text class="body" x="603" y="475" style="font-size:17px">Request, progress, approval, pause, cancel</text>
+<text class="body" x="603" y="496" style="font-size:17px">and result. A failure gives its reason.</text>
+<text class="example" x="603" y="517" style="fill:#85bbff;font-size:16px">requester + task_id  ·  status  ·  reason</text>
+</g>
+<g id="X2" data-node="X2" data-status="built">
+<rect x="584" y="538" width="432" height="104" rx="14" fill="#151f2e" stroke="#40546c" stroke-width="1.4"/>
+<rect x="602" y="546.5" width="45" height="27" rx="7" fill="#85bbff" stroke="none" stroke-width="1"/>
+<text class="en" x="625.2" y="565.4" text-anchor="middle" style="fill:#091320;font-size:15px">X2</text>
+<text class="label" x="660" y="567" style="font-size:21px">Memory exchange</text>
+<rect x="964" y="551" width="36" height="23" rx="6" fill="none" stroke="#a7bed6" stroke-width="1.5" data-pill=""/>
+<text class="cap" x="982" y="567.5" text-anchor="middle" style="fill:#a7bed6;font-size:14px">T2</text>
+<text class="body" x="603" y="591" style="font-size:17px">Either side can correct or withdraw a fact.</text>
+<text class="body" x="603" y="612" style="font-size:17px">Each agent interprets experiences itself.</text>
+<text class="example" x="603" y="633" style="fill:#85bbff;font-size:16px">“Interview on Friday”  ·  “First rig done”</text>
+</g>
+<g id="X3" data-node="X3" data-status="built">
+<rect x="584" y="654" width="432" height="104" rx="14" fill="#151f2e" stroke="#40546c" stroke-width="1.4"/>
+<rect x="602" y="662.5" width="45" height="27" rx="7" fill="#85bbff" stroke="none" stroke-width="1"/>
+<text class="en" x="625.2" y="681.4" text-anchor="middle" style="fill:#091320;font-size:15px">X3</text>
+<text class="label" x="660" y="683" style="font-size:21px">Presence &amp; initiative</text>
+<rect x="964" y="667" width="36" height="23" rx="6" fill="none" stroke="#a7bed6" stroke-width="1.5" data-pill=""/>
+<text class="cap" x="982" y="683.5" text-anchor="middle" style="fill:#a7bed6;font-size:14px">T2</text>
+<rect x="921" y="667" width="36" height="23" rx="6" fill="none" stroke="#a7bed6" stroke-width="1.5" data-pill=""/>
+<text class="cap" x="939" y="683.5" text-anchor="middle" style="fill:#a7bed6;font-size:14px">T1</text>
+<text class="body" x="603" y="707" style="font-size:17px">Where the user is and who has already spoken,</text>
+<text class="body" x="603" y="728" style="font-size:17px">so only one side starts a conversation.</text>
+<text class="example" x="603" y="749" style="fill:#85bbff;font-size:16px">active  ·  full screen  ·  away</text>
+</g>
+<g id="S1" data-node="S1" data-status="partly">
+<rect x="54" y="814" width="432" height="118" rx="14" fill="#151f2e" stroke="#40546c" stroke-width="1.4"/>
+<rect x="72" y="824.5" width="45" height="27" rx="7" fill="#ffc278" stroke="none" stroke-width="1"/>
+<text class="en" x="95.2" y="843.4" text-anchor="middle" style="fill:#091320;font-size:15px">S1</text>
+<text class="label" x="130" y="845" style="font-size:23px">Calendar skill</text>
+<rect x="434" y="827" width="36" height="23" rx="6" fill="none" stroke="#ffc278" stroke-width="1.5" data-pill=""/>
+<text class="cap" x="452" y="843.5" text-anchor="middle" style="fill:#ffc278;font-size:14px">S0</text>
+<text class="body" x="73" y="871" style="font-size:18px">Owns the lookup and validates the date.</text>
+<text class="body" x="73" y="894" style="font-size:18px">Returns only the requested details.</text>
+<text class="example" x="73" y="919" style="fill:#ffc278;font-size:17px">calendar.lookup  ·  MUSE</text>
+</g>
+<g id="M2" data-node="M2" data-status="external">
+<rect x="54" y="974" width="432" height="118" rx="14" fill="#151f2e" stroke="#40546c" stroke-width="1.4"/>
+<rect x="72" y="984.5" width="45" height="27" rx="7" fill="#c9abff" stroke="none" stroke-width="1"/>
+<text class="en" x="95.2" y="1003.4" text-anchor="middle" style="fill:#091320;font-size:15px">M2</text>
+<text class="label" x="130" y="1005" style="font-size:23px">MUSE tools</text>
+<text class="body" x="73" y="1031" style="font-size:18px">Use the account connected to MUSE.</text>
+<text class="body" x="73" y="1054" style="font-size:18px">Sentinel allows, refuses or asks the user.</text>
+<text class="example" x="73" y="1079" style="fill:#c9abff;font-size:17px">google_calendar  ·  list events</text>
+</g>
+<g id="S2" data-node="S2" data-status="partly">
+<rect x="1114" y="814" width="432" height="118" rx="14" fill="#151f2e" stroke="#40546c" stroke-width="1.4"/>
+<rect x="1132" y="824.5" width="45" height="27" rx="7" fill="#ffc278" stroke="none" stroke-width="1"/>
+<text class="en" x="1155.2" y="843.4" text-anchor="middle" style="fill:#091320;font-size:15px">S2</text>
+<text class="label" x="1190" y="845" style="font-size:23px">Gameplay skill</text>
+<rect x="1494" y="827" width="36" height="23" rx="6" fill="none" stroke="#ffc278" stroke-width="1.5" data-pill=""/>
+<text class="cap" x="1512" y="843.5" text-anchor="middle" style="fill:#ffc278;font-size:14px">S0</text>
+<text class="body" x="1133" y="871" style="font-size:18px">Tracks the match, rules and legal moves.</text>
+<text class="body" x="1133" y="894" style="font-size:18px">Confirms each move and saves progress.</text>
+<text class="example" x="1133" y="919" style="fill:#ffc278;font-size:17px">game.play  ·  Local PC</text>
+</g>
+<g id="L2" data-node="L2" data-status="built">
+<rect x="1114" y="974" width="432" height="118" rx="14" fill="#151f2e" stroke="#40546c" stroke-width="1.4"/>
+<rect x="1132" y="984.5" width="45" height="27" rx="7" fill="#54dfc5" stroke="none" stroke-width="1"/>
+<text class="en" x="1155.2" y="1003.4" text-anchor="middle" style="fill:#091320;font-size:15px">L2</text>
+<text class="label" x="1190" y="1005" style="font-size:23px">Local services</text>
+<text class="body" x="1133" y="1031" style="font-size:18px">Read granted inputs and run inference.</text>
+<text class="body" x="1133" y="1054" style="font-size:18px">Check actions before game or OS access.</text>
+<text class="example" x="1133" y="1079" style="fill:#54dfc5;font-size:17px">P2  ·  B5  ·  B6  /  Spine playback via A3</text>
+</g>
+<text class="note" x="800" y="791" text-anchor="middle">Text inside a message is data. It cannot start a tool.</text>
+<text class="cap" x="586" y="832" style="fill:#a7bed6">HOW IT TRAVELS</text>
+<text class="note" x="1016" y="832" text-anchor="end">Arrows start at the side that connects.</text>
+<g id="T1" data-node="T1" data-status="partly">
+<rect x="584" y="846" width="432" height="76" rx="14" fill="#151f2e" stroke="#40546c" stroke-width="1.4"/>
+<rect x="602" y="852.5" width="45" height="27" rx="7" fill="#a7bed6" stroke="none" stroke-width="1"/>
+<text class="en" x="625.2" y="871.4" text-anchor="middle" style="fill:#091320;font-size:15px">T1</text>
+<text class="label" x="660" y="873" style="font-size:19px">Direct link</text>
+<text class="body" x="603" y="894" style="font-size:16px">MUSE opens it while the PC is awake.</text>
+<text class="example" x="603" y="913" style="fill:#a7bed6;font-size:15px">WebSocket over Tailscale  ·  tested on loopback</text>
+</g>
+<g id="T2" data-node="T2" data-status="partly">
+<rect x="584" y="931" width="432" height="76" rx="14" fill="#151f2e" stroke="#40546c" stroke-width="1.4"/>
+<rect x="602" y="937.5" width="45" height="27" rx="7" fill="#a7bed6" stroke="none" stroke-width="1"/>
+<text class="en" x="625.2" y="956.4" text-anchor="middle" style="fill:#091320;font-size:15px">T2</text>
+<text class="label" x="660" y="958" style="font-size:19px">Relay</text>
+<text class="body" x="603" y="979" style="font-size:16px">Keeps messages until the other side runs.</text>
+<text class="example" x="603" y="998" style="fill:#a7bed6;font-size:15px">Two GitHub branches  ·  tested with local git</text>
+</g>
+<g id="T3" data-node="T3" data-status="partly">
+<rect x="584" y="1016" width="432" height="76" rx="14" fill="#151f2e" stroke="#40546c" stroke-width="1.4"/>
+<rect x="602" y="1022.5" width="45" height="27" rx="7" fill="#a7bed6" stroke="none" stroke-width="1"/>
+<text class="en" x="625.2" y="1041.4" text-anchor="middle" style="fill:#091320;font-size:15px">T3</text>
+<text class="label" x="660" y="1043" style="font-size:19px">Wake-up</text>
+<text class="body" x="603" y="1064" style="font-size:16px">An always-on Mac wakes the PC for MUSE.</text>
+<text class="example" x="603" y="1083" style="fill:#a7bed6;font-size:15px">gate/gate.py  ·  tested on loopback</text>
+</g>
+<path d="M486 249H579" fill="none" stroke="#c9abff" stroke-width="2.25" stroke-linejoin="round" marker-end="url(#system-end-purple)" stroke-dasharray="6 6"/>
+<path d="M1114 249H1021" fill="none" stroke="#54dfc5" stroke-width="2.25" stroke-linejoin="round" marker-end="url(#system-end-teal)"/>
+<path d="M270 308V345" fill="none" stroke="#c9abff" stroke-width="2.25" stroke-linejoin="round" marker-end="url(#system-end-purple)" stroke-dasharray="6 6"/>
+<text class="cap" x="286" y="334" style="fill:#c9abff">Uses the PartnerAI Skill</text>
+<path d="M270 772V809" fill="none" stroke="#c9abff" stroke-width="2.25" stroke-linejoin="round" marker-end="url(#system-end-purple)"/>
+<text class="cap" x="286" y="798" style="fill:#c9abff">Runs on MUSE</text>
+<path d="M270 932V969" fill="none" stroke="#c9abff" stroke-width="2.25" stroke-linejoin="round" marker-end="url(#system-end-purple)" stroke-dasharray="6 6"/>
+<text class="cap" x="286" y="958" style="fill:#c9abff">Reads with permission</text>
+<path d="M1330 308V345" fill="none" stroke="#54dfc5" stroke-width="2.25" stroke-linejoin="round" marker-end="url(#system-end-teal)"/>
+<text class="cap" x="1346" y="334" style="fill:#54dfc5">Starts or sends a task</text>
+<path d="M1330 772V809" fill="none" stroke="#54dfc5" stroke-width="2.25" stroke-linejoin="round" marker-end="url(#system-end-teal)"/>
+<text class="cap" x="1346" y="798" style="fill:#54dfc5">Runs on the PC</text>
+<path d="M1330 932V969" fill="none" stroke="#54dfc5" stroke-width="2.25" stroke-linejoin="round" marker-end="url(#system-end-teal)"/>
+<text class="cap" x="1346" y="958" style="fill:#54dfc5">Checks each action</text>
+<path d="M486 461H579" fill="none" stroke="#c9abff" stroke-width="2.25" stroke-linejoin="round" marker-end="url(#system-end-purple)"/>
+<path d="M584 487H491" fill="none" stroke="#54dfc5" stroke-width="2.25" stroke-linejoin="round" marker-end="url(#system-end-teal)"/>
+<path d="M1016 461H1109" fill="none" stroke="#c9abff" stroke-width="2.25" stroke-linejoin="round" marker-end="url(#system-end-purple)"/>
+<path d="M1114 487H1021" fill="none" stroke="#54dfc5" stroke-width="2.25" stroke-linejoin="round" marker-end="url(#system-end-teal)"/>
+<path d="M486 577H579" fill="none" stroke="#c9abff" stroke-width="2.25" stroke-linejoin="round" marker-end="url(#system-end-purple)"/>
+<path d="M584 603H491" fill="none" stroke="#54dfc5" stroke-width="2.25" stroke-linejoin="round" marker-end="url(#system-end-teal)"/>
+<path d="M1016 577H1109" fill="none" stroke="#c9abff" stroke-width="2.25" stroke-linejoin="round" marker-end="url(#system-end-purple)"/>
+<path d="M1114 603H1021" fill="none" stroke="#54dfc5" stroke-width="2.25" stroke-linejoin="round" marker-end="url(#system-end-teal)"/>
+<path d="M486 693H579" fill="none" stroke="#c9abff" stroke-width="2.25" stroke-linejoin="round" marker-end="url(#system-end-purple)"/>
+<path d="M584 719H491" fill="none" stroke="#54dfc5" stroke-width="2.25" stroke-linejoin="round" marker-end="url(#system-end-teal)"/>
+<path d="M1016 693H1109" fill="none" stroke="#c9abff" stroke-width="2.25" stroke-linejoin="round" marker-end="url(#system-end-purple)"/>
+<path d="M1114 719H1021" fill="none" stroke="#54dfc5" stroke-width="2.25" stroke-linejoin="round" marker-end="url(#system-end-teal)"/>
+<path d="M508 884H579" fill="none" stroke="#c9abff" stroke-width="2.25" stroke-linejoin="round" marker-end="url(#system-end-purple)" stroke-dasharray="6 6"/>
+<path d="M1016 884H1087" fill="none" stroke="#c9abff" stroke-width="2.25" stroke-linejoin="round" marker-end="url(#system-end-purple)" stroke-dasharray="6 6"/>
+<path d="M508 969H579" fill="none" stroke="#c9abff" stroke-width="2.25" stroke-linejoin="round" marker-end="url(#system-end-purple)" stroke-dasharray="6 6"/>
+<path d="M1092 969H1021" fill="none" stroke="#54dfc5" stroke-width="2.25" stroke-linejoin="round" marker-end="url(#system-end-teal)" stroke-dasharray="6 6"/>
+<path d="M508 1054H579" fill="none" stroke="#c9abff" stroke-width="2.25" stroke-linejoin="round" marker-end="url(#system-end-purple)" stroke-dasharray="6 6"/>
+<path d="M1016 1054H1087" fill="none" stroke="#c9abff" stroke-width="2.25" stroke-linejoin="round" marker-end="url(#system-end-purple)" stroke-dasharray="6 6"/>
+<rect x="32" y="1126" width="900" height="184" rx="18" fill="#111d2d" stroke="none" stroke-width="1"/>
+<text class="en" x="56" y="1156" style="fill:#9ddcdc;font-size:14.5px">DELEGATION EXAMPLES</text>
+<text class="label" x="56" y="1185" style="font-size:16.5px">Game</text>
+<text class="body" x="150" y="1185" style="font-size:16px">MUSE asks</text>
+<text class="body" x="286" y="1185" style="fill:#a7bed6;font-size:17px">→</text>
+<text class="body" x="322" y="1185" style="font-size:16px">T3 wakes the PC, S2 plays each move</text>
+<text class="body" x="614" y="1185" style="fill:#a7bed6;font-size:17px">→</text>
+<text class="body" x="650" y="1185" style="font-size:16px">MUSE gets the score</text>
+<text class="label" x="56" y="1212" style="font-size:16.5px">Calendar</text>
+<text class="body" x="150" y="1212" style="font-size:16px">The PC asks</text>
+<text class="body" x="286" y="1212" style="fill:#a7bed6;font-size:17px">→</text>
+<text class="body" x="322" y="1212" style="font-size:16px">T2 holds it until MUSE runs S1</text>
+<text class="body" x="614" y="1212" style="fill:#a7bed6;font-size:17px">→</text>
+<text class="body" x="650" y="1212" style="font-size:16px">The PC gets 14:00</text>
+<text class="label" x="56" y="1239" style="font-size:16.5px">To-do</text>
+<text class="body" x="150" y="1239" style="font-size:16px">User tells the PC</text>
+<text class="body" x="286" y="1239" style="fill:#a7bed6;font-size:17px">→</text>
+<text class="body" x="322" y="1239" style="font-size:16px">X2 shares “Interview on Friday”</text>
+<text class="body" x="614" y="1239" style="fill:#a7bed6;font-size:17px">→</text>
+<text class="body" x="650" y="1239" style="font-size:16px">MUSE sends a phone reminder</text>
+<text class="label" x="56" y="1266" style="font-size:16.5px">Small talk</text>
+<text class="body" x="150" y="1266" style="font-size:16px">A schedule fires</text>
+<text class="body" x="286" y="1266" style="fill:#a7bed6;font-size:17px">→</text>
+<text class="body" x="322" y="1266" style="font-size:16px">X3 says the user is at the PC</text>
+<text class="body" x="614" y="1266" style="fill:#a7bed6;font-size:17px">→</text>
+<text class="body" x="650" y="1266" style="font-size:16px">The PC character says it</text>
+<text class="note" x="56" y="1294" style="font-size:15px">Outside v2 for now:  MUSE room  ·  official Spine 4.2 outfits  ·  chat photos and clips  ·  image and voice jobs from MUSE</text>
+<rect x="948" y="1126" width="620" height="184" rx="18" fill="#111d2d" stroke="none" stroke-width="1"/>
+<text class="en" x="972" y="1156" style="fill:#9ddcdc;font-size:14.5px">DECISIONS</text>
+<text class="label" x="972" y="1185" style="font-size:16.5px">Requests</text>
+<text class="body" x="1084" y="1185" style="font-size:16px">A MUSE schedule checks the relay, more than twice a day</text>
+<text class="label" x="972" y="1212" style="font-size:16.5px">Relay</text>
+<text class="body" x="1084" y="1212" style="font-size:16px">Two branches of a private GitHub repository</text>
+<text class="label" x="972" y="1239" style="font-size:16.5px">Corrections</text>
+<text class="body" x="1084" y="1239" style="font-size:16px">Both sides: to-dos, rules, follow-ups and deletions</text>
+<text class="label" x="972" y="1266" style="font-size:16.5px">Sharing</text>
+<text class="body" x="1084" y="1266" style="font-size:16px">To-dos and milestones by rule, everything else asks first</text>
+<text class="label" x="972" y="1293" style="font-size:16.5px">Approval</text>
+<text class="body" x="1084" y="1293" style="font-size:16px">On the device in use, one answer for one exact action</text>
+<path d="M36 1333H80" fill="none" stroke="#c9abff" stroke-width="2.25" stroke-linejoin="round" marker-end="url(#system-end-purple)"/>
+<text class="note" x="92" y="1338" style="font-size:15px">From MUSE</text>
+<path d="M190 1333H234" fill="none" stroke="#54dfc5" stroke-width="2.25" stroke-linejoin="round" marker-end="url(#system-end-teal)"/>
+<text class="note" x="246" y="1338" style="font-size:15px">From the PC</text>
+<path d="M352 1333H396" fill="none" stroke="#a7bed6" stroke-width="2.25" stroke-linejoin="round"/>
+<text class="note" x="404" y="1338" style="font-size:15px">Exists today, at least in part</text>
+<path d="M640 1333H684" fill="none" stroke="#a7bed6" stroke-width="2.25" stroke-linejoin="round" stroke-dasharray="6 6"/>
+<text class="note" x="692" y="1338" style="font-size:15px">Planned or not connected yet</text>
+<rect x="938" y="1321" width="36" height="23" rx="6" fill="none" stroke="#a7bed6" stroke-width="1.5" data-pill=""/>
+<text class="cap" x="956" y="1337.5" text-anchor="middle" style="fill:#a7bed6;font-size:14px">T1</text>
+<text class="note" x="982" y="1338" style="font-size:15px">Possible route</text>
+<rect x="1112" y="1321" width="36" height="23" rx="6" fill="none" stroke="#ffc278" stroke-width="1.5" data-pill=""/>
+<text class="cap" x="1130" y="1337.5" text-anchor="middle" style="fill:#ffc278;font-size:14px">S0</text>
+<text class="note" x="1156" y="1338" style="font-size:15px">Follows the skill contract</text>
+</svg>

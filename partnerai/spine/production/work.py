@@ -1,0 +1,114 @@
+"""C1 and C2 · One job while it is being made: its folder, its settings and the outside programs."""
+
+import shutil
+import time
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Protocol
+
+from PIL import Image
+
+from ..build import read, write
+from ..validation import Document
+from . import restore, rigc
+from .jobs import load
+from .judging import Score
+from .layers import single
+from .painting import Box, Mask
+from .stops import Blocked, Stopped
+
+Run = Callable[[Sequence[str], float], str]
+"""Runs a command in the folder of the job, within so many seconds, and returns what it says."""
+MADE = "made.json"
+
+
+class Artist(Protocol):
+    def person(self, costume: str, seed: int) -> bytes: ...
+    def face(
+        self, painting: Path, mask: Image.Image, box: Box, costume: str, words: str, seed: int
+    ) -> bytes: ...
+    def garment(
+        self, painting: Path, mask: Mask, part: str, costume: str, avoid: str, seed: int
+    ) -> bytes: ...
+    def rest(self) -> None: ...
+
+
+@dataclass(frozen=True)
+class Tools:
+    """Everything outside this project. The tests replace each of them."""
+
+    artist: Artist
+    judge: Callable[[Sequence[Path]], Sequence[Score]]
+    run: Run
+    rigc: Path
+    """The folder of rig-c/parts."""
+    comfy: str
+    """Address of ComfyUI, which also runs See-through."""
+    correct: Callable[..., None] = restore.correct
+
+
+class Work:
+    def __init__(self, where: Path, tools: Tools, stop: Callable[[], bool] = lambda: False) -> None:
+        self.where = where
+        self.tools = tools
+        self.stop = stop
+        self.job = load(where)
+
+    def go_on(self) -> None:
+        """Between two pictures it can stop without losing anything."""
+        if self.stop():
+            raise Stopped
+
+    # ── rig-c ──
+
+    def rig(self, *words: object) -> str:
+        """One command of rig-c/parts."""
+        return self._bun(rigc.cli(self.tools.rigc), words, 7200)
+
+    def pack(self, *words: object) -> str:
+        """One command of the core of rig-c, which packs the texture."""
+        return self._bun(rigc.core(self.tools.rigc), words, 600)
+
+    def _bun(self, program: Path, words: Sequence[object], limit: float) -> str:
+        return self.tools.run([rigc.bun(), "run", str(program), *map(str, words)], limit)
+
+    # ── Files ──
+
+    def read(self, name: str) -> Document:
+        return read(self.where / name)
+
+    def write(self, name: str, document: Document) -> None:
+        """rig-c takes the order of its slots from the order in its settings."""
+        write(self.where / name, document, sort=False)
+
+    @property
+    def config(self) -> Document:
+        """The settings with both runs of See-through, so that any step can be done again."""
+        return self.read("config.json")
+
+    @config.setter
+    def config(self, document: Document) -> None:
+        self.write("config.json", document)
+
+    def corrected(self) -> None:
+        """Write the settings for rig-c, which only knows the corrected layers: a single run."""
+        self.write(MADE, single(self.where, self.config))
+
+    def fresh(self, folder: str) -> None:
+        """See-through renames its result at the end. If the old folder is still there, ten
+        minutes of work are lost, so this has to be certain before it starts."""
+        target = self.where / folder
+        for _ in range(5):
+            shutil.rmtree(target, ignore_errors=True)
+            if not target.exists():
+                return
+            time.sleep(1)
+        raise Blocked(f"{folder} 清不掉，可能被別的程式占用，先關掉那個程式再執行")
+
+    def keep(self, path: Path, picture: bytes) -> None:
+        """A picture that exists is a whole one."""
+        path.parent.mkdir(parents=True, exist_ok=True)
+        part = path.with_suffix(".part")
+        part.write_bytes(picture)
+        part.replace(path)

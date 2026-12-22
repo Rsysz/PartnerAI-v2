@@ -1,0 +1,58 @@
+[project]
+name = "partnerai-v2"
+version = "0.2.0"
+requires-python = ">=3.12"
+dependencies = [
+  "pillow>=11,<14",
+  "pydantic>=2.10,<3",
+  "websockets>=15,<17",
+]
+
+[dependency-groups]
+dev = [
+  "pytest>=8,<10",
+  "mypy>=1.14,<2",
+  "ruff>=0.11,<1",
+]
+# Making a character needs these. MUSE installs without them: `uv sync --no-default-groups`.
+spine = [
+  "numpy>=2.1,<3",
+  "opencv-python-headless>=4.10,<5",
+]
+
+[tool.uv]
+default-groups = ["dev", "spine"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q -m 'not integration'"
+markers = ["integration: real subprocesses, sockets, git, Electron or local assets"]
+# A copy of the character takes 7 MB, so only failed tests keep their folder.
+tmp_path_retention_policy = "failed"
+
+[tool.mypy]
+strict = true
+plugins = ["pydantic.mypy"]
+enable_incomplete_feature = ["TypeForm"]
+# The cache forgets TypeForm between runs and then reports errors that do not exist.
+incremental = false
+files = ["partnerai", "gate"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["."]
+
+[tool.ruff.per-file-target-version]
+# The Mac brings this version along.
+"gate/*.py" = "py39"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM", "ASYNC", "RUF"]
+# Full-width punctuation is correct in Traditional Chinese text.
+ignore = ["RUF001", "RUF002", "RUF003"]
+
+[tool.ruff.lint.per-file-ignores]
+# A prompt line is as long as its sentence.
+"partnerai/adapters/dialogue.py" = ["E501"]
+"partnerai/spine/production/judging.py" = ["E501"]
