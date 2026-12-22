@@ -9,6 +9,7 @@ const GAP = 30 * 60_000; // a time is only shown after a longer pause
 
 const find = <E extends HTMLElement>(selector: string) => document.querySelector<E>(selector)!;
 const log = find('#log'), status = find('#status'), stop = find('#stop');
+const listen = find('#listen');
 const form = find<HTMLFormElement>('form'), text = find<HTMLTextAreaElement>('textarea');
 
 const rows = new Map<string, HTMLElement>();
@@ -60,7 +61,8 @@ partner.listen((message) => {
       return show(message.line);
     case 'status':
       status.textContent = message.text;
-      stop.hidden = !message.busy;
+      listen.setAttribute('aria-pressed', String(message.listening));
+      stop.hidden = !message.busy && !message.listening;
   }
 });
 
@@ -75,6 +77,7 @@ form.addEventListener('submit', (event) => {
   event.preventDefault();
   send();
 });
+listen.addEventListener('click', () => partner.send({type: 'listen'}));
 stop.addEventListener('click', () => partner.send({type: 'stop'}));
 addEventListener('keydown', (event) => {
   if (event.key === 'Escape' && !event.isComposing) partner.send({type: 'stop'});

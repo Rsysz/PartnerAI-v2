@@ -8,6 +8,7 @@ import {Desk} from './desk';
 import {Eye} from './shell/eye';
 import {follow, published, read} from './shell/library';
 import {menu, type Shell} from './shell/menu';
+import {permissions} from './shell/permissions';
 import {python} from './shell/python';
 import {Store} from './shell/store';
 import {ChatWindow, PetWindow} from './shell/windows';
@@ -16,6 +17,7 @@ const ROOT = join(__dirname, '..');
 const DATA = process.env.PARTNERAI_DATA || join(ROOT, 'data');
 const LIBRARY = join(DATA, 'library');
 const CHAT_KEY = 'Control+Alt+L';
+const LISTEN_KEY = 'Control+Alt+K';
 /** `npm start -- --chat` also opens the chat of a program that already runs. */
 const CHAT = '--chat';
 const LOG = join(DATA, 'logs', 'desktop.log');
@@ -32,7 +34,7 @@ async function start(): Promise<void> {
   const pet = new PetWindow(store, __dirname, log);
   const chat = new ChatWindow(store, __dirname, nickname, log);
   const newId = () => randomUUID();
-  const eye = new Eye(pet.window.webContents, (message) => pet.send(message), newId);
+  const eye = new Eye((message) => pet.send(message), newId);
   const desk = new Desk({
     host: python(ROOT, DATA, log),
     store,
@@ -46,6 +48,9 @@ async function start(): Promise<void> {
     newId,
     log,
   });
+  permissions(pet.window.webContents, () => eye.looking, () => desk.microphone);
+  pet.window.on('hide', () => desk.listen(false));
+  pet.window.webContents.on('render-process-gone', () => desk.listen(false));
 
   ipcMain.on('window', (event, message) => {
     if (event.sender === chat.window?.webContents) desk.fromChat(message as FromChat);
@@ -92,6 +97,7 @@ async function start(): Promise<void> {
   tray.on('click', () => pet.toggle());
   tray.on('right-click', () => tray.popUpContextMenu(Menu.buildFromTemplate(menu(desk, state()))));
   if (!globalShortcut.register(CHAT_KEY, openChat)) log(`${CHAT_KEY} belongs to another program`);
+  if (!globalShortcut.register(LISTEN_KEY, () => desk.listen())) log(`${LISTEN_KEY} belongs to another program`);
 
   app.on('second-instance', (_event, words) => (words.includes(CHAT) ? openChat() : pet.appear()));
   let leaving = false;

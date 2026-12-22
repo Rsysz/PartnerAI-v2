@@ -42,6 +42,7 @@
   button:hover { background: rgba(255, 255, 255, .06); color: var(--text); }
   button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
   button[hidden] { display: none; }
+  #listen[aria-pressed="true"] { background: var(--accent); color: var(--bg); }
   svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 
   @keyframes arrive { from { opacity: 0; transform: translateY(6px); } }
@@ -52,6 +53,12 @@
 <div id="status" role="status"></div>
 <form>
   <textarea rows="1" maxlength="4000" aria-label="訊息" placeholder="跟她說點什麼…（Enter 送出）" autofocus></textarea>
+  <button id="listen" type="button" aria-label="語音聊天" aria-pressed="false" title="語音聊天（Ctrl+Alt+K）">
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <rect x="9" y="3" width="6" height="11" rx="3"/>
+      <path d="M5 11a7 7 0 0 0 14 0M12 18v3M9 21h6"/>
+    </svg>
+  </button>
   <button id="stop" type="button" aria-label="停下來" title="停下來（Esc）" hidden>
     <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2"/></svg>
   </button>
