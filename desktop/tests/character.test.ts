@@ -6,7 +6,7 @@ import {describe, expect, test, vi} from 'vitest';
 import type {Cue} from '../bridge';
 import {Controller, type Player} from '../character/controller';
 import {fixture} from '../character/fixture';
-import {GESTURES, Motion} from '../character/motion';
+import {GESTURES, Motion, PACE, START} from '../character/motion';
 import {Outfits} from '../character/outfits';
 import {Rig} from '../character/rig';
 import {character, missing} from './real';
@@ -276,6 +276,37 @@ describe.skipIf(missing)('the real character', () => {
     }
   });
 
+  test('walking, she lifts one foot after the other, and the one on the ground does not slide', () => {
+    const rig = character(), {figure} = rig.frame;
+    const feet = ['foot_r', 'foot_l'].map((name) => rig.skeleton.findBone(name)!);
+    const at = () => feet.map(({appliedPose: {worldX, worldY}}) => ({x: worldX, y: worldY}));
+    for (const way of [1, -1] as const) {
+      run(rig, 1);
+      const rest = at();
+      rig.walk(way);
+      run(rig, START);
+      const lifted = [0, 0];
+      let before = at();
+      for (let time = 0; time < 3; time += FRAME) {
+        rig.update(FRAME);
+        const now = at(), window = way * PACE * figure * FRAME;
+        const up = now.map(({y}, i) => y - rest[i]!.y > figure * 0.002);
+        expect(up, 'she never flies').not.toEqual([true, true]);
+        up.forEach((is, i) => {
+          if (is) lifted[i]!++;
+          else if (before[i]!.y - rest[i]!.y < figure * 0.002) {
+            expect(Math.abs(now[i]!.x - before[i]!.x + window)).toBeLessThan(figure * 0.002);
+          }
+        });
+        before = now;
+      }
+      expect(Math.min(...lifted)).toBeGreaterThan(20);
+      rig.walk(0);
+      run(rig, 1);
+      at().forEach(({x}, i) => expect(Math.abs(x - rest[i]!.x)).toBeLessThan(figure * 0.002));
+    }
+  });
+
   test('stopping ends her own animations and the gestures of the program at once', () => {
     const rig = character();
     for (const name of ['wave', 'stretch']) {
@@ -416,6 +447,9 @@ class Actor implements Player {
     if (this.now) this.orders.push('stop');
     this.now = null;
   }
+  walk(way: -1 | 0 | 1) {
+    this.orders.push(`walk ${way}`);
+  }
   busy = () => this.now !== null;
   face(emotion: string) {
     this.orders.push(`:${emotion}`);
@@ -512,6 +546,17 @@ describe('who decides', () => {
     expect(actor.orders).toEqual(['wave']);
     it.update(1);
     expect(actor.orders).toEqual(['wave', 'wave']);
+  });
+
+  test('she begins no pastime while she walks', () => {
+    const {actor, it} = stage();
+    it.walk(1);
+    for (let i = 0; i < 100; i++) it.update(1);
+    it.walk(0);
+    it.update(4);
+    expect(actor.orders).toEqual(['walk 1', 'walk 0']);
+    it.update(1);
+    expect(actor.orders.at(-1)).toBe('wave');
   });
 
   test('stopping ends everything at once', () => {

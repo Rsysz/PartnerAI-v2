@@ -43,6 +43,8 @@ export type ToPet =
   | {type: 'ask'; question: Question | null}
   | {type: 'wear'; name: string; on: boolean}
   | {type: 'still'; on: boolean}
+  /** Her window begins to go to the left (-1) or right (1), or has stopped. Her legs follow. */
+  | {type: 'walk'; way: -1 | 0 | 1}
   /** Take one picture of exactly this source. */
   | {type: 'look'; id: string; media: string};
 

@@ -49,6 +49,12 @@ const WAVE = {
   swing: [[0.5, 0], [0.8, 1], [1.85, 1], [2.15, 0]],
 } as const;
 
+/** How far she walks in a second, as a share of her height. Her window has to move just as fast. */
+export const PACE = 0.095;
+/** Seconds for two steps, and until she has started or stopped. */
+const STRIDE = 1.3;
+export const START = 0.3;
+
 /** Each key is a turning point, so the motion slows down on both sides of it. */
 function along(t: number, keys: readonly (readonly [number, number])[]): number {
   const next = keys.findIndex(([at]) => at > t);
@@ -73,6 +79,11 @@ export class Motion {
   private hip: {x: number; y: number} | null = null;
   /** How far the knees lowered the hip on landing. */
   private knees = 0;
+  /** From -1, walking to the left, to 1. It takes a moment to start and to stop. */
+  private going = 0;
+  private way: -1 | 0 | 1 = 0;
+  /** From 0 to 1 over two steps. */
+  private stride = 0;
   private readonly chest: {bone: Bone; x: number; y: number; vx: number; vy: number}[];
   private readonly softness: number;
 
@@ -117,6 +128,11 @@ export class Motion {
     this.gesture = null;
   }
 
+  walk(way: -1 | 0 | 1): void {
+    if (way && !this.going) this.stride = 0;
+    this.way = way;
+  }
+
   /** Before the animations write the next frame. */
   takeBack(): void {
     for (const [bone, channel, amount] of this.offsets) bone.pose[channel] -= amount;
@@ -135,6 +151,7 @@ export class Motion {
     this.breathe(delta);
     this.knees = 0;
     if (this.gesture) this.act(this.gesture, delta);
+    if (this.way || this.going) this.step(delta);
     this.spring(hip, delta);
   }
 
@@ -196,6 +213,32 @@ export class Motion {
     const length = legs.reduce((sum, leg) => sum + leg.data.length, 0) / 2;
     this.move('hip', 'y', -drop);
     for (const leg of legs) this.shift(leg, 'scaleX', -drop / length);
+  }
+
+  /**
+   * She steps sideways, because she is only drawn from the front. The foot on the ground goes back
+   * as fast as the window goes forward, so it stays where it is on the screen.
+   */
+  private step(delta: number): void {
+    const change = Math.sign(this.way - this.going) * delta / START;
+    this.going = Math.abs(this.way - this.going) <= Math.abs(change) ? this.way : this.going + change;
+    this.stride = (this.stride + delta / STRIDE) % 1;
+    const {height, going, stride} = this, much = Math.abs(going);
+    const length = PACE * height * STRIDE / 2;
+    for (const [side, late] of [['r', 0], ['l', 0.5]] as const) {
+      const part = ((stride + late) % 1) * 2, lifted = part < 1;
+      // It leaves the ground and comes down again without moving over it.
+      const at = lifted ? 6 * part ** 2 - 4 * part ** 3 - part : 2 - part;
+      this.move(`ankle_${side}_ik`, 'x', (at - 0.5) * length * going);
+      if (lifted) this.move(`ankle_${side}_ik`, 'y', Math.sin(part * Math.PI) * height * 0.012 * much);
+    }
+    const over = Math.sin(stride * 2 * Math.PI); // the weight is on the left foot, then on the right
+    this.move('hip', 'x', over * height * 0.004 * much);
+    this.move('hip', 'y', (Math.abs(over) * 0.002 - 0.002) * height * much);
+    this.move('chest', 'rotation', over * 1.2 * much);
+    this.move('head', 'rotation', -over * 0.8 * much);
+    this.arms(1, (3 + over * 5) * much, (3 - over * 5) * much);
+    this.turn(going);
   }
 
   private wave(t: number): void {

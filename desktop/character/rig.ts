@@ -119,6 +119,10 @@ export class Rig implements Player {
     if (this.state.tracks[GESTURE]) this.state.setEmptyAnimation(GESTURE, FADE);
   }
 
+  walk(way: -1 | 0 | 1): void {
+    this.motion.walk(way);
+  }
+
   face(emotion: string): void {
     this.outfits.show(emotion);
   }
