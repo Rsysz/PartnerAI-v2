@@ -108,8 +108,8 @@ def _judge(config: Config) -> Callable[[Sequence[Path]], list[Score]]:
     """The model only stays loaded while it looks, because everything else here needs its room."""
 
     async def look(paintings: Sequence[Path]) -> list[Score]:
-        model = config.engines()[-1]
-        if "vision" not in model.abilities:
+        model = config.eyes()
+        if model is None:
             raise ValueError("看臉需要視覺模型，請在 config.toml 填 vision_projector")
 
         async def ask(messages: list[Document], schema: Document) -> str:

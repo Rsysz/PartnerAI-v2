@@ -34,6 +34,16 @@ LEAN = ("-ub", "256", "-ctk", "q8_0", "-ctv", "q8_0", "-fa", "on")
 Message = dict[str, Any]
 
 
+def form(**fields: Any) -> dict[str, Any]:
+    """The schema of one object. The model writes the fields in this order."""
+    return {
+        "type": "object",
+        "additionalProperties": False,
+        "properties": fields,
+        "required": list(fields),
+    }
+
+
 class LlamaServer:
     def __init__(
         self,

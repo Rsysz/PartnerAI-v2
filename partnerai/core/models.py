@@ -7,12 +7,12 @@ When another program needs the GPU, only the user and running tasks may still lo
 
 import asyncio
 import logging
-from collections.abc import AsyncIterator, Callable, Iterable
-from contextlib import asynccontextmanager
+from collections.abc import AsyncIterator, Callable, Coroutine, Iterable
+from contextlib import asynccontextmanager, suppress
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from enum import IntEnum
-from typing import Literal, Protocol, cast
+from typing import Any, Literal, Protocol, cast
 
 log = logging.getLogger(__name__)
 
@@ -210,8 +210,21 @@ class Models:
             if room.here:
                 await self._empty(room)
 
-    def loaded(self, ability: Ability[object]) -> bool:
+    def offers(self, ability: Ability[Any]) -> bool:
+        return any(ability.name in room.engine.abilities for room in self._rooms)
+
+    def loaded(self, ability: Ability[Any]) -> bool:
         return any(r.ready and ability.name in r.engine.abilities for r in self._rooms)
+
+    def prepare(self, ability: Ability[Any], priority: Priority) -> None:
+        """Load it already, because somebody needs it in a moment."""
+
+        async def go() -> None:
+            with suppress(Unavailable):  # whoever needs it hears the reason
+                async with self.use(ability, priority):
+                    pass
+
+        self._start_chore(go())
 
     # ── Order ──
 
@@ -271,6 +284,10 @@ class Models:
             if self._idle(room):
                 out.append(room)
                 missing -= room.engine.memory
+        for room in list(out):  # a small one may stay if a large one went after it
+            if missing + room.engine.memory <= 0:
+                out.remove(room)
+                missing += room.engine.memory
         return out if missing <= 0 else None
 
     def _make_way(self, lease: Lease[object]) -> None:
@@ -370,7 +387,10 @@ class Models:
             self._dispatch()
 
         room.leaving = True
-        chore = asyncio.create_task(go())
+        self._start_chore(go())
+
+    def _start_chore(self, work: Coroutine[Any, Any, None]) -> None:
+        chore = asyncio.create_task(work)
         self._chores.add(chore)
         chore.add_done_callback(self._chores.discard)
 

@@ -1,0 +1,186 @@
+# How she sounds. She writes Chinese and speaks Japanese, so every reply is translated first.
+# The prompts, the words and the emotions come from v1, where they were tried on real conversations.
+
+names = ["希亞", "Jack"]           # words that the hearing would not spell right
+he = "ジャック"                    # how the prompts below call the two
+she = "ルヴェンシア"
+
+translate = """
+あなたは日本のアニメの翻訳者です。中国語（台湾）の台詞を、意味を正確に保ったまま、自然な日本語の話し言葉にしてください。
+話し手はルヴェンシア、27歳の強気な女傭兵で、相手のジャックが好きだが素直になれない。
+- 意味が最優先。誰が何をするか、否定、疑問、時間、数字を変えない。省略しない。付け足さない。
+- 一人称は「私」。「本小姐」「本大人」は「この私」。相手は「お前」、名前は「ジャック」。
+- 文末は「だ」「だろう」「ぞ」「さ」「か？」など、文法に合うものを選ぶ。「です・ます」や女性語の「わ」「のよ」は使わない。
+- 「哼」は「ふん」、「喂」は「おい」、「笨蛋」は「バカ」、「喔？」「哦？」は「ほう？」、ほかの人や物を指す「這傢伙」は「こいつ」（「你這傢伙」は「お前という奴は」）。「嘛」「啦」「喔」「耶」などは訳さず、文末の言い方で表す。
+- どもり（「才、才沒有」）は「べ、別に」のように日本語でも繰り返す。
+- 数字は漢数字で書く（三月五日、五十七秒）。英語の言葉はカタカナにする（Chrome→クローム）。大文字の略語（AI、POE）はそのまま。
+- 『』「」の名前はそのままの字で残す（「王牌粉碎機」→「王牌粉碎機」）。簡体字にしない。
+- 「用語」が付いていたら、その訳語を使う。
+- 台詞は一文ずつ番号を付けて渡す。続けて言う一つの話なので、前後のつながりを保ったまま、番号ごとに訳して JSON で出力する。一つの番号の訳に、ほかの番号の内容を混ぜない。説明、中国語、ローマ字は書かない。
+"""
+
+# Each line is one message with its sentences. Every example shows something that went wrong often.
+examples = [
+  [["……蛤？", "……はあ？"], ["才、才沒有在等你。", "べ、別に待ってなどいないぞ。"], ["你這傢伙……又來了。", "お前という奴は……またか。"]],
+  [["照片要等一下才拍得出來，你先別急。", "写真ができあがるまで少しかかる。焦るな。"], ["本小姐57秒就清完了，你要挑戰50秒？", "この私は五十七秒で片付けたぞ。お前は五十秒に挑むつもりか？"]],
+  [["Steam跳出更新視窗了吧？", "スチームのアップデート画面が出ただろう？"], ["先按「取消」，別急。", "まず「キャンセル」を押せ。焦るな。"]],
+  [["怕啊。", "怖いさ。"], ["我沒生氣，只是你都不回訊息。", "怒ってなどいない。ただ、お前がメッセージを返さないだけだ。"], ["說吧，要怎麼補償我？", "さあ言え、どう埋め合わせるつもりだ？"]],
+  [["哼，明天下午三點，不准遲到喔。", "ふん、明日の午後三時だ。遅れるなよ。"], ["不准找藉口。", "言い訳は許さん。"], ["喂，那個『灰狐』又來找麻煩了嗎？", "おい、あの『灰狐』がまた面倒を起こしに来たのか？"]],
+]
+
+act = """
+あなたはアニメの音響監督です。ルヴェンシア（27歳、強気だが好きな相手には素直になれない女傭兵）の最後の台詞をどう演じるか決め、JSONで出力してください。次の順に考えること。
+- feeling：その瞬間の彼女の本音（二十字以内）。ジャックの最後の言葉や行動と、ルヴェンシアの動作（*…*）から読み取る。口では強がっていても、動作に出ている気持ちを優先する。
+- voice：二人の距離と場面に合う声の大きさ。抱き合うほど近ければ小さく、言い合いや驚きなら大きく。
+- tones：feeling をそのまま表すものを、普通は一つ。混ざった気持ちのときだけ二つ。feeling と関係のない言葉は足さない。前の台詞と場面が変われば、演じ方も変える。
+- sound：台詞の直前に自然に出る音。必要なときだけ。普段は none。
+
+例（抱き寄せられ、顔を背けて「離せ」）：feeling「嬉しくて動揺している」、voice「小さめ」、tones flustered, tender
+例（疲れて帰った相手に「座れ」）：feeling「心配でたまらない」、voice「小さめ」、tones concerned, gentle
+例（仕事の段取りを答える）：feeling「落ち着いている」、voice「普通」、tones calm
+例（約束を破られて問い詰める）：feeling「傷ついて怒っている」、voice「大きめ」、tones angry
+例（離れ離れになると聞いて「平気だ」）：feeling「寂しくてたまらない」、voice「小さめ」、tones wistful, quiet
+例（楽しみな予定に誘われて「行く」）：feeling「嬉しくて待ちきれない」、voice「大きめ」、tones excited
+例（他の女の話をされて「好きにしろ」）：feeling「妬いて拗ねている」、voice「普通」、tones sulky
+例（勝負に勝って笑う）：feeling「得意で楽しい」、voice「大きめ」、tones triumphant, playful
+"""
+
+# The voice model knows these English words best. The model may only choose from them.
+tones = [
+  "calm", "smug", "boastful", "triumphant", "playful", "teasing", "mischievous", "cheerful", "excited", "delighted",
+  "warm", "gentle", "tender", "affectionate", "shy", "bashful", "embarrassed", "flustered", "stammering", "hesitant",
+  "sulky", "pouty", "annoyed", "irritated", "exasperated", "angry", "furious", "cold", "serious", "firm", "worried",
+  "concerned", "relieved", "surprised", "startled", "wistful", "tearful", "weary", "sleepy", "quiet", "deadpan",
+  "impatient", "proud", "breathy", "melancholic", "sorrowful", "dejected", "disappointed", "relaxed", "bright",
+  "eager", "curious", "earnest", "resigned",
+]
+sounds = ["soft chuckle", "amused giggle", "sigh", "long breathy sigh", "gasp", "sharp inhale", "brief pause"]
+
+# Without an answer from the model: the tones and the acting for the emotion of the reply.
+[emotions]
+calm = ["calm, warm", "落ち着いていて、親しい相手に話す自然な話し方"]
+happy = ["excited, delighted", "嬉しさがあふれ、声が弾んで明るく高めの話し方"]
+smug = ["smug, teasing", "得意げで、相手をからかって楽しんでいる話し方"]
+shy = ["flustered, stammering", "照れて動揺し、声が上ずって早口になる話し方。恥ずかしさを隠しきれていない"]
+angry = ["angry, irritated", "本気で怒っていて、語気が荒く、強く責めるような話し方"]
+surprised = ["startled, surprised", "不意をつかれて驚き、思わず声が高くなる話し方"]
+tired = ["weary, quiet", "疲れて力が抜け、ゆっくり低く話す"]
+jealous = ["sulky, pouty", "妬いて拗ね、素直になれない話し方"]
+miss = ["wistful, tender", "寂しさを隠しきれず、声が小さくなる話し方"]
+horny = ["breathy, flustered", "息が上がり、声が震えて小さくなる話し方"]
+
+# What she says when he clicks on her, by the gesture that answers the click: the emotion, the
+# line and its Japanese. Each sound is made once and kept in data/voice/lines.
+[touch]
+tilt = [  # her head
+  ["shy", "喂，別、別亂摸頭啦。", "おい、か、勝手に頭を撫でるな。"],
+  ["calm", "怎麼，我頭上有東西嗎？", "どうした、頭に何か付いているか？"],
+  ["happy", "……再摸一下也可以啦。", "……もう少しだけなら、撫でてもいいぞ。"],
+]
+bounce = [  # her chest
+  ["surprised", "哇！你、你幹嘛！", "うわっ！な、何をする！"],
+  ["angry", "你的手往哪裡放啊。", "どこに手を置いている。"],
+  ["shy", "笨蛋，看著我的眼睛。", "バカ、私の目を見ろ。"],
+]
+stretch = [  # her waist
+  ["surprised", "噫！那裡會癢啦！", "ひゃっ！そこはくすぐったいだろう！"],
+  ["shy", "別、別戳我的腰。", "こ、腰をつつくな。"],
+  ["tired", "坐太久了吧？跟我一起伸個懶腰。", "座りっぱなしだろう？一緒に伸びをしろ。"],
+]
+dance = [  # her hips
+  ["smug", "想看我跳舞？先說點好聽的。", "踊りが見たいのか？まずは褒めてみろ。"],
+  ["angry", "再亂來我就踢你囉。", "それ以上やったら蹴るぞ。"],
+  ["jealous", "哼，膽子不小嘛。", "ふん、いい度胸だな。"],
+]
+jump = [  # her legs
+  ["surprised", "喂！別突然碰我的腳！", "おい！急に足に触るな！"],
+  ["happy", "看好了，我跳得比你還高。", "見ていろ、お前より高く跳んでやる。"],
+  ["calm", "鞋帶我自己會綁。", "靴紐くらい自分で結べる。"],
+]
+wave = [  # her arms
+  ["smug", "想牽手就直說啊。", "手を繋ぎたいなら、そう言え。"],
+  ["calm", "嗯？叫我嗎？", "ん？私を呼んだか？"],
+  ["happy", "哼，手勁不錯嘛。", "ふん、なかなかの力だな。"],
+]
+
+# Shown to the model when the word is in the sentence.
+[terms]
+"影片" = "動画"
+"拍得出來" = "できあがる"
+"拍好" = "できあがる"
+"照片" = "写真"
+"拍照" = "写真を撮る"
+"自拍" = "自撮り"
+"桌面分身" = "デスクトップの分身"
+"更新" = "アップデート"
+"滑鼠" = "マウス"
+"鍵盤" = "キーボード"
+"電腦" = "パソコン"
+"螢幕" = "画面"
+"視窗" = "ウィンドウ"
+"彈窗" = "ポップアップ"
+"訊息" = "メッセージ"
+"檔案" = "ファイル"
+"資料夾" = "フォルダ"
+"下載" = "ダウンロード"
+"安裝" = "インストール"
+"當機" = "フリーズ"
+"卡住" = "止まって"
+"進度條" = "進捗バー"
+"遊戲" = "ゲーム"
+"打電動" = "ゲームをする"
+"跑日常" = "デイリーを回す"
+"一鍵" = "ワンクリック"
+"戳" = "つつく"
+"撩撥" = "からかう"
+"肉麻" = "くさいこと"
+"撒嬌" = "甘える"
+"吃醋" = "やきもちを焼く"
+"悄悄話" = "内緒話"
+"幾分鐘" = "数分"
+"幾秒" = "数秒"
+"幾天" = "数日"
+"等一下" = "あとで"
+"待會" = "あとで"
+"機車" = "バイク"
+"騎車" = "バイクに乗る"
+"座駕" = "愛車"
+"後座" = "後ろの席"
+"加班" = "残業"
+"老闆" = "上司"
+"下班" = "仕事終わり"
+"宵夜" = "夜食"
+"熬夜" = "夜更かし"
+"抱抱" = "ハグ"
+"上次" = "前回"
+"剛才" = "さっき"
+"後座力" = "反動"
+"至於" = "それと"
+"早啊" = "おはよう"
+"你猜" = "当ててみろ"
+"貨櫃" = "コンテナ"
+
+# Must be in the translation. A film (映画) is not a video.
+[must]
+"影片" = ["動画", "映像", "ビデオ"]
+"照片" = ["写真"]
+"滑鼠" = ["マウス"]
+"鍵盤" = ["キーボード"]
+"電腦" = ["パソコン", "コンピュータ", "ＰＣ"]
+"螢幕" = ["画面", "モニター", "スクリーン"]
+"訊息" = ["メッセージ", "連絡"]
+"下載" = ["ダウンロード"]
+"更新" = ["アップデート", "更新"]
+"分身" = ["分身"]
+"遊戲" = ["ゲーム"]
+"機車" = ["バイク"]
+
+# She never says these. The words on the right go to the model.
+[never]
+"本小姐|本大人" = "「本小姐」「本大人」は「この私」と訳す"
+"(?<![一-鿿])君(?![一-鿿])|あなた" = "相手は「お前」と呼ぶ。「君」「あなた」は使わない"
+"です|ます|ません" = "です・ますを使わない"
+
+[instead]
+"俺たち|僕たち" = "私たち"
+"俺|僕|あたし|わたくし" = "私"

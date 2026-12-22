@@ -4,8 +4,10 @@
 """
 
 import asyncio
+import hashlib
 import logging
 import os
+import random
 import secrets
 import sys
 import tomllib
@@ -17,13 +19,15 @@ from typing import Annotated, Literal, Protocol
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, ValidationError
 
-from .adapters import tailscale
+from .adapters import speech, tailscale
+from .adapters.acting import Acting, Script
 from .adapters.database import Database
 from .adapters.dialogue import Character, Dialogue
 from .adapters.direct import DirectServer
 from .adapters.llama import LlamaServer
 from .adapters.phone import Phone
 from .adapters.relay import GitBoxes, Relay
+from .adapters.shelf import Shelf
 from .adapters.stdio import Desktop
 from .adapters.tictactoe import TicTacToe
 from .adapters.windows import Windows, traditional, words_in
@@ -39,7 +43,9 @@ from .core.contracts import (
     Cancel,
     FromDesktop,
     Notice,
+    PlaybackStatus,
     Ready,
+    Recording,
     RigAbilities,
     Sample,
     SampleRequest,
@@ -59,14 +65,17 @@ from .core.contracts import (
     dump,
 )
 from .core.endpoint import Endpoint
+from .core.hearing import Hearing
 from .core.models import Engine, Models, Status, Unavailable
 from .core.observing import DesktopView, Interpreter, Observer, Planner, Reader
 from .core.policy import REPEAT, Habit, Policy, Proposal, Situation
 from .core.presence import Whereabouts
 from .core.records import Record
+from .core.speech import Voice
 from .core.tasks import Key, Refused, Task
 from .core.timers import Reminder, Reminders
 from .core.tools import Tool, Tools
+from .core.touch import Quips
 from .core.turns import Turns
 from .skills import CATALOG
 from .skills.companion import SayInputs, SayWorker
@@ -103,6 +112,11 @@ class Config(BaseModel):
     llama_server: Path = LLM / "bin/llama-server.exe"
     chat_model: Path = LLM / "models/Qwen3.5-9B-Uncensored-HauhauCS-Aggressive-Q6_K.gguf"
     vision_projector: Path | None = LLM / "models/mmproj-Qwen3.5-9B-F16.gguf"
+    speech: Path = AI / "speech/bin/speech.exe"
+    voice_model: str = "irodori-tts-v5-mf"
+    hearing_model: str = "qwen3-asr-0.6b"
+    """The two are used by name, after `speech fetch` has stored them. Her voice itself is
+    `data/voice/her.voice.gguf`."""
     gpu_memory: int = 10500
     """MiB for all models together. Windows and the desktop need the rest of the 12 GB."""
     muse_device: str | None = None
@@ -126,17 +140,33 @@ class Config(BaseModel):
             tomllib.loads(file.read_text(encoding="utf-8")) if file.exists() else {}
         )
 
-    def engines(self) -> list[LlamaServer]:
-        """The memory was measured with these files on this PC on 22 December 2026."""
-        chat = LlamaServer(self.llama_server, self.chat_model, memory=7300)
-        if self.vision_projector is None:
-            return [chat]
+    def engines(self, folder: Path) -> list[Engine]:
+        """The memory was measured with these files on this PC on 22 December 2026. Eyes and
+        voice together fill the budget."""
+        eyes = self.eyes()
         return [
-            chat,
-            LlamaServer(
-                self.llama_server, self.chat_model, projector=self.vision_projector, memory=8200
-            ),
+            LlamaServer(self.llama_server, self.chat_model, memory=7300),
+            *([eyes] if eyes else []),
+            speech.Voice(self.speech, self.voice_model, _voice(folder), memory=2300),
+            speech.Hearing(self.speech, self.hearing_model),
         ]
+
+    def eyes(self) -> LlamaServer | None:
+        """The chat model that can also read pictures."""
+        if self.vision_projector is None:
+            return None
+        return LlamaServer(
+            self.llama_server, self.chat_model, projector=self.vision_projector, memory=8200
+        )
+
+    def shelf(self, folder: Path) -> Shelf:
+        file = _voice(folder)
+        digest = hashlib.sha256(file.read_bytes()).hexdigest() if file.exists() else ""
+        return Shelf(folder / "voice/lines", f"{self.voice_model} {digest}")
+
+
+def _voice(folder: Path) -> Path:
+    return folder / "voice/her.voice.gguf"
 
 
 # ── The agent ──
@@ -166,6 +196,8 @@ class Agent:
         line: Line,
         database: Database,
         character: Character,
+        script: Script,
+        shelf: Shelf,
         engines: Sequence[Engine],
         view: DesktopView,
         *,
@@ -205,8 +237,20 @@ class Agent:
         self._approvals = Approvals(now=now, new_id=new_id, device=self._device)
         # A record that may not leave yet is only shown here, never sent along with the question.
         self._sharing = Approvals(now=now, new_id=new_id, device=lambda: self._here)
-        self._models = Models(engines, budget=gpu_memory, now=now, changed=self._status)
+        self._models = Models(engines, budget=gpu_memory, now=now, changed=self._models_changed)
+        self._status: Status = "idle"
+        self._heard = False
+        """Her voice can still be heard."""
         self._dialogue = Dialogue(self._models, character, polish=polish, local=local)
+        self._voice = Voice(
+            self._models,
+            Acting(self._models, script),
+            aloud=lambda: self._settings.speak_aloud,
+            notice=lambda text: self.tell(text, "problem"),
+            new_seed=lambda: random.randrange(1 << 31),
+        )
+        self._quips = Quips(script.quips(), shelf, self._voice, choose=random.choice)
+        self._hearing = Hearing(self._models, names=script.names, polish=polish, send=line.send)
         self._game: Game | None = None
         self._tools = Tools([self._game_tool()], ask=self._approvals.ask, permissions=permissions)
         self.end = Endpoint(
@@ -244,10 +288,12 @@ class Agent:
             self._dialogue,
             self._commands,
             database.said,
+            self._voice,
             records=self.end.records.live,
             abilities=lambda: self._rig,
             send=line.send,
             changed=self._turn_changed,
+            speaking=self._speaks,
             now=now,
             new_id=new_id,
         )
@@ -280,6 +326,7 @@ class Agent:
             ("主動說話", self._policy.run),
             ("觀察", self._observer.run),
             ("模型", self._models.run),
+            ("點擊台詞", self._quips.run),
             ("在場狀態", self._watch),
             *routes,
         ]
@@ -298,7 +345,7 @@ class Agent:
                 for task in work:
                     task.cancel()
         finally:
-            for part in (self._turns, self._commands, self.end, self._models):
+            for part in (self._turns, self._hearing, self._commands, self.end, self._models):
                 await part.close()
 
     async def _keep(self, name: str, loop: Callable[[], Awaitable[None]]) -> None:
@@ -323,6 +370,10 @@ class Agent:
                 self._turns.hear(message)
             case Cancel():
                 self._turns.cancel(message.turn_id)
+            case Recording():
+                self._hearing.take(message)
+            case PlaybackStatus():
+                self._turns.played(message)
             case Sample():
                 answer = self._samples.get(message.observation_id)
                 if answer and not answer.done():
@@ -334,12 +385,16 @@ class Agent:
                 self._settings = message
                 self._at.speak_first = message.speak_first
                 self._at.focus_until = message.focus_until
+                if not message.speak_aloud:
+                    self._turns.hush()
                 self._observer.reconsider()
                 self._policy.poke()
             case RigAbilities():
                 self._rig = message
             case Touched():
                 self._habit.answered()
+                if found := self._quips.pick(message.animation):
+                    self._turns.touched(*found)
             case ApprovalAnswer():
                 self._answer(message)
             case TaskControl():
@@ -400,9 +455,17 @@ class Agent:
     def _turn_changed(self, busy: bool) -> None:
         self._at.in_turn = busy
         self._policy.poke()
+        if not busy:
+            self._quips.poke()
 
-    def _status(self, status: Status) -> None:
-        self._line.send(Activity(state=status))
+    def _models_changed(self, status: Status) -> None:
+        self._status = status
+        if not self._heard:
+            self._line.send(Activity(state=status))
+
+    def _speaks(self, on: bool) -> None:
+        self._heard = on
+        self._line.send(Activity(state="speaking" if on else self._status))
 
     def _task_changed(self, task: Task) -> None:
         self._show_tasks()
@@ -520,7 +583,8 @@ def _new_id() -> str:
 
 
 async def serve(config: Config, folder: Path, line: Desktop) -> None:
-    character = Character.read(HOME / "character")
+    home = HOME / "character"
+    character = Character.read(home)
     database = Database(folder / "agent.db")
 
     async def game() -> Game:
@@ -530,7 +594,9 @@ async def serve(config: Config, folder: Path, line: Desktop) -> None:
         line,
         database,
         character,
-        config.engines(),
+        Script.read(home),
+        config.shelf(folder),
+        config.engines(folder),
         Windows(lambda: words_in(folder / "private.txt")),
         gpu_memory=config.gpu_memory,
         connect_game=game,

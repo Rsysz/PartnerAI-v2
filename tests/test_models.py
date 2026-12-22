@@ -12,6 +12,7 @@ CHAT: Ability["Fake"] = Ability("chat")
 VISION: Ability["Fake"] = Ability("vision")
 DRAW: Ability["Fake"] = Ability("draw")
 HEAR: Ability["Fake"] = Ability("hear")
+SPEAK: Ability["Fake"] = Ability("speak")
 USER, TASK, LOOK, SPARE = Priority
 
 
@@ -130,6 +131,31 @@ async def test_a_loaded_engine_with_the_ability_is_preferred(clock):
     await bench.job("text", CHAT, USER)
     await bench.finish()
     assert bench.done[2] == "text:large" and small.log == []
+
+
+async def test_a_small_model_stays_when_the_large_one_makes_room(clock):
+    voice, chat = Fake("voice", "speak", memory=2000), Fake("chat", "chat", memory=7000)
+    bench = Bench(clock, voice, chat, Fake("eyes", "vision", memory=8000), budget=10_000)
+    await bench.job("say", SPEAK, USER, 1)
+    await bench.job("hi", CHAT, USER, 1)
+    await bench.job("look", VISION, USER, 1)
+    assert voice.alive and not chat.alive, "it was used longest ago, but it is not in the way"
+    await bench.finish()
+
+
+async def test_a_model_that_is_needed_soon_loads_already(clock):
+    voice = Fake("voice", "speak", memory=2000)
+    bench = Bench(clock, voice, Fake("draw", "draw", broken=True))
+    assert bench.models.offers(SPEAK) and not bench.models.offers(HEAR)
+    bench.models.prepare(SPEAK, USER)
+    bench.models.prepare(HEAR, USER)
+    bench.models.prepare(DRAW, USER)
+    await asyncio.sleep(25)
+    assert voice.alive and bench.models.loaded(SPEAK), "the other two fail in silence"
+    bench.job("say", SPEAK, USER, 1)
+    await asyncio.sleep(1.5)
+    assert bench.done == ["say:voice", "say done"]
+    await bench.finish()
 
 
 async def test_a_busy_model_is_never_unloaded(clock):

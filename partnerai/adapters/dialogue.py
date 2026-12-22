@@ -24,7 +24,7 @@ from ..core.records import Record
 from ..core.turns import Clothes, Draft, Talk
 from ..core.words import WEEK, when
 from ..skills.game import Move, Position
-from .llama import CHAT, DRY, VISION, Message
+from .llama import CHAT, DRY, VISION, Message, form
 
 EMOTIONS: dict[str, str] = {
     "calm": "平靜",
@@ -71,6 +71,10 @@ STATES: dict[State, str] = {
     "waiting": "程式停下來問他一個問題，或等他按確認（空的命令列不算）",
     "plain": "其他，例如文章、聊天、影片、程式碼、設定、空的命令列、桌面",
 }
+ALOUD = (
+    "他是用說的，你也要像講話一樣回：只回一到兩句短短的話（加起來三十字左右），"
+    "動作最多一小句，不要分段、不要長篇。"
+)
 NOTHING = "none"
 KINDS = ("要求", "問行程", "其他問題", "分享或抱怨")
 ABOUT_CLOTHES = ("要她換", "稱讚或發問", "講他自己", "其他")
@@ -139,7 +143,7 @@ class Dialogue:
             f"再決定要不要做這件事：\n{listed}\n只有要求或問行程才做，其他都是 {NOTHING}。\n\n"
             "例子：\n" + "\n".join(examples) + f"\n\n他說：「{text}」"
         )
-        schema = _object(kind={"enum": list(KINDS)}, skill={"enum": [NOTHING, *skills]})
+        schema = form(kind={"enum": list(KINDS)}, skill={"enum": [NOTHING, *skills]})
         async with self._models.use(CHAT, Priority.USER) as lease:
             answer = await lease.engine.write(
                 [{"role": "user", "content": prompt}], schema=schema, max_tokens=60, temperature=0
@@ -171,7 +175,7 @@ class Dialogue:
             f"change：{'、'.join(changes)}。只有「{ABOUT_CLOTHES[0]}」才換，其他都是 {NOTHING}。\n\n"
             "例子：\n" + "\n".join(examples) + f"\n\n他說：「{text}」"
         )
-        schema = _object(kind={"enum": list(ABOUT_CLOTHES)}, change={"enum": [NOTHING, *changes]})
+        schema = form(kind={"enum": list(ABOUT_CLOTHES)}, change={"enum": [NOTHING, *changes]})
         async with self._models.use(CHAT, Priority.USER) as lease:
             answer = await lease.engine.write(
                 [{"role": "user", "content": prompt}], schema=schema, max_tokens=60, temperature=0
@@ -234,6 +238,8 @@ class Dialogue:
                 "只根據上面的事和現況說話，時間、次數、他做過什麼，沒寫的都不要編。）"
             )
         hints = [f"現況，不用特別提起。{self._moment(talk)}"]
+        if talk.spoken:
+            hints.append(ALOUD)
         if talk.deed:
             hints.append(_deed(talk.deed))
         if talk.clothes:
@@ -294,7 +300,7 @@ class Dialogue:
             "事情正在變化（例如編譯、下載快完成）就早點再看，沒有變化就隔久一點，或換一個來源。"
             "seconds 是幾秒後看，15 到 1800。"
         )
-        schema = _object(
+        schema = form(
             source={"enum": [s.source_id for s in sources]},
             seconds={"type": "integer", "minimum": 15, "maximum": 1800},
         )
@@ -316,7 +322,7 @@ class Dialogue:
             "note：用一句話描述現在的狀態。不要抄人名、帳號、訊息內容或數字。\n"
             f"state：畫面最主要的內容屬於哪一種：\n{states}"
         )
-        schema = _object(note={"type": "string", "maxLength": 80}, state={"enum": list(STATES)})
+        schema = form(note={"type": "string", "maxLength": 80}, state={"enum": list(STATES)})
         content: list[Message] = [
             {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{look.image}"}},
             {"type": "text", "text": prompt},
@@ -342,7 +348,7 @@ class Dialogue:
             + "\nremark 是你想順口說的一句話，多半留空字串。"
         )
         options = [
-            _object(
+            form(
                 action={"const": a.name},
                 data=dict(a.schema) if a.schema else {"type": "null"},
                 remark={"type": "string"},
@@ -366,19 +372,9 @@ class Dialogue:
 # ── Parts of the prompts ──
 
 
-def _object(**properties: Any) -> dict[str, Any]:
-    """The model writes the fields in this order."""
-    return {
-        "type": "object",
-        "additionalProperties": False,
-        "properties": properties,
-        "required": list(properties),
-    }
-
-
 def _reply_schema(talk: Talk) -> dict[str, Any]:
     limit = {"maxLength": 60} if talk.facts else {}
-    return _object(
+    return form(
         emotion={"enum": list(EMOTIONS)},
         animation={"enum": [NOTHING, *talk.animations]},
         text={"type": "string", **limit},
