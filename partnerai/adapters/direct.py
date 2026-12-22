@@ -32,6 +32,11 @@ class Socket(Protocol):
 
 async def converse(end: Endpoint, socket: Socket) -> None:
     """Greet, then move messages in both directions until the connection ends."""
+    await _greet(end, socket)
+    await _move(end, socket)
+
+
+async def _greet(end: Endpoint, socket: Socket) -> None:
     await socket.send(dump(end.hello()))
     async with asyncio.timeout(GREETING):
         first = _read(await socket.recv())
@@ -39,6 +44,9 @@ async def converse(end: Endpoint, socket: Socket) -> None:
         raise Mismatch("對方沒有先打招呼")
     end.greet(first)
     end.ask_about_open_tasks()
+
+
+async def _move(end: Endpoint, socket: Socket) -> None:
     with end.exchange.listening() as news:
         sending = asyncio.create_task(_send(end, socket, news))
         try:
@@ -147,11 +155,12 @@ class DirectServer:
 async def dial(
     end: Endpoint, address: str, proxy: str | None = None
 ) -> AsyncIterator[asyncio.Task[None]]:
-    """MUSE's side. Messages move while the block runs, or until the yielded task ends.
-    Raises OSError when nobody answers."""
+    """MUSE's side. Both have greeted when the block begins. Messages move while it runs, or
+    until the yielded task ends. Raises OSError when nobody answers."""
     try:
         async with connect(f"ws://{address}/", proxy=proxy, open_timeout=30) as socket:
-            talk = asyncio.create_task(converse(end, socket))
+            await _greet(end, socket)
+            talk = asyncio.create_task(_move(end, socket))
             try:
                 yield talk
             finally:

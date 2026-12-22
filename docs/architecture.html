@@ -94,7 +94,7 @@ footer{margin:14px 2px 0;color:#a9bcd1;font-size:14px}
 <div class="map fit">
 <div id="system-map" class="sheet" hidden><svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1360" viewBox="0 0 1600 1360" role="group" aria-labelledby="system-title system-description">
 <title id="system-title">PartnerAI v2 | MUSE and the local agent</title>
-<desc id="system-description">MUSE and the local PC each have an agent, a PartnerAI endpoint, a skill and tools. The two endpoints exchange tasks, memory and presence through shared interfaces. Messages travel over a direct link that MUSE opens, or wait in a relay until the other side runs. The PC does not open connections to MUSE. A skill contract says which side runs each skill. Dashed lines are planned or not connected yet. A panel lists the five decisions of 22 December 2026.</desc>
+<desc id="system-description">MUSE and the local PC each have an agent, a PartnerAI endpoint, a skill and tools. The two endpoints exchange tasks, memory and presence through shared interfaces. Messages travel over a direct link that MUSE opens. An optional relay keeps them while the two are never on together. The PC does not open connections to MUSE. A skill contract says which side runs each skill. Dashed lines are planned or not connected yet. A panel lists the five decisions of 22 December 2026.</desc>
 <defs>
 <style>
 text{font-family:Arial,"Segoe UI",sans-serif;fill:#f0f5fd}
@@ -157,7 +157,7 @@ text{font-family:Arial,"Segoe UI",sans-serif;fill:#f0f5fd}
 <rect x="72" y="360.5" width="45" height="27" rx="7" fill="#c9abff" stroke="none" stroke-width="1"/>
 <text class="en" x="95.2" y="379.4" text-anchor="middle" style="fill:#091320;font-size:15px">M3</text>
 <text class="label" x="130" y="381" style="font-size:23px">PartnerAI Skill</text>
-<text class="body" x="73" y="407" style="font-size:17px">The MUSE half. A schedule checks the relay.</text>
+<text class="body" x="73" y="407" style="font-size:17px">The MUSE half. A schedule asks the PC for news.</text>
 <g data-box="">
 <rect x="68" y="422" width="404" height="104" rx="10" fill="#1b293b" stroke="#33475f" stroke-width="1.2"/>
 <text class="label" x="82" y="450" style="font-size:18px">Task journal</text>
@@ -230,6 +230,8 @@ text{font-family:Arial,"Segoe UI",sans-serif;fill:#f0f5fd}
 <text class="label" x="660" y="567" style="font-size:21px">Memory exchange</text>
 <rect x="964" y="551" width="36" height="23" rx="6" fill="none" stroke="#a7bed6" stroke-width="1.5" data-pill=""/>
 <text class="cap" x="982" y="567.5" text-anchor="middle" style="fill:#a7bed6;font-size:14px">T2</text>
+<rect x="921" y="551" width="36" height="23" rx="6" fill="none" stroke="#a7bed6" stroke-width="1.5" data-pill=""/>
+<text class="cap" x="939" y="567.5" text-anchor="middle" style="fill:#a7bed6;font-size:14px">T1</text>
 <text class="body" x="603" y="591" style="font-size:17px">Either side can correct or withdraw a fact.</text>
 <text class="body" x="603" y="612" style="font-size:17px">Each agent interprets experiences itself.</text>
 <text class="example" x="603" y="633" style="fill:#85bbff;font-size:16px">“Interview on Friday”  ·  “First rig done”</text>
@@ -295,7 +297,7 @@ text{font-family:Arial,"Segoe UI",sans-serif;fill:#f0f5fd}
 <rect x="602" y="852.5" width="45" height="27" rx="7" fill="#a7bed6" stroke="none" stroke-width="1"/>
 <text class="en" x="625.2" y="871.4" text-anchor="middle" style="fill:#091320;font-size:15px">T1</text>
 <text class="label" x="660" y="873" style="font-size:19px">Direct link</text>
-<text class="body" x="603" y="894" style="font-size:16px">MUSE opens it while the PC is awake.</text>
+<text class="body" x="603" y="894" style="font-size:16px">MUSE opens it and collects what waits.</text>
 <text class="example" x="603" y="913" style="fill:#a7bed6;font-size:15px">WebSocket over Tailscale  ·  tested on loopback</text>
 </g>
 <g id="system-T2" data-node="T2" data-status="partly">
@@ -303,7 +305,7 @@ text{font-family:Arial,"Segoe UI",sans-serif;fill:#f0f5fd}
 <rect x="602" y="937.5" width="45" height="27" rx="7" fill="#a7bed6" stroke="none" stroke-width="1"/>
 <text class="en" x="625.2" y="956.4" text-anchor="middle" style="fill:#091320;font-size:15px">T2</text>
 <text class="label" x="660" y="958" style="font-size:19px">Relay</text>
-<text class="body" x="603" y="979" style="font-size:16px">Keeps messages until the other side runs.</text>
+<text class="body" x="603" y="979" style="font-size:16px">Optional. Keeps messages in between.</text>
 <text class="example" x="603" y="998" style="fill:#a7bed6;font-size:15px">Two GitHub branches  ·  tested with local git</text>
 </g>
 <g id="system-T3" data-node="T3" data-status="partly">
@@ -376,9 +378,9 @@ text{font-family:Arial,"Segoe UI",sans-serif;fill:#f0f5fd}
 <rect x="948" y="1126" width="620" height="184" rx="18" fill="#111d2d" stroke="none" stroke-width="1"/>
 <text class="en" x="972" y="1156" style="fill:#9ddcdc;font-size:14.5px">DECISIONS</text>
 <text class="label" x="972" y="1185" style="font-size:16.5px">Requests</text>
-<text class="body" x="1084" y="1185" style="font-size:16px">A MUSE schedule checks the relay, more than twice a day</text>
-<text class="label" x="972" y="1212" style="font-size:16.5px">Relay</text>
-<text class="body" x="1084" y="1212" style="font-size:16px">Two branches of a private GitHub repository</text>
+<text class="body" x="1084" y="1185" style="font-size:16px">A MUSE schedule asks the PC every 30 minutes</text>
+<text class="label" x="972" y="1212" style="font-size:16.5px">Route</text>
+<text class="body" x="1084" y="1212" style="font-size:16px">Tailscale is enough, the GitHub relay is optional</text>
 <text class="label" x="972" y="1239" style="font-size:16.5px">Corrections</text>
 <text class="body" x="1084" y="1239" style="font-size:16px">Both sides: to-dos, rules, follow-ups and deletions</text>
 <text class="label" x="972" y="1266" style="font-size:16.5px">Sharing</text>
@@ -940,10 +942,10 @@ text{font-family:Arial,"Segoe UI",sans-serif;fill:#f0f5fd}
    "test": "tests/test_muse.py: the first call asks for a range, the second one hands in the entries and sends the answer. A refused calendar becomes a reason."
   },
   "M3": {
-   "intro": "The MUSE half of the shared interfaces. It keeps a task journal, the shared records and a log of what MUSE already told the user. Nothing has to stay running there. The MUSE agent calls one program, which exchanges messages, does what it can and prints a report.",
-   "today": "partnerai/muse.py has the commands sync, play, say, note, change, drop, answer and calendar. It uses the same endpoint code as the PC and was tested on this PC with real git branches and a real WebSocket.",
-   "next": "Write the Skill text and the schedule, install both on MUSE, and check there whether git and the way out through the proxy work. Rules from the PC apply only while the Skill is active, so a normal MUSE chat may not follow them.",
-   "decide": "MUSE collects waiting requests with one of its schedules, and every chat that uses the Skill checks the relay too. With only the two daily schedules from v1, a question from the PC could wait more than twelve hours, so this needs an extra schedule. Choose its interval after measuring a few runs on MUSE. A program that stays on would answer faster, but Meta does not say whether a program may keep listening there.",
+   "intro": "The MUSE half of the shared interfaces. It keeps a task journal, the shared records and a log of what either side already told the user. Nothing has to stay running there. The MUSE agent calls one program, which exchanges messages, does what it can and prints a report.",
+   "today": "partnerai/muse.py has the commands sync, play, say, note, change, drop, told, answer and calendar. It uses the same endpoint code as the PC and was tested on this PC with a real WebSocket, also through a proxy, and with real git branches. muse/SKILL.md tells the agent how to read the report and what its two schedules do. npm run skill packs everything for MUSE into one file.",
+   "next": "Install the Skill on MUSE and check there whether Python 3.12 is available and the WebSocket passes MUSE’s proxy. Rules from the PC apply only while the Skill is active, so a normal MUSE chat may not follow them.",
+   "decide": "MUSE collects what waits on the PC with one of its schedules, and every chat that uses the Skill does the same. With only the two daily schedules from v1, a question from the PC could wait more than twelve hours, so there is an extra one every 30 minutes during the day. Adjust the interval after measuring a few runs on MUSE. A program that stays on would answer faster, but Meta does not say whether a program may keep listening there.",
    "boundary": "Keep data only in the Skill’s own folder. Do not touch SOUL.md or MEMORY.md. Use MUSE tools for account data and never store credentials.",
    "messages": "Hello comes first and compares the protocol, the skill catalog and the shared records. Then X1, X2 and X3 follow.",
    "reuse": "publish and update from link.py. The two schedules in skills/proactive.md still have to be adapted.",
@@ -995,37 +997,38 @@ text{font-family:Arial,"Segoe UI",sans-serif;fill:#f0f5fd}
   },
   "X3": {
    "intro": "Both sides know whether the user is at the PC and who has already spoken. One side starts the conversation and the other does not repeat it.",
-   "today": "The PC reports active, full screen or away once the new state has lasted a minute. A locked PC counts as away. Each side also reports which topic it raised on its own.",
-   "next": "The Skill text has to tell MUSE to look at this before a schedule sends small talk.",
+   "today": "The PC reports active, full screen or away once the new state has lasted a minute. A locked PC counts as away. Each side also reports which topic it raised on its own. MUSE’s report lists the to-dos of the day that nobody has mentioned yet.",
+   "next": "See on MUSE whether its agent follows the Skill text here.",
    "boundary": "Share the state and the topic. Never include a program name or a window title.",
    "messages": "Presence (place, since, seen_at) and Spoke (topic, side, at).",
    "reuse": "where() from link.py, the sent records from partner.py and the one-minute delay from home.py.",
    "test": "tests/test_records.py: a topic that one side raised is known on the other. A report older than twelve minutes says nothing about now."
   },
   "T1": {
-   "intro": "The fast route while the PC is awake. MUSE always opens the connection.",
-   "today": "The PC listens on its Tailscale address and accepts only the device named in config.toml. Without this setting it stays closed. Several messages can cross at once, and after a drop both sides ask for the state of open tasks.",
+   "intro": "The main route. MUSE always opens the connection, and whatever waited on either side crosses at once.",
+   "today": "The PC listens on its Tailscale address and accepts only the device named in config.toml. Without this setting it stays closed. MUSE stays connected until nothing more arrives for two seconds. After a drop both sides ask for the state of open tasks. When the PC is off, messages stay on the side that wrote them until the next call.",
    "next": "Try it on the real Tailscale network, with MUSE coming through its proxy.",
+   "decide": "Tailscale alone is enough. The addresses of the PC and the Mac are in the Skill’s config.toml.",
    "boundary": "The transport proves who is calling and moves messages. X1 decides what a message may do. Sentinel controls every connection that leaves MUSE, so the user approves this address there once.",
    "reuse": "The direct server and the device check from link.py.",
    "test": "tests/test_routes.py: requests cross in both directions at the same time, and a dropped connection loses nothing. One test uses a real WebSocket on this PC."
   },
   "T2": {
-   "intro": "Keeps messages for a side that is not running. The PC leaves a request here and MUSE collects it the next time it runs.",
+   "intro": "Optional. Keeps messages for a side that is not running. It only helps if MUSE’s schedules and the PC are never on at the same time.",
    "today": "Each side writes one file on its own branch of a private git repository and only reads the other branch. The PC looks every 30 seconds and writes only when something changed. Without an address in config.toml it stays closed.",
-   "next": "MUSE still has the Skill of v1, which writes to the branch box-muse. v2 refuses to overwrite such a mailbox, so choose other names until the new Skill is installed.",
-   "decide": "Keep the two GitHub branches, because both sides already reach them. Shared text passes through that private repository.",
+   "next": "Nothing for now. On MUSE v1 found no token that git could use, so there the relay would first need GitHub’s web interface.",
+   "decide": "Leave it closed as long as Tailscale works. With a relay, shared text passes through a private GitHub repository. v2 refuses to overwrite the mailbox of v1, so the branches need other names.",
    "boundary": "Each side writes its own box and only reads the other one. Message IDs make a second delivery harmless. An address that holds a token never appears in a message.",
    "reuse": "The mailbox cases from link.py and test_link.py, including the check that skips an unchanged box.",
    "test": "tests/test_routes.py: the task runs once even if the PC starts twice. With a real git repository on this PC, the box of v1 is left alone."
   },
   "T3": {
    "intro": "An always-on Mac tells MUSE whether the PC is awake and can wake it before a direct connection.",
-   "today": "The MUSE half asks the Mac and lets it wake the PC when a task needs it. gate/gate.py is the program for the Mac and needs nothing but its Python. If gate.json names the wrong port, waking takes 90 seconds longer, and v2 then uses the address from the relay.",
+   "today": "The MUSE half asks the Mac and lets it wake the PC when a task needs it. gate/gate.py is the program for the Mac and needs nothing but its Python. If gate.json names the wrong port, waking takes 90 seconds longer, and v2 then uses the address that it knows.",
    "next": "Try it with the real Mac.",
    "boundary": "It reports a state and sends a wake signal. It carries no tasks, records or credentials.",
    "reuse": "gate.py behaves as before, so the copy that already runs on the Mac works too. The wake command from link.py was rewritten.",
-   "test": "tests/test_muse.py with a stand-in for the Mac: a PC that stays asleep is reported and the request waits. The next call wakes it, and the game runs once, also when the Mac only sees that the PC is on."
+   "test": "tests/test_muse.py with a stand-in for the Mac: a PC that stays asleep is reported and the request waits. The next call wakes it, and the game runs once, also when the Mac only sees that the PC is on. A schedule without a task lets the PC sleep."
   },
   "L1": {
    "intro": "The PC accepts desktop requests, observes permitted sources on its own initiative and runs tasks delegated by MUSE.",
@@ -1243,8 +1246,12 @@ text{font-family:Arial,"Segoe UI",sans-serif;fill:#f0f5fd}
     "Send the milestone as an experience, with its record ID and origin."
    ],
    [
+    "T1",
+    "MUSE is not running, so the milestone waits on the PC. MUSE’s next schedule opens the direct link and collects it."
+   ],
+   [
     "T2",
-    "MUSE is not running, so the relay keeps the milestone until it is."
+    "If MUSE and the PC were never on together, an optional relay could keep the milestone in between. It is closed unless config.toml names a repository."
    ],
    [
     "M3",
@@ -1277,8 +1284,8 @@ text{font-family:Arial,"Segoe UI",sans-serif;fill:#f0f5fd}
     "Send the to-do with its ID, date and origin. To-dos are shared by a fixed rule, so no question is needed."
    ],
    [
-    "T2",
-    "The relay keeps the to-do until MUSE next runs."
+    "T1",
+    "The to-do waits on the PC until MUSE next runs and connects."
    ],
    [
     "M3",
@@ -1405,12 +1412,12 @@ text{font-family:Arial,"Segoe UI",sans-serif;fill:#f0f5fd}
     "Create a request with a task ID and this range. Ask only for titles and start times."
    ],
    [
-    "T2",
-    "MUSE is not running, so the request waits in the relay. The character says that the answer will follow later."
+    "T1",
+    "MUSE is not running, so the request waits on the PC. The character says that the answer will follow later."
    ],
    [
     "M3",
-    "The next MUSE schedule checks the relay and collects the request. A chat that uses the Skill does the same."
+    "The next MUSE schedule connects and collects the request. A chat that uses the Skill does the same."
    ],
    [
     "S1",

@@ -8,21 +8,40 @@ import argparse
 import asyncio
 import json
 import logging
+import os
 import secrets
 import sys
 import tomllib
+import urllib.parse
 from collections.abc import Callable, Sequence
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta, timezone, tzinfo
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, ValidationError
+from pydantic import (
+    AwareDatetime,
+    BaseModel,
+    ConfigDict,
+    Field,
+    TypeAdapter,
+    ValidationError,
+)
 
 from .adapters.database import Database
 from .adapters.direct import dial
 from .adapters.gate import Gate
 from .adapters.relay import GitBoxes, Relay
-from .core.contracts import ApprovalAnswer, ApprovalRequest, RecordKind, Side, complaint
+from .core.contracts import (
+    ApprovalAnswer,
+    ApprovalRequest,
+    Id,
+    Presence,
+    RecordKind,
+    Side,
+    Spoke,
+    complaint,
+    dump,
+)
 from .core.endpoint import Endpoint, Mismatch
 from .core.records import Record
 from .core.tasks import Postponed, Refused, Task, Verdict
@@ -33,7 +52,14 @@ from .skills.game import GameInputs
 
 log = logging.getLogger(__name__)
 
+PROFILE = Path(__file__).resolve().parent.parent / "character/profile.json"
+QUIET = 2.0
+"""Seconds without another message until the PC has told everything."""
+ONCE = timedelta(hours=20)
+"""A to-do that somebody mentioned rests until the next day."""
+
 Address = Annotated[str, Field(pattern=r"^[\w.-]+:\d+$")]
+HEARD: TypeAdapter[Spoke | Presence] = TypeAdapter(Spoke | Presence)
 
 
 class Config(BaseModel):
@@ -41,13 +67,16 @@ class Config(BaseModel):
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
+    pc: Address | None = None
+    """The PC in Tailscale. If there is a relay, the PC's box tells its address too."""
+    gate: Address | None = None
+    """The Mac that can wake the PC. Also in the PC's box."""
+    proxy_port: int | None = None
+    """MUSE's web proxy leads into the private network too, but on this port (v1)."""
     relay: str | None = None
+    """Only if messages shall also wait somewhere while the two are never on together."""
     my_box: str = "box-muse"
     their_box: str = "box-pc"
-    pc: Address | None = None
-    """Normally the PC's box in the relay tells its current address."""
-    proxy: str | None = None
-    """The way out of MUSE's computer into the private network."""
 
     @classmethod
     def read(cls, folder: Path) -> "Config":
@@ -55,6 +84,14 @@ class Config(BaseModel):
         return cls.model_validate(
             tomllib.loads(file.read_text(encoding="utf-8")) if file.exists() else {}
         )
+
+    def way_out(self) -> str | None:
+        proxy = os.environ.get("HTTP_PROXY") or os.environ.get("http_proxy")
+        if self.proxy_port is None or not proxy:
+            return None
+        parts = urllib.parse.urlsplit(proxy)
+        host = parts.netloc.removesuffix(f":{parts.port}") if parts.port else parts.netloc
+        return parts._replace(netloc=f"{host}:{self.proxy_port}").geturl()
 
 
 # ── M2 ──
@@ -102,10 +139,13 @@ class Muse:
         *,
         now: Callable[[], datetime],
         new_id: Callable[[], str],
+        zone: tzinfo = UTC,
         agreed: bool = False,
     ) -> None:
-        """`agreed` means that the user just said in the chat that this record may be shared."""
+        """`zone` is where the user lives. `agreed` means that they just said in the chat that
+        this record may be shared."""
         self._now = now
+        self._zone = zone
         self._database = database
         self._calendar = calendar
         self._agreed = agreed
@@ -126,6 +166,17 @@ class Muse:
             changed=self._changed,
             notice=self.problems.append,
         )
+        for line in (database.notes.load("initiative") or {}).get("known", ()):
+            self.end.initiative.heard(HEARD.validate_json(line))
+
+    async def close(self) -> None:
+        known = [dump(message) for message in self.end.initiative.known()]
+        self._database.notes.save("initiative", {"known": known})
+        await self.end.close()
+
+    def told(self, topic: str) -> None:
+        """The agent just brought this up, so the PC does not repeat it."""
+        self.end.exchange.post(self.end.initiative.spoke(topic))
 
     async def _ask(self, asked_by: Side, action: str, target: str) -> Verdict:
         raise Refused("approval_unsupported")  # no skill on MUSE needs it yet
@@ -194,34 +245,44 @@ class Muse:
     async def _talk(self, config: Config, relay: Relay | None, wait: float) -> bool:
         box = relay.theirs if relay else None
         address = config.pc or (box.direct if box else None)
-        gate = Gate(box.gate, config.proxy) if box and box.gate else None
+        mac = config.gate or (box.gate if box else None)
         needed = bool(self.end.requests.open())
-        if address is None or (not needed and not self.end.exchange.waiting()):
+        sending = needed or bool(self.end.exchange.waiting())
+        if address is None or (self.pc == "relay" and not sending):
             return False
-        if (
-            gate
-            and needed
-            and await gate.state() == "asleep"
-            and await gate.wake() not in ("ready", "awake")  # awake: v2 may use another port
-        ):
-            self.problems.append("電腦叫不醒")
-            return False
+        gate = Gate(mac, config.way_out()) if mac else None
+        if gate and await gate.state() == "asleep":
+            if not needed:
+                return False  # nothing here is worth waking it, and it has the rest for later
+            if await gate.wake() not in ("ready", "awake"):  # awake: v2 may use another port
+                self.problems.append("電腦叫不醒")
+                return False
         try:
-            async with dial(self.end, address, config.proxy) as talk:
+            async with dial(self.end, address, config.way_out()) as talk:
                 await self._until_done(talk, wait)
-        except (OSError, Mismatch) as err:
+        except Mismatch as err:
             self.problems.append(str(err))
+            return False
+        except OSError as err:
+            if needed:  # otherwise it is normal that the PC is off
+                self.problems.append(str(err))
             return False
         return True
 
     async def _until_done(self, talk: asyncio.Task[None], wait: float) -> None:
-        """Raises what ended the conversation too early, for example another version."""
-        end = asyncio.get_running_loop().time() + wait
-        while asyncio.get_running_loop().time() < end:
+        """Until both have told everything. Raises what ended the conversation too early."""
+        time = asyncio.get_running_loop().time
+        end, exchange = time() + wait, self.end.exchange
+        arrivals, last = exchange.arrivals, time()
+        while time() < end:
             await asyncio.wait({talk}, timeout=0.2)
             if talk.done():
                 return await talk
-            if not self.end.requests.open() and not self.end.exchange.waiting():
+            # A question has to reach the user first. The next call brings the answer.
+            busy = self.end.requests.open() and not self._questions()
+            if exchange.arrivals != arrivals or busy or exchange.waiting():
+                arrivals, last = exchange.arrivals, time()
+            elif time() - last >= QUIET:
                 return
 
     # ── The report ──
@@ -242,13 +303,26 @@ class Muse:
                  "until": q.expires_at.isoformat()}
                 for q in self._questions().values()
             ],
-            "records": [
-                {"id": r.record_id, "kind": r.kind, "text": r.text,
-                 "due": r.due.isoformat() if r.due else None}
-                for r in self.end.records.live()
-            ],
+            "due": [_noted(record) for record in self._due()],
+            "records": [_noted(record) for record in self.end.records.live()],
             "problems": self.problems,
         }  # fmt: skip
+
+    def _due(self) -> list[Record]:
+        """What is due today or late, and what nobody has mentioned yet today."""
+        today = self._now().astimezone(self._zone).date()
+        return [
+            r
+            for r in self.end.records.live("todo", "follow_up")
+            if r.due
+            and r.due.astimezone(self._zone).date() <= today
+            and not self.end.initiative.already(r.record_id, ONCE)
+        ]
+
+
+def _noted(record: Record) -> dict[str, Any]:
+    due = record.due.isoformat() if record.due else None
+    return {"id": record.record_id, "kind": record.kind, "text": record.text, "due": due}
 
 
 def _told(task: Task) -> dict[str, Any]:
@@ -264,6 +338,11 @@ def _told(task: Task) -> dict[str, Any]:
 
 def _now() -> datetime:
     return datetime.now(UTC)
+
+
+def _zone() -> tzinfo:
+    profile = json.loads(PROFILE.read_text(encoding="utf-8"))
+    return timezone(timedelta(hours=profile["utc_offset"]))
 
 
 def _moment(text: str) -> datetime:
@@ -296,6 +375,8 @@ def arguments() -> argparse.ArgumentParser:
     change.add_argument("--agreed", action="store_true", help="the user agreed to share it")
     drop = commands.add_parser("drop", help="remove a record on both sides")
     drop.add_argument("id")
+    told = commands.add_parser("told", help="you just brought this up on your own")
+    told.add_argument("topic", type=TypeAdapter(Id).validate_python, help="a record's ID or a word")
     answer = commands.add_parser("answer", help="the user's answer to a question")
     answer.add_argument("id")
     answer.add_argument("verdict", choices=["yes", "no"])
@@ -317,6 +398,8 @@ async def carry_out(muse: Muse, args: argparse.Namespace) -> None:
             await muse.end.records.correct(args.id, args.text, args.due)
         case "drop":
             muse.end.records.withdraw(args.id)
+        case "told":
+            muse.told(args.topic)
         case "answer":
             muse.answer(args.id, args.verdict == "yes")
 
@@ -332,6 +415,7 @@ async def call(args: argparse.Namespace) -> dict[str, Any]:
         HandedIn(reading),
         now=_now,
         new_id=lambda: secrets.token_hex(8),
+        zone=_zone(),
         agreed=getattr(args, "agreed", False),
     )
     try:
@@ -340,7 +424,7 @@ async def call(args: argparse.Namespace) -> dict[str, Any]:
         await muse.meet(config, args.data, args.wait)
         return muse.report()
     finally:
-        await muse.end.close()
+        await muse.close()
         database.close()
 
 

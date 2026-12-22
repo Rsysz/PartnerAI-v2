@@ -36,7 +36,7 @@ plugins = ["pydantic.mypy"]
 enable_incomplete_feature = ["TypeForm"]
 # The cache forgets TypeForm between runs and then reports errors that do not exist.
 incremental = false
-files = ["partnerai", "gate"]
+files = ["partnerai", "gate", "muse"]
 
 [tool.ruff]
 line-length = 100

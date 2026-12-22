@@ -67,6 +67,8 @@ class Exchange:
         self._now = now
         self._new_id = new_id
         self._listeners: set[asyncio.Event] = set()
+        self.arrivals = 0
+        """How many messages came in. MUSE stays connected until no more follow."""
 
     def post(self, body: CrossSide) -> None:
         now = self._now()
@@ -104,6 +106,7 @@ class Exchange:
         if envelope.sender == self._side:
             log.warning("a message came back to its sender")
             return False
+        self.arrivals += 1
         if self._seen.has(envelope.message_id):
             return True
         if envelope.expires_at > self._now():

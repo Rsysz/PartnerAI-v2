@@ -14,6 +14,7 @@
 | [desktop](../desktop) | Electron 桌面端。[main.ts](../desktop/main.ts) 開視窗，[desk.ts](../desktop/desk.ts) 在 Python、視窗和角色之間轉達 |
 | [shared](../shared) | 由 Python 產生的 JSON Schema，以及兩端測試共用的訊息樣本 |
 | [character](../character) | 兩端共用的起始角色設定，以及畫她用的描述 |
+| [muse](../muse) | 給 MUSE 的 Skill 說明、安裝步驟和打包程式 |
 | [gate](../gate) | 放在 Mac 上的單一檔案，負責叫醒電腦 |
 
 ## 兩端共用
@@ -26,11 +27,11 @@
 | 代說一句 | [companion.py](../partnerai/skills/companion.py) | 使用者在電腦前時，MUSE 可以把一句話交給桌面上的她說 | |
 | X1 任務交換 | [tasks.py](../partnerai/core/tasks.py)、[exchange.py](../partnerai/core/exchange.py) | 請求、進度、結果、暫停、取消和核准，兩個方向都能用。訊息留到對方確認或過期為止，失敗一定附原因 | |
 | X2 記憶交換 | [records.py](../partnerai/core/records.py) | 新增、更正和撤回，較晚的更正生效。撤回後兩端都不留內容，舊副本也不會把它帶回來 | 從對話整理里程碑和偏好。電腦端目前只會由說的話建立待辦和事實 |
-| X3 在場狀態 | [presence.py](../partnerai/core/presence.py) | 在電腦前、全螢幕或離開，持續一分鐘才改變，鎖定畫面算離開。兩端都知道哪個話題已經有人提過 | MUSE 的排程開口前要先看這個狀態 |
-| T1 直接連線 | [direct.py](../partnerai/adapters/direct.py)、[tailscale.py](../partnerai/adapters/tailscale.py) | 只聽 Tailscale 位址，只接受設定檔指定的裝置。斷線重連後會補問未完成的任務 | 在真實 Tailscale 和 MUSE 的代理上試 |
-| T2 中繼站 | [relay.py](../partnerai/adapters/relay.py) | 一端寫一個 git 分支，只讀對方的。每 30 秒看一次，有變動才寫。分支上是舊版的信箱就不覆寫 | 在真實 GitHub repo 上試 |
+| X3 在場狀態 | [presence.py](../partnerai/core/presence.py) | 在電腦前、全螢幕或離開，持續一分鐘才改變，鎖定畫面算離開。兩端都知道哪個話題已經有人提過，MUSE 的報告會列出今天還沒提過的待辦 | |
+| T1 直接連線 | [direct.py](../partnerai/adapters/direct.py)、[tailscale.py](../partnerai/adapters/tailscale.py) | 主要路線。只聽 Tailscale 位址，只接受設定檔指定的裝置。MUSE 連上後收完等著它的訊息才離開，斷線重連會補問未完成的任務。電腦沒開時，訊息留在寫的那一端 | 在真實 Tailscale 和 MUSE 的代理上試 |
+| T2 中繼站 | [relay.py](../partnerai/adapters/relay.py) | 選用，兩端總是碰不到面時才需要。一端寫一個 git 分支，只讀對方的。每 30 秒看一次，有變動才寫。分支上是舊版的信箱就不覆寫 | 舊版在 MUSE 上拿不到 git 能用的權杖，要用的話得改走 GitHub 的 API |
 | T3 喚醒電腦 | [gate/gate.py](../gate/gate.py)、[adapters/gate.py](../partnerai/adapters/gate.py) | MUSE 要電腦做事時，先請 Mac 叫醒電腦。Mac 上已經裝的舊版 `gate.py` 也能用，只要把 `gate.json` 的 `pc_direct` 改成現在的連接埠 | 用真實 Mac 試 |
-| L3、M3 兩端入口 | [endpoint.py](../partnerai/core/endpoint.py)、[muse.py](../partnerai/muse.py) | 兩端用同一份程式。MUSE 端每次執行一個指令（`sync`、`play`、`say`、`note`、`change`、`drop`、`answer`、`calendar`），做完印出報告，不需要常駐 | Skill 說明、排程，並安裝到 MUSE |
+| L3、M3 兩端入口 | [endpoint.py](../partnerai/core/endpoint.py)、[muse.py](../partnerai/muse.py)、[SKILL.md](../muse/SKILL.md)、[INSTALL.md](../muse/INSTALL.md) | 兩端用同一份程式。MUSE 端每次執行一個指令（`sync`、`play`、`say`、`note`、`change`、`drop`、`told`、`answer`、`calendar`），做完印出報告，不需要常駐。Skill 說明教 MUSE 怎麼看報告、兩個排程各做什麼。`npm run skill` 打包成一個檔案 | 安裝到 MUSE |
 
 ## 自主感知
 
