@@ -2,7 +2,7 @@
 const {deepEqual, equal, ok} = require('node:assert/strict');
 const {existsSync, readdirSync, readFileSync, writeFileSync} = require('node:fs');
 const {join} = require('node:path');
-const {nativeImage} = require('electron');
+const {nativeImage, screen} = require('electron');
 
 const COAT = '外套', ACCESSORIES = '配件';
 /** Her height in pixels at zoom 1. */
@@ -215,6 +215,51 @@ exports.question = async (t) => {
   t.choose('設定', '可以替我操作遊戲');
   await t.talk('再玩一局 game.play');
   await t.until('the end of the game', () => tasks().some((task) => task.includes('完成')), 60_000);
+};
+
+/** She strolls, stops when he speaks, and visits the window in front. Her home stays the same. */
+exports.walk = async (t) => {
+  const home = () => JSON.parse(readFileSync(join(t.data, 'desktop.json'), 'utf8')).foot;
+  t.choose('設定', '主動跟我說話');
+  const zero = await t.until('her place to be stored', home);
+  const way = () => t.sent.findLast(({type}) => type === 'walk')?.way ?? 0;
+  const arrived = (where) => t.until(`her at ${Object.values(where)}`, () => {
+    const {x, y} = t.foot();
+    return Math.abs(x - where.x) <= 1 && Math.abs(y - where.y) <= 1;
+  });
+
+  t.later(6);
+  await t.until('her first step', way);
+  const side = way();
+  await t.wait(500);
+  const from = t.foot().x, begin = performance.now();
+  await t.wait(1000);
+  const speed = side * (t.foot().x - from) / (performance.now() - begin) * 1000;
+  ok(Math.abs(speed - 0.095 * TALL) < 5, `${speed} pixels in a second`);
+
+  const interrupted = t.foot().x;
+  await t.talk('嗨');
+  equal(way(), 0);
+  const stopped = t.foot();
+  ok(side * (stopped.x - interrupted) < 0.095 * TALL, 'she went on while he spoke');
+  await t.wait(400);
+  deepEqual(t.foot(), stopped);
+  deepEqual(home(), zero);
+
+  const box = {x: Math.round(zero.x) - 200, y: Math.round(zero.y) - 130, width: 400, height: 120};
+  t.python({type: 'FrontWindow', box: screen.dipToScreenRect(null, box)});
+  await t.wait(300);
+  t.later(12);
+  await arrived({x: t.foot().x, y: box.y});
+  deepEqual(home(), zero);
+  t.python({type: 'FrontWindow', box: null});
+  await arrived(zero);
+
+  t.choose('設定', '到處走走');
+  t.later(60);
+  await t.wait(600);
+  deepEqual([way(), home()], [0, zero]);
+  await arrived(zero);
 };
 
 /** She is heard, he cuts in, and then they talk without the keyboard. */
