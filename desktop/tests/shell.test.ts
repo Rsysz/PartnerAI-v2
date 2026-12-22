@@ -4,9 +4,12 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import type {Session, WebContents} from 'electron';
 import {afterEach, beforeEach, describe, expect, test, vi} from 'vitest';
+import {PACE, START} from '../character/motion';
+import type {Desk} from '../desk';
 import {follow, published, read} from '../shell/library';
+import {menu, type Shell} from '../shell/menu';
 import {permissions} from '../shell/permissions';
-import {aside, boundsAt, leaping, onScreen} from '../shell/place';
+import {aside, boundsAt, halting, leaping, onScreen, perch, walking} from '../shell/place';
 import {restore, Store} from '../shell/store';
 
 let folder: string;
@@ -80,11 +83,82 @@ describe('places', () => {
     expect([leaping(from, to, 0), leaping(from, to, 1)]).toEqual([from, to]);
     expect(leaping(from, to, 0.5)).toEqual({x: 50, y: 760});
   });
+
+  test('the upper edge needs room for her head, the bubble and both ends', () => {
+    const box = {x: 300, y: 570, width: 200, height: 230};
+    expect(perch(box, left, 480)).toEqual({left: 360, right: 440, y: 570});
+    expect(perch({...box, width: 199}, left, 480)).toBeNull();
+    expect(perch({...box, y: 569}, left, 480)).toBeNull();
+    expect(perch(box, left, 500)).toBeNull();
+    expect(perch({...box, y: 720}, left, 480)).not.toBeNull();
+    expect(perch({...box, y: 721}, left, 480)).toBeNull();
+  });
+
+  test('only the part on her own screen counts, even when the window spans two', () => {
+    const box = {x: 810, y: 600, width: 600, height: 200};
+    expect(perch(box, left, 480)).toBeNull();
+    expect(perch(box, right, 480)).toEqual({left: 1060, right: 1350, y: 600});
+    const above = {...left, y: -800};
+    expect(perch({...box, x: 0, y: -200}, above, 480)?.y).toBe(-200);
+  });
+
+  test('her window matches the feet at full speed and eases equally at both ends', () => {
+    const tall = 480, speed = PACE * tall, end = 2 + START;
+    const at = (seconds: number) => walking(0, 2 * speed, tall, seconds * 1000);
+    expect(at(START / 2).x).toBeCloseTo(speed * START / 8);
+    expect(at(1.5).x - at(0.5).x).toBeCloseTo(speed);
+    expect(at(1.99).stopping).toBe(false);
+    expect(at(2).stopping).toBe(true);
+    expect(at(end - START / 2).x).toBeCloseTo(2 * speed - at(START / 2).x);
+    expect(at(end).x).toBe(2 * speed);
+    expect(walking(0, 200, tall * 2, 1000).x).toBeCloseTo(at(1).x * 2);
+  });
+
+  test('a walk that he interrupts slows down from that very moment, wherever it was', () => {
+    for (const now of [0, 100, 299, 1000, 2100]) {
+      const {x} = walking(300, 210, 480, now), goal = halting(300, 210, 480, now);
+      expect(walking(300, goal, 480, now).x).toBeCloseTo(x);
+      expect(walking(300, goal, 480, now + 1).stopping).toBe(true);
+      expect(Math.abs(goal - x)).toBeLessThanOrEqual(PACE * 480 * START / 2 + 1e-9);
+      expect(walking(300, goal, 480, now + START * 1000).x).toBe(goal);
+      expect(halting(300, goal, 480, now + 100)).toBe(goal);
+    }
+  });
+
+  test('even one pixel to the left ends exactly there without passing it', () => {
+    for (const goal of [99, 300]) {
+      let last = 100;
+      for (let ms = 0; ms <= 6000; ms += 16) {
+        const {x} = walking(100, goal, 480, ms);
+        expect(x).toBeGreaterThanOrEqual(Math.min(last, goal));
+        expect(x).toBeLessThanOrEqual(Math.max(last, goal));
+        last = x;
+      }
+      expect(last).toBe(goal);
+    }
+  });
 });
 
 describe('what the desktop remembers', () => {
   const window = {source_id: 'window:7:0', kind: 'window', label: 'build'} as const;
   const screen = {source_id: 'screen:1', kind: 'screen', label: '螢幕 1'} as const;
+
+  test('walking is checked just below speaking first until he switches it off', () => {
+    const file = join(folder, 'desktop.json');
+    const store = new Store(file);
+    const desk = {
+      saved: store.saved, focusUntil: null, tasks: [], sources: {list: [], has: () => false},
+    } as unknown as Desk;
+    const items = menu(desk, {screens: []} as unknown as Shell);
+    const settings = items.find((item) => item.label === '設定')?.submenu;
+    expect(Array.isArray(settings) && settings.slice(0, 2)).toMatchObject([
+      {label: '主動跟我說話'}, {label: '到處走走', type: 'checkbox', checked: true},
+    ]);
+    store.saved.wander = false;
+    store.flush();
+    expect(new Store(file).saved.wander).toBe(false);
+    expect(restore('{"wander":"no"}').wander).toBe(true);
+  });
 
   test('one damaged value does not reset the others', () => {
     const saved = restore(JSON.stringify({zoom: 1.4, foot: {x: 1}, observe: 'no', worn: ['coat'], left: 3}));

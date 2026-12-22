@@ -5,13 +5,14 @@ import type {Source} from '../contracts';
 import type {Spot} from './place';
 
 export interface Saved {
-  /** Where the character stands. Null until the first start has found a place. */
+  /** Where he put her. Null until the first start has found a place. */
   foot: Spot | null;
   zoom: number;
   onTop: boolean;
   /** False pauses every look, also at granted sources. */
   observe: boolean;
   speakFirst: boolean;
+  wander: boolean;
   /** False: she only writes. */
   speakAloud: boolean;
   permissions: string[];
@@ -26,6 +27,7 @@ const START: Saved = {
   onTop: true,
   observe: true,
   speakFirst: true,
+  wander: true,
   speakAloud: true,
   permissions: [],
   sources: [],
@@ -40,6 +42,7 @@ const FITS: Record<keyof Saved, (value: any) => boolean> = {
   onTop: (value) => typeof value === 'boolean',
   observe: (value) => typeof value === 'boolean',
   speakFirst: (value) => typeof value === 'boolean',
+  wander: (value) => typeof value === 'boolean',
   speakAloud: (value) => typeof value === 'boolean',
   permissions: strings,
   sources: (value) => Array.isArray(value) && value.every((source) => lasting(source)),

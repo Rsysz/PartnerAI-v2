@@ -2,10 +2,11 @@
 import type {MenuItemConstructorOptions as Item} from 'electron';
 import {beforeEach, describe, expect, test, vi} from 'vitest';
 import type {Abilities, Bundle, ToChat, ToPet} from '../bridge';
-import type {FromDesktop, Source, ToDesktop} from '../contracts';
+import type {FromDesktop, Rect, Source, ToDesktop} from '../contracts';
 import {Desk} from '../desk';
 import {menu, type Shell} from '../shell/menu';
 import {restore, type Saved} from '../shell/store';
+import type {Attention} from '../shell/wander';
 
 const RIG: Abilities = {version: 'v1', animations: ['wave'], emotions: [], outfits: ['coat'], worn: []};
 const BUILD: Source = {source_id: 'window:7:0', kind: 'window', label: 'build'};
@@ -16,6 +17,9 @@ class Room {
   pet: ToPet[] = [];
   chat: ToChat[] = [];
   calls: string[] = [];
+  attention!: Attention;
+  front: Rect | null = null;
+  wander!: boolean;
   published: string[] = [];
   timers: (() => void)[] = [];
   on!: {message(message: ToDesktop): void; exit(code: number | null): void};
@@ -43,6 +47,11 @@ class Room {
       chat: (message) => void this.chat.push(message),
       appear: () => void this.calls.push('appear'),
       aside: (on) => void this.calls.push(on ? 'aside' : 'back'),
+      wander: (attention, box) => {
+        this.attention = attention;
+        if (box !== undefined) this.front = box;
+        this.wander = this.saved.wander;
+      },
       capture: async () => 'QUJD',
       versions: async () => this.published,
       read: async (version) => ({version}) as Bundle,
@@ -327,6 +336,52 @@ describe('voice chat', () => {
     room.on.exit(2);
     button();
     expect(room.desk.microphone).toBe(false);
+  });
+});
+
+describe('her walks', () => {
+  test('the window knows when she is answering, still audible or listening again', () => {
+    room.ready();
+    room.desk.listen();
+    expect(room.attention).toEqual({busy: false, microphone: true, question: false});
+    room.say('在嗎');
+    expect(room.attention).toMatchObject({busy: true, microphone: false});
+    room.reply('t-1', 1, '在呀', true, '在呀');
+    room.python({type: 'Activity', state: 'speaking'});
+    expect(room.attention.busy).toBe(true);
+    room.python({type: 'Activity', state: 'idle'});
+    expect(room.attention.busy).toBe(false);
+    room.timers.shift()!();
+    expect(room.attention.microphone).toBe(true);
+    room.desk.listen(false);
+    expect(room.attention.microphone).toBe(false);
+  });
+
+  test('the ledge and the question change independently and both disappear with Python', () => {
+    room.ready();
+    const box = {x: -1300, y: 800, width: 700, height: 320};
+    const ask = {type: 'ApprovalRequest', approval_id: 'a', asked_by: 'pc', action: 'x',
+      target: 'y', digest: 'd', expires_at: 'z'};
+    room.python({type: 'FrontWindow', box});
+    room.python(ask);
+    expect([room.front, room.attention.question]).toEqual([box, true]);
+    room.python({type: 'FrontWindow', box: null});
+    expect([room.front, room.attention.question]).toEqual([null, true]);
+    room.python({type: 'ApprovalClosed', approval_id: 'a'});
+    expect(room.attention.question).toBe(false);
+    room.python({type: 'FrontWindow', box});
+    room.python(ask);
+    room.on.exit(1);
+    expect([room.front, room.attention.question]).toEqual([null, false]);
+  });
+
+  test('the menu tells her window at once and keeps the choice on the desktop', () => {
+    room.ready();
+    expect(room.click('設定', '到處走走')).toMatchObject({type: 'checkbox', checked: true});
+    expect([room.wander, room.saved.wander, room.calls]).toEqual([false, false, ['save']]);
+    expect(room.types).toEqual(['SourceGrants', 'Settings']);
+    expect(room.click('設定', '到處走走')?.checked).toBe(false);
+    expect(room.wander).toBe(true);
   });
 });
 

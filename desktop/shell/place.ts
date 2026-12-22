@@ -1,4 +1,5 @@
 /** A4 · Where the character stands. Only numbers, no window. The rules come from v1's life.js. */
+import {PACE, START} from '../character/motion';
 
 /** The middle of the soles. A change of size then never moves the feet. */
 export interface Spot {
@@ -16,7 +17,7 @@ export interface Size {
   height: number;
 }
 
-const MARGIN = 50;
+export const MARGIN = 50;
 /** Seconds for one leap. */
 export const LEAP = 0.7;
 
@@ -34,6 +35,15 @@ export function onScreen(spot: Spot, area: Area, size: Size): Spot {
     x: clamp(spot.x, area.x + MARGIN, area.x + area.width - MARGIN),
     y: clamp(spot.y, top, area.y + area.height),
   };
+}
+
+/** The part of the upper edge she can stand on, with room for her bubble. */
+export function perch(box: Area, area: Area, tall: number) {
+  const {y} = box;
+  if (y < area.y + tall + 90 || y > area.y + area.height - 80) return null;
+  const left = Math.max(box.x, area.x) + 60;
+  const right = Math.min(box.x + box.width, area.x + area.width) - 60;
+  return right - left >= 80 ? {left, right, y} : null;
 }
 
 /** Half behind the nearest edge while the user concentrates. Another screen blocks an edge. */
@@ -57,5 +67,27 @@ export function leaping(from: Spot, to: Spot, part: number): Spot {
   };
 }
 
-const clamp = (value: number, low: number, high: number) =>
+/** The legs need the stop signal as soon as the window starts slowing down. */
+export function walking(from: number, to: number, tall: number, milliseconds: number) {
+  const speed = PACE * tall;
+  const seconds = Math.abs(to - from) / speed;
+  // On a short walk she starts slowing halfway, before reaching full speed.
+  const rise = Math.min(START, Math.sqrt(seconds * START));
+  const stop = Math.max(rise, seconds);
+  const time = milliseconds / 1000, left = stop + rise - time;
+  const way = Math.sign(to - from);
+  const ramp = (t: number) => way * speed * t * t / (2 * START);
+  if (left <= 0) return {x: to, stopping: true};
+  if (time >= stop) return {x: to - ramp(left), stopping: true};
+  const distance = time < rise ? ramp(time) : way * speed * (time - rise / 2);
+  return {x: from + distance, stopping: false};
+}
+
+/** The new goal of a walk that has to end now. Her window slows down together with her legs. */
+export function halting(from: number, to: number, tall: number, milliseconds: number): number {
+  const time = milliseconds / 1000, way = to - from;
+  return from + Math.sign(way) * Math.min(Math.abs(way), PACE * tall * time * Math.min(1, time / START));
+}
+
+export const clamp = (value: number, low: number, high: number) =>
   Math.min(high, Math.max(low, value));
