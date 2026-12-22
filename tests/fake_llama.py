@@ -1,14 +1,18 @@
 """Stands in for llama-server in the integration tests: the same HTTP, without a model or a GPU.
 
 It chooses the option that the sentence names, such as `wave`, and repeats the sentence. When the
-sentence asks for it, it speaks slowly.
+sentence asks for it, it speaks slowly. Of a picture it only sees the size.
 """
 
+import base64
+import io
 import json
 import sys
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+
+from PIL import Image
 
 from tests.support import JAPANESE
 
@@ -41,6 +45,9 @@ def answer(body: dict) -> str:
     prompt = content if isinstance(content, str) else content[-1]["text"]
     said = prompt.partition("他說：「")[2] or prompt.partition("\n")[0]
     filled = {name: fill(name, field, said) for name, field in schema["properties"].items()}
+    if "picture" in filled:
+        jpeg = base64.b64decode(content[0]["image_url"]["url"].partition(",")[2])
+        filled["picture"] = "{} x {}".format(*Image.open(io.BytesIO(jpeg), formats=["JPEG"]).size)
     return json.dumps(filled, ensure_ascii=False)
 
 

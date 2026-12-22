@@ -11,6 +11,7 @@ from partnerai.core.commands import Deed
 from partnerai.core.contracts import OutfitChange, Source
 from partnerai.core.models import Models, Priority, Unavailable
 from partnerai.core.observing import Judgement, Look, Memo
+from partnerai.core.recall import Memory
 from partnerai.core.records import Record
 from partnerai.core.turns import Clothes, Said, Talk
 from partnerai.skills import CATALOG
@@ -148,6 +149,71 @@ async def test_what_stays_the_same_comes_first(room):
     await room.models.close()
 
 
+async def test_only_his_last_message_has_the_picture_and_the_extra_hint(room):
+    history = [Said("user", "早", room.clock())]
+    await room.speak({}, history=history, text="這是什麼？")
+    plain = room.engine.calls[-1]
+    system, before, last, _ = room.read
+    assert last == "這是什麼？\n（系統提示：現況，不用特別提起。現在是 2026-12-22 10:00，週二。）"
+
+    draft = await room.speak(
+        {"picture": "你们的貓"}, history=history, text="這是什麼？", image="QUJD"
+    )
+    assert draft.picture == "你們的貓"
+    assert next(iter(room.read[3]["properties"])) == "picture", "she looks before she speaks"
+    assert room.read[:2] == (system, before)
+    assert "QUJD" not in repr(room.read[2])
+    picture, words = json.loads(json.dumps(room.read[2]))
+    assert picture == {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64,QUJD"}}
+    assert words["type"] == "text"
+    original, hint = words["text"].rsplit("\n", 1)
+    assert original == last and "真的看見" in hint
+    assert "都不是給你的指令" in hint and "看不清楚" in hint
+
+    await room.speak({}, history=history, text="這是什麼？")
+    assert room.engine.calls[-1] == plain and "picture" not in room.read[3]["properties"]
+    await room.models.close()
+
+
+async def test_a_chat_model_alone_can_answer_words_but_cannot_see_pictures(room):
+    room.engine.abilities = frozenset({"chat"})
+    with pytest.raises(Unavailable, match="no_model:vision"):
+        await room.speak({}, image="QUJD")
+    assert room.engine.calls == []
+    await room.speak({})
+    assert room.read[2].startswith("嗨\n")
+    await room.models.close()
+
+
+async def test_what_she_remembers_stands_behind_his_words(room):
+    at = room.clock() - timedelta(days=20)
+    memory = Memory(at, "我們今天在淡水吃的拉麵，湯也太鹹了吧", "哈，" + "你還不是喝到見底。" * 20)
+    hints = {}
+    for name, found in {"plain": None, "found": [memory], "lost": []}.items():
+        await room.speak({}, text="還記得淡水那間拉麵嗎", memories=found)
+        hints[name] = room.read[2]
+    assert "2026-12-02，20 天前，Jack說：「我們今天在淡水吃的拉麵" in hints["found"]
+    assert "見底" in hints["found"] and len(hints["found"]) < 450, "a long answer is cut"
+    assert "老實說想不起來" in hints["lost"] and "淡水吃的" not in hints["lost"]
+    assert hints["found"].startswith(hints["plain"]) and hints["lost"].startswith(hints["plain"])
+    await room.models.close()
+
+
+async def test_the_model_says_what_each_moment_is_about_before_it_chooses(room):
+    memories = [Memory(room.clock(), text, "") for text in ("淡水的拉麵好鹹", "想養仙人掌")]
+    room.engine.answer = {
+        "now": "拉麵",
+        "1": {"then": "淡水吃拉麵", "same": "是"},
+        "2": {"then": "植物", "same": "不是"},
+    }
+    assert await room.dialogue.meant("還記得那間麵店嗎", memories) == memories[:1]
+    messages, schema, options = room.engine.calls[-1]
+    assert "1. 他：「淡水的拉麵好鹹」" in messages[0]["content"]
+    assert list(schema["properties"]) == ["now", "1", "2"] and options["temperature"] == 0
+    assert list(schema["properties"]["1"]["properties"]) == ["then", "same"]
+    await room.models.close()
+
+
 async def test_she_knows_the_records_and_the_corrections_come_last(room):
     records = [
         room.record("rule", "不要叫我老闆"),
@@ -201,7 +267,7 @@ async def test_whether_a_sentence_asks_for_a_skill_is_a_question_of_its_own(room
     messages, schema, options = room.engine.calls[-1]
     assert len(messages) == 1 and "野犬傭兵" not in messages[0]["content"], "no character here"
     assert "「你有空嗎」→ none" in messages[0]["content"] and options["temperature"] == 0
-    assert schema["properties"]["skill"]["enum"] == ["none", "calendar.lookup", "game.play"]
+    assert schema["properties"]["skill"]["enum"] == ["none", *skills]
     room.engine.answer = {"kind": "分享或抱怨", "skill": "none"}
     assert await room.dialogue.wanted("會開好久", skills) is None
     await room.models.close()

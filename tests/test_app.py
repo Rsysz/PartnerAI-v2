@@ -6,6 +6,7 @@ import os
 import subprocess
 import sys
 from contextlib import asynccontextmanager
+from dataclasses import replace
 from datetime import timedelta
 from pathlib import Path
 
@@ -24,6 +25,7 @@ from partnerai.core.contracts import (
     MemoryEvent,
     Presence,
     Recording,
+    Rect,
     RigAbilities,
     Sample,
     Settings,
@@ -36,6 +38,7 @@ from partnerai.core.contracts import (
 )
 from partnerai.core.observing import Seen
 from partnerai.skills import CATALOG
+from partnerai.skills.watching import Program
 from tests.support import Brain, Ears, Mouth, Player
 
 HOME = Path(__file__).parent.parent / "character"
@@ -91,6 +94,13 @@ class Desk:
     def is_private(self, source):
         return False
 
+    async def candidates(self, *, front):
+        return [Program(name="npm build", key=42, started=0)], None
+
+    async def wait(self, program):
+        await asyncio.sleep(120)
+        return program.ended(120_000_000_000, 0)
+
     @asynccontextmanager
     async def running(self):
         """The program from its start to the moment the desktop hangs up."""
@@ -106,7 +116,8 @@ class Desk:
         self.agent = Agent(
             self.screen, self.database, CHARACTER, SCRIPT, Shelf(self.folder / "lines", "v1"),
             [self.brain, self.mouth, self.ears], self,
-            gpu_memory=1000, connect_game=game, phone=phone, polish=lambda text: text,
+            gpu_memory=1000, connect_game=game, programs=self,
+            phone=phone, polish=lambda text: text,
             linked=self.linked, now=self.clock, new_id=lambda: f"n-{next(self.numbers)}",
         )  # fmt: skip
         work = asyncio.create_task(self.agent.run())
@@ -150,8 +161,24 @@ async def test_it_starts_answers_and_leaves_nothing_behind(desk):
         states = [m.state for m in screen.of("Activity")]
         assert states == ["loading", "thinking", "idle"]
     assert desk.brain.unloads == 1, "the model leaves with the program"
-    async with desk.running():
-        assert [s.text for s in desk.database.said.recent(9)] == ["嗨", "嗯"]
+    async with desk.running() as screen:
+        said = screen.of("Ready")[0].said
+        assert [(s.role, s.text) for s in said] == [("user", "嗨"), ("assistant", "嗯")]
+
+
+async def test_a_picture_reaches_the_model_and_only_words_survive_a_restart(desk, caplog):
+    caplog.set_level("INFO")
+    async with desk.running() as screen:
+        desk.tell(UserInput(turn_id="t-1", text="哪一隻？", image="/9j/4AAQ", spoken=True))
+        await asyncio.sleep(2)
+        assert screen.said == ["嗯"]
+        picture, words = desk.brain.asked[-1][1]
+        assert picture["image_url"]["url"] == "data:image/jpeg;base64,/9j/4AAQ"
+        assert words["text"].startswith("哪一隻？\n") and "他是用說的" in words["text"]
+        assert "/9j/4AAQ" not in repr(screen.shown) and "/9j/4AAQ" not in caplog.text
+    async with desk.running() as screen:
+        said = screen.of("Ready")[0].said
+        assert [s.text for s in said] == ["哪一隻？（附了一張圖片）", "嗯"]
 
 
 async def test_a_reminder_survives_a_restart_and_rings_without_a_model(desk):
@@ -209,11 +236,51 @@ async def test_he_starts_a_game_and_hears_the_score(desk):
         assert screen.of("ApprovalRequest") == [], "he asked for it himself"
 
 
+@pytest.mark.parametrize("away", [False, True])
+async def test_she_tells_him_when_the_build_finishes_wherever_he_is(desk, away):
+    desk.brain.skill = "program.watch"
+    async with desk.running() as screen:
+        desk.say("幫我看著這個程式，跑完告訴我")
+        await asyncio.sleep(3)
+        (row,) = screen.of("Tasks")[-1].tasks
+        assert row.state == "running" and "npm build" in row.note
+        assert not screen.of("ApprovalRequest") and not screen.of("SampleRequest")
+        if away:
+            desk.seen = replace(desk.seen, idle=timedelta(minutes=6))
+        await asyncio.sleep(125)
+        assert screen.of("Tasks")[-1].tasks[0].state == "completed"
+        facts = "npm build 跑完了，成功，花了 2 分鐘。"
+        if away:
+            assert desk.phoned == [facts] and facts not in "".join(screen.said)
+        else:
+            assert not desk.phoned and screen.said[-1] == f"嗯\n{facts}"
+            assert screen.of("TurnOpened")[-1].source == "answer"
+
+
 def muse_wants_a_game(rounds=1):
     return TaskRequest(
         requester="muse", task_id="m-1", skill_id="game.play",
         inputs={"rounds": rounds}, catalog=CATALOG.version,
     )  # fmt: skip
+
+
+async def test_stopping_a_game_leaves_the_newer_watch_alone(desk):
+    async with desk.running() as screen:
+        desk.agent.end.runner.accept(muse_wants_a_game(10), "muse")
+        await asyncio.sleep(1)
+        desk.answer(screen.of("ApprovalRequest")[0])
+        desk.brain.skill = "program.watch"
+        desk.say("幫我盯著 npm")
+        await asyncio.sleep(3)
+        desk.say("不玩了", "t-2")
+        await asyncio.sleep(3)
+        assert desk.database.tasks.get(("muse", "m-1")).state == "cancelled"
+        (watch,) = desk.database.tasks.open()
+        assert watch.skill_id == "program.watch" and watch.state == "running"
+        desk.say("不用看著了啦", "t-3")
+        await asyncio.sleep(3)
+        assert desk.database.tasks.open() == []
+        assert screen.of("Notice")[-1].text == "不再看著 npm build"
 
 
 async def test_a_request_from_muse_asks_on_the_screen(desk):
@@ -324,6 +391,16 @@ async def test_a_locked_pc_is_nobody_at_home_and_not_a_game(desk):
         assert [p.place for p in desk.posted(Presence)] == ["away"]
         assert desk.phoned == ["關火，時間到了！"] and "時間到了" not in "".join(screen.said)
         assert desk.brain.unloads == 0
+
+
+async def test_the_desktop_learns_where_the_front_window_is(desk):
+    async with desk.running() as screen:
+        box = Rect(x=10, y=400, width=800, height=500)
+        desk.seen = replace(desk.seen, box=box)
+        await asyncio.sleep(3)
+        desk.seen = replace(desk.seen, box=None)
+        await asyncio.sleep(3)
+        assert [m.box for m in screen.of("FrontWindow")] == [box, None]
 
 
 async def test_a_broken_part_starts_again_and_the_rest_goes_on(desk):

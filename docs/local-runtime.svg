@@ -84,7 +84,7 @@ text{font-family:Arial,"Segoe UI",sans-serif;fill:#f0f5fd}
 <rect x="110" y="965.5" width="45" height="27" rx="7" fill="#ff93aa" stroke="none" stroke-width="1"/>
 <text class="en" x="133.2" y="984.4" text-anchor="middle" style="fill:#091320;font-size:15px">P5</text>
 <text class="label" x="168" y="986" style="font-size:21px">Events &amp; timers</text>
-<text class="body" x="111" y="1011" style="font-size:17px">Notices a new or full-screen program.</text>
+<text class="body" x="111" y="1011" style="font-size:17px">Notices programs that start or end.</text>
 <text class="body" x="111" y="1033" style="font-size:17px">Keeps reminders without a loaded model.</text>
 <text class="example" x="111" y="1058" style="fill:#ff93aa;font-size:16px">“Your tea is ready” in 3 minutes</text>
 </g>
@@ -93,7 +93,7 @@ text{font-family:Arial,"Segoe UI",sans-serif;fill:#f0f5fd}
 <rect x="600" y="200.5" width="45" height="27" rx="7" fill="#85bbff" stroke="none" stroke-width="1"/>
 <text class="en" x="623.2" y="219.4" text-anchor="middle" style="fill:#091320;font-size:15px">A4</text>
 <text class="label" x="658" y="221" style="font-size:21px">Window shell &amp; supervisor</text>
-<text class="body" x="1052" y="224">Places the pet window on a monitor and shows the tray menu.</text>
+<text class="body" x="1052" y="224">Shows the tray menu and lets her walk and stand on windows.</text>
 <text class="body" x="1052" y="250">Restarts Python after a crash and sends the open turn again.</text>
 <text class="example" x="601" y="258" style="fill:#85bbff;font-size:16px">Up to 3 restarts in 5 minutes</text>
 </g>
@@ -102,7 +102,7 @@ text{font-family:Arial,"Segoe UI",sans-serif;fill:#f0f5fd}
 <rect x="600" y="296.5" width="45" height="27" rx="7" fill="#85bbff" stroke="none" stroke-width="1"/>
 <text class="en" x="623.2" y="315.4" text-anchor="middle" style="fill:#091320;font-size:15px">A1</text>
 <text class="label" x="658" y="317" style="font-size:21px">Desktop input</text>
-<text class="body" x="601" y="342" style="font-size:17px">Takes text, voice and approvals.</text>
+<text class="body" x="601" y="342" style="font-size:17px">Takes text, voice, pictures and approvals.</text>
 <text class="body" x="601" y="364" style="font-size:17px">Owns source grants. Cancels at once.</text>
 <text class="example" x="601" y="389" style="fill:#85bbff;font-size:16px">Electron  ·  desktopCapturer</text>
 </g>
@@ -180,8 +180,8 @@ text{font-family:Arial,"Segoe UI",sans-serif;fill:#f0f5fd}
 <text class="cap" x="1270" y="785.5" text-anchor="middle" style="fill:#54dfc5;font-size:14px">B5</text>
 <text class="body" x="1000" y="812" style="font-size:17px">Keeps private history and mood.</text>
 <text class="body" x="1000" y="834" style="font-size:17px">Shares by fixed rules or asks first.</text>
-<text class="body" x="1000" y="856" style="font-size:17px">Later: finds related memories.</text>
-<text class="example" x="1000" y="881" style="fill:#54dfc5;font-size:16px">Qwen3-Embedding-0.6B</text>
+<text class="body" x="1000" y="856" style="font-size:17px">Finds what he mentions again.</text>
+<text class="example" x="1000" y="881" style="fill:#54dfc5;font-size:16px">SQLite  ·  rare words, then the model</text>
 </g>
 <g id="B6" data-node="B6" data-status="built">
 <rect x="1380" y="756" width="366" height="140" rx="14" fill="#151f2e" stroke="#40546c" stroke-width="1.4"/>

@@ -80,6 +80,9 @@ def test_changes_and_control():
     assert intents.read("先暫停一下", NOW) == Steer("pause")
     assert intents.read("好，繼續吧", NOW) == Steer("resume")
     assert intents.read("不玩了", NOW) == Steer("cancel")
+    for text in ("不用看著它了", "別再盯了", "不用繼續顧著下載了"):
+        assert intents.read(text, NOW) == Steer("cancel", "program.watch")
+    assert intents.read("不要看著我啦", NOW) is None
 
 
 def test_which_entry_is_meant():

@@ -5,7 +5,7 @@ function system() {
   const s = new Sheet({
     key: 'system', w: 1600, h: 1360,
     title: 'PartnerAI v2 | MUSE and the local agent',
-    desc: 'MUSE and the local PC each have an agent, a PartnerAI endpoint, a skill and tools. The two endpoints exchange tasks, memory and presence through shared interfaces. Messages travel over a direct link that MUSE opens, or wait in a relay until the other side runs. The PC does not open connections to MUSE. A skill contract says which side runs each skill. Dashed lines are planned or not connected yet. A panel lists the five decisions of 22 December 2026.',
+    desc: 'MUSE and the local PC each have an agent, a PartnerAI endpoint, a skill and tools. The two endpoints exchange tasks, memory and presence through shared interfaces. Messages travel over a direct link that MUSE opens. An optional relay keeps them while the two are never on together. The PC does not open connections to MUSE. A skill contract says which side runs each skill. Dashed lines are planned or not connected yet. A panel lists the five decisions of 22 December 2026.',
   });
   s.header('SYSTEM OVERVIEW', 1, 'MUSE & the local PartnerAI agent',
     'Both agents start with the same character profile, develop independently and share approved facts and experiences.');
@@ -27,7 +27,7 @@ function system() {
   // Endpoints: three rows that line up with X1, X2 and X3.
   const rows = [422, 538, 654], bh = 104;
   s.card({id: 'M3', x: L, y: r2, w: W, h: 422, title: 'PartnerAI Skill', status: 'partly', size: {title: 23, first: 57},
-    body: ['The MUSE half. A schedule checks the relay.'],
+    body: ['The MUSE half. A schedule asks the PC for news.'],
     inner: g => {
       g.box(L + 14, rows[0], W - 28, bh, 'Task journal', ['Requests sent to the PC and tasks', 'running here, each with its last status.']);
       g.box(L + 14, rows[1], W - 28, bh, 'Shared records', ['Facts and experiences MUSE may use.', 'Its own memory files stay untouched.']);
@@ -46,7 +46,7 @@ function system() {
   const mid = {top: 29, first: 53, step: 21, last: 21};
   s.card({id: 'X1', x: M, y: rows[0], w: W, h: bh, title: 'Task exchange', pills: ['T1', 'T2'], size: mid,
     body: ['Request, progress, approval, pause, cancel', 'and result. A failure gives its reason.'], example: 'requester + task_id  ·  status  ·  reason'});
-  s.card({id: 'X2', x: M, y: rows[1], w: W, h: bh, title: 'Memory exchange', pills: ['T2'], size: mid,
+  s.card({id: 'X2', x: M, y: rows[1], w: W, h: bh, title: 'Memory exchange', pills: ['T1', 'T2'], size: mid,
     body: ['Either side can correct or withdraw a fact.', 'Each agent interprets experiences itself.'], example: '“Interview on Friday”  ·  “First rig done”'});
   s.card({id: 'X3', x: M, y: rows[2], w: W, h: bh, title: 'Presence & initiative', pills: ['T1', 'T2'], size: mid,
     body: ['Where the user is and who has already spoken,', 'so only one side starts a conversation.'], example: 'active  ·  full screen  ·  away'});
@@ -66,9 +66,9 @@ function system() {
   const thin = {title: 19, body: 16, example: 15, top: 27, first: 48, step: 20, last: 19};
   const t = [846, 931, 1016];
   s.card({id: 'T1', x: M, y: t[0], w: W, h: 76, title: 'Direct link', status: 'partly', size: thin,
-    body: ['MUSE opens it while the PC is awake.'], example: 'WebSocket over Tailscale  ·  tested on loopback'});
+    body: ['MUSE opens it and collects what waits.'], example: 'WebSocket over Tailscale  ·  tested on loopback'});
   s.card({id: 'T2', x: M, y: t[1], w: W, h: 76, title: 'Relay', status: 'partly', size: thin,
-    body: ['Keeps messages until the other side runs.'], example: 'Two GitHub branches  ·  tested with local git'});
+    body: ['Optional. Keeps messages in between.'], example: 'Two GitHub branches  ·  tested with local git'});
   s.card({id: 'T3', x: M, y: t[2], w: W, h: 76, title: 'Wake-up', status: 'partly', size: thin,
     body: ['An always-on Mac wakes the PC for MUSE.'], example: 'gate/gate.py  ·  tested on loopback'});
 
@@ -119,8 +119,8 @@ function system() {
   s.text('Outside v2 for now:  MUSE room  ·  official Spine 4.2 outfits  ·  chat photos and clips  ·  image and voice jobs from MUSE', 56, 1294, {cls: 'note', size: 15});
   s.rect(948, 1126, 620, 184, {rx: 18, fill: '#111d2d'});
   s.text('DECISIONS', 972, 1156, {cls: 'en', fill: '#9ddcdc', size: 14.5});
-  [['Requests', 'A MUSE schedule checks the relay, more than twice a day'],
-    ['Relay', 'Two branches of a private GitHub repository'],
+  [['Requests', 'A MUSE schedule asks the PC every 30 minutes'],
+    ['Route', 'Tailscale is enough, the GitHub relay is optional'],
     ['Corrections', 'Both sides: to-dos, rules, follow-ups and deletions'],
     ['Sharing', 'To-dos and milestones by rule, everything else asks first'],
     ['Approval', 'On the device in use, one answer for one exact action'],
@@ -165,17 +165,17 @@ function local() {
   s.card({id: 'P4', x: P, y: p[3], w: PW, h: 140, title: 'Interruption policy', pills: ['X3'],
     body: ['Proposals wait for focus and cooldown.', 'Reminders always ring on time.', 'User away: sends a phone notice.'], example: 'Says once that the build is done'});
   s.card({id: 'P5', x: P, y: p[4], w: PW, h: H, title: 'Events & timers',
-    body: ['Notices a new or full-screen program.', 'Keeps reminders without a loaded model.'], example: '“Your tea is ready” in 3 minutes'});
+    body: ['Notices programs that start or end.', 'Keeps reminders without a loaded model.'], example: '“Your tea is ready” in 3 minutes'});
 
   // Desktop. The shell is a wide strip above the other three.
   const wide = c3 + W - c1;
   s.card({id: 'A4', x: c1, y: 190, w: wide, h: 82, title: 'Window shell & supervisor',
     inner: g => {
-      g.text('Places the pet window on a monitor and shows the tray menu.', c1 + 470, 190 + 34);
+      g.text('Shows the tray menu and lets her walk and stand on windows.', c1 + 470, 190 + 34);
       g.text('Restarts Python after a crash and sends the open turn again.', c1 + 470, 190 + 60);
     }, example: 'Up to 3 restarts in 5 minutes'});
   s.card({id: 'A1', x: c1, y: 286, w: W, h: H, title: 'Desktop input', status: 'partly',
-    body: ['Takes text, voice and approvals.', 'Owns source grants. Cancels at once.'], example: 'Electron  ·  desktopCapturer'});
+    body: ['Takes text, voice, pictures and approvals.', 'Owns source grants. Cancels at once.'], example: 'Electron  ·  desktopCapturer'});
   s.card({id: 'A2', x: c2, y: 286, w: W, h: H, title: 'Character controller',
     body: ['Checks each cue against the loaded rig.', 'Clicks first, then replies, then idle.'], example: 'CharacterCue → wave'});
   s.card({id: 'A3', x: c3, y: 286, w: W, h: H, title: 'Player & audio', pills: ['D1'],
@@ -192,7 +192,7 @@ function local() {
   s.card({id: 'B5', x: c1, y: b2, w: W, h: H3, title: 'Model scheduler',
     body: ['User first, then tasks, then perception.', 'Loads and unloads models within 12 GB.', 'One queue for GPU work, one for CPU.'], example: 'llama-server  ·  speech  ·  ComfyUI'});
   s.card({id: 'B4', x: c2, y: b2, w: W, h: H3, title: 'Local memory', status: 'partly', pills: ['B5', 'X2'],
-    body: ['Keeps private history and mood.', 'Shares by fixed rules or asks first.', 'Later: finds related memories.'], example: 'Qwen3-Embedding-0.6B'});
+    body: ['Keeps private history and mood.', 'Shares by fixed rules or asks first.', 'Finds what he mentions again.'], example: 'SQLite  ·  rare words, then the model'});
   s.card({id: 'B6', x: c3, y: b2, w: W, h: H3, title: 'Tool permissions',
     body: ['Checks the tool, arguments and expiry.', 'Asks on the device in use.', 'One approval covers one exact action.'], example: 'One move in a game'});
   s.card({id: 'B7', x: c1, y: b3, w: W, h: H3, title: 'Task runner', pills: ['X1'],

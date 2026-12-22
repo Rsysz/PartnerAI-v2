@@ -239,6 +239,64 @@
       ],
       "type": "object"
     },
+    "ChatLine": {
+      "additionalProperties": false,
+      "properties": {
+        "role": {
+          "enum": [
+            "user",
+            "assistant"
+          ],
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        },
+        "at": {
+          "format": "date-time",
+          "type": "string"
+        }
+      },
+      "required": [
+        "role",
+        "text",
+        "at"
+      ],
+      "type": "object"
+    },
+    "FrontWindow": {
+      "additionalProperties": false,
+      "description": "Where the window in front is, whenever that changes, so that she can stand on it. Nothing\ntells which window it is.",
+      "properties": {
+        "schema_version": {
+          "const": 1,
+          "default": 1,
+          "type": "integer"
+        },
+        "type": {
+          "const": "FrontWindow",
+          "default": "FrontWindow",
+          "type": "string"
+        },
+        "box": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Rect"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "schema_version",
+        "type",
+        "box"
+      ],
+      "type": "object"
+    },
     "Notice": {
       "additionalProperties": false,
       "description": "Something the user should know that is not a reply.",
@@ -305,11 +363,43 @@
           "const": "Ready",
           "default": "Ready",
           "type": "string"
+        },
+        "said": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ChatLine"
+          },
+          "type": "array"
         }
       },
       "required": [
         "schema_version",
-        "type"
+        "type",
+        "said"
+      ],
+      "type": "object"
+    },
+    "Rect": {
+      "additionalProperties": false,
+      "properties": {
+        "x": {
+          "type": "integer"
+        },
+        "y": {
+          "type": "integer"
+        },
+        "width": {
+          "type": "integer"
+        },
+        "height": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "x",
+        "y",
+        "width",
+        "height"
       ],
       "type": "object"
     },
@@ -571,6 +661,7 @@
       "ApprovalRequest": "#/$defs/ApprovalRequest",
       "AudioChunk": "#/$defs/AudioChunk",
       "CharacterCue": "#/$defs/CharacterCue",
+      "FrontWindow": "#/$defs/FrontWindow",
       "Notice": "#/$defs/Notice",
       "Ready": "#/$defs/Ready",
       "Reply": "#/$defs/Reply",
@@ -617,6 +708,9 @@
     },
     {
       "$ref": "#/$defs/Tasks"
+    },
+    {
+      "$ref": "#/$defs/FrontWindow"
     }
   ]
 }

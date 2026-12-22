@@ -8,7 +8,7 @@ import asyncio
 import logging
 import re
 from collections.abc import Callable, Coroutine, Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 from typing import Any, Literal, Protocol
 
@@ -29,6 +29,7 @@ from .contracts import (
 )
 from .models import Priority, Unavailable
 from .policy import Proposal
+from .recall import PAST, Memory, Recall
 from .records import Record
 from .speech import Playback, Scene, Sound, Speech, Voice
 from .touch import Quip
@@ -56,8 +57,14 @@ class History(Protocol):
     def add(self, said: Said) -> int:
         """The number of messages so far."""
 
+    def amend(self, text: str) -> None:
+        """Give his newest message another text."""
+
     def recent(self, limit: int) -> list[Said]:
         """Oldest first."""
+
+    def after(self, lines: int) -> list[Said]:
+        """Everything behind the first so many lines."""
 
     def count(self) -> int: ...
 
@@ -85,6 +92,7 @@ class Talk:
     """The user's words, or None when the agent starts."""
     spoken: bool = False
     """He said them aloud."""
+    image: str | None = field(default=None, repr=False)
     about: str | None = None
     """What happened, when the agent starts."""
     facts: str | None = None
@@ -92,6 +100,8 @@ class Talk:
     deed: Deed | None = None
     """What the program just did for this sentence."""
     clothes: Clothes | None = None
+    memories: Sequence[Memory] | None = None
+    """What she found when he spoke of the past. None when he did not."""
     animations: Sequence[str] = ()
 
 
@@ -102,6 +112,8 @@ class Draft:
     text: str
     emotion: Emotion = "calm"
     animation: str | None = None
+    picture: str = ""
+    """What she saw in his picture."""
 
 
 class Speaker(Protocol):
@@ -110,6 +122,12 @@ class Speaker(Protocol):
 
     async def dress(self, text: str, outfits: Sequence[str]) -> OutfitChange | None:
         """The piece that she shall put on or take off, or None when he only talks about it."""
+
+    async def related(self, text: str) -> Sequence[str]:
+        """Other words for what he means, for example 「拉麵」 when he says 「那間麵店」."""
+
+    async def meant(self, text: str, memories: Sequence[Memory]) -> Sequence[Memory]:
+        """Which of them he speaks of. Often it is none."""
 
     async def speak(self, talk: Talk, show: Callable[[Draft], None]) -> Draft:
         """Call `show` while the text grows. Raises Unavailable when no model can answer."""
@@ -161,6 +179,7 @@ class _Turn:
 PROBLEMS = {
     "load_failed": "聊天模型沒有啟動成功，細節在紀錄檔裡",
     "no_model": "找不到聊天模型，請檢查設定",
+    "no_vision": "我現在沒辦法看圖片。",
 }
 
 
@@ -185,6 +204,7 @@ class Turns:
         self._speaker = speaker
         self._commands = commands
         self._history = history
+        self._recall = Recall(history.after)
         self._voice = voice
         self._records = records
         self._abilities = abilities
@@ -287,7 +307,8 @@ class Turns:
     async def _answer(self, turn: _Turn, message: UserInput) -> bool:
         text, before = message.text, self._recent()
         turn.scene = [*((s.role, s.text) for s in before), ("user", text)]
-        self._history.add(Said("user", text, self._now()))
+        note = "" if message.image is None else "（附了一張圖片）"
+        self._history.add(Said("user", text + note, self._now()))
         try:
             deed = self._commands.direct(text) or await self._skill(text)
             if deed and deed.state != "started":
@@ -304,16 +325,22 @@ class Turns:
                 mood=mood(before),
                 text=text,
                 spoken=message.spoken,
+                image=message.image,
                 deed=deed,
                 clothes=clothes,
+                memories=None if deed else await self._remember(text, len(before) + 1),
                 animations=rig.animations if rig else (),
             )
             draft = await self._speaker.speak(talk, lambda draft: self._show(turn, draft))
         except Unavailable as err:
             code = str(err).partition(":")[0]
+            if code == "no_model" and message.image is not None:
+                code = "no_vision"
             log.warning("no model for a reply: %s", err)
             self._apologize(turn, PROBLEMS.get(code, "聊天模型現在不能用"))
             return False
+        if draft.picture:  # His next question may be about it, and by then the picture is gone.
+            self._history.amend(f"{text}（附了一張圖片：{draft.picture}）")
         self._show(turn, draft)
         await self._finish(turn, draft)
         return True
@@ -331,6 +358,16 @@ class Turns:
             return None
         change = await self._speaker.dress(text, rig.outfits)
         return Clothes({name: name in rig.worn for name in rig.outfits}, change)
+
+    async def _remember(self, text: str, known: int) -> Sequence[Memory] | None:
+        """His own words first. The model only has to think of others when they lead nowhere."""
+        if not PAST.search(text):
+            return None
+        found = self._recall.find(text, known=known, least=2)
+        if not found:
+            words = await self._speaker.related(text)
+            found = self._recall.find(text, known=known, related=words)
+        return await self._speaker.meant(text, found) if found else ()
 
     async def _volunteer(self, turn: _Turn, proposal: Proposal) -> bool:
         draft = Draft(proposal.text or "", proposal.emotion, proposal.animation)

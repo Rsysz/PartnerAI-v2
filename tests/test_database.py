@@ -40,7 +40,8 @@ def test_everything_survives_a_restart(tmp_path):
     db.records.put(record)
     db.reminders.add(reminder)
     db.reminders.add(Reminder("m-0", NOW - timedelta(hours=1), "先響"))
-    assert [db.said.add(s) for s in said] == [1, 2]
+    assert [db.said.add(s) for s in (Said("user", "早", NOW), said[1])] == [1, 2]
+    db.said.amend("嗨")
     db.outbox.add(envelope)
     db.seen.add("e-9", NOW)
     db.notes.save("habit", {"every": 1200.0})
@@ -51,6 +52,7 @@ def test_everything_survives_a_restart(tmp_path):
     assert db.records.get("r-1") == record and db.records.all() == [record]
     assert db.reminders.all()[1] == reminder and db.reminders.all()[0].text == "先響"
     assert db.said.recent(1) == said[1:] and db.said.recent(9) == said
+    assert db.said.after(0) == said and db.said.after(1) == said[1:] and db.said.after(2) == []
     assert db.outbox.all() == [envelope]
     assert db.seen.has("e-9")
     db.seen.prune(NOW + timedelta(seconds=1))

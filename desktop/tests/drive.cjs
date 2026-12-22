@@ -101,8 +101,18 @@ const page = (name) => BrowserWindow.getAllWindows()
   .find((window) => window.webContents.getURL().includes(`/${name}.html`));
 const inside = (window, code) => window.webContents.executeJavaScript(code);
 
+const clock = performance.now.bind(performance);
+let skipped = 0;
+performance.now = () => clock() + skipped;
+
 const program = {
   data, children, sent, heard, cursor, keys, tray, wait, until, inside,
+
+  /** Her walks and visits are minutes apart. Everything else keeps the real time. */
+  later: (minutes) => void (skipped += minutes * 60_000),
+  /** As if Python had said it. */
+  python: (message) => void children.at(-1).stdout.emit('data',
+    `${JSON.stringify({schema_version: 1, ...message})}\n`),
 
   get pet() {
     return page('pet');
@@ -176,6 +186,11 @@ const program = {
     await until('her to catch the mouse', () => page('pet').through === false);
     await program.mouse('Pressed', x, y, {button, clickCount: 1});
     await program.mouse('Released', x, y, {button, clickCount: 1});
+  },
+  /** The middle of her soles on the screen. */
+  foot() {
+    const {x, y, width, height} = page('pet').getBounds();
+    return {x: x + width / 2, y: y + height};
   },
   /** What her window shows: the colour of a point, in the coordinates of the window. */
   async picture() {

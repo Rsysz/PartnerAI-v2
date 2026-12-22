@@ -33,7 +33,9 @@ REASONS = {
     "interrupted": "做到一半中斷了，不確定結果",
     "model_unavailable": "模型現在不能用",
     "no_legal_move": "一直選不出能下的步，先停了",
+    "no_program": "終端機裡沒看到正在跑的程式，也沒看到正在下載的檔案",
     "not_collected": "手機那邊一直沒有來收，這次沒辦成",
+    "program_unavailable": "我看不到程式或下載的狀態",
     "time_limit": "花太久，先停了",
     "wrong_executor": "這件事不能在這裡做",
 }
@@ -52,6 +54,9 @@ def explain(reason: str | None) -> str:
     code, _, detail = (reason or "").partition(":")
     if code == "permission_missing":
         return f"還沒有「{PERMISSIONS.get(detail, detail)}」的權限"
+    if code == "which_program":
+        first = detail.partition("、")[0]
+        return f"我看到的是 {detail}。說「看著 {first}」我就知道是哪一個"
     return REASONS.get(code, "沒有做成")
 
 
@@ -109,8 +114,8 @@ class Commands:
                 return self._close(said)
             case intents.Move(what, due):
                 return self._move(what, due, now)
-            case intents.Steer(action):
-                return self._steer(action)
+            case intents.Steer(action, skill_id):
+                return self._steer(action, skill_id)
         return None
 
     def _todo(self, said: str) -> str | None:
@@ -132,14 +137,16 @@ class Commands:
         self._spawn(self._records.correct(found, text, due))
         return f"待辦「{text}」改到 {words.when(due, now)}"
 
-    def _steer(self, action: str) -> str | None:
+    def _steer(self, action: str, skill_id: str) -> str | None:
         """Only while something runs here. Otherwise the sentence is plain conversation."""
-        running = [t for t in self._journal.open() if t.executor == self._side and self._spoken(t)]
-        if not running:
+        mine = [t for t in self._journal.open() if t.executor == self._side]
+        task = next((t for t in reversed(mine) if t.skill_id == skill_id), None)
+        if task is None:
             return None
-        task = running[-1]
         kind = {"pause": TaskPause, "resume": TaskResume, "cancel": TaskCancel}[action]
         self._runner.control(kind(requester=task.requester, task_id=task.task_id), self._side)
+        if skill_id == "program.watch":
+            return f"不再{task.note}" if task.note.startswith("看著") else "不看著了"
         return {"pause": "遊戲暫停", "resume": "遊戲繼續", "cancel": "遊戲停止"}[action]
 
     # ── What the model decides ──
@@ -198,10 +205,6 @@ class Commands:
         return skill.spoken.report(inputs, output, zone)
 
     # ── Inside ──
-
-    def _spoken(self, task: Task) -> bool:
-        skill = self._catalog.get(task.skill_id)
-        return bool(skill and skill.spoken)
 
     def _spawn(self, work: Coroutine[Any, Any, Any]) -> None:
         """Sharing may wait for the user's answer, and the conversation goes on meanwhile."""

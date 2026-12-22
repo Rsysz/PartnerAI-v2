@@ -12,7 +12,7 @@ from ctypes import wintypes
 from datetime import timedelta
 from pathlib import Path
 
-from ..core.contracts import Source
+from ..core.contracts import Rect, Source
 from ..core.observing import Seen
 
 PRIVATE = re.compile(
@@ -56,12 +56,14 @@ class Windows:
     def look(self) -> Seen:
         window = wintypes.HWND(self._user.GetForegroundWindow())
         app, title = self._names(window)
-        if private(app, title, self._words()):
+        hidden = private(app, title, self._words())
+        if hidden:
             app = title = ""
         state = self._state()
         locked = state == LOCKED
         full = not locked and (state in FULL_STATES or self._covers_monitor(window))
-        return Seen(app, title, self._idle(), full, locked)
+        box = None if hidden or full or locked else self._frame(window)
+        return Seen(app, title, self._idle(), full, locked, box)
 
     def is_private(self, source: Source) -> bool:
         """For a screen, any visible private window counts, on whichever monitor it is."""
@@ -127,11 +129,24 @@ class Windows:
         failed = self._shell.SHQueryUserNotificationState(ctypes.byref(state))
         return 0 if failed else state.value
 
-    def _covers_monitor(self, window: wintypes.HWND) -> bool:
-        """A borderless game or a video. The desktop itself does not count."""
+    def _frame(self, window: wintypes.HWND) -> Rect | None:
+        """Where the user sees the window, without its invisible border (v1)."""
+        if self._is_desktop(window) or self._user.IsZoomed(window) or self._user.IsIconic(window):
+            return None
+        box = wintypes.RECT()
+        if self._dwm.DwmGetWindowAttribute(window, 9, ctypes.byref(box), ctypes.sizeof(box)):
+            return None
+        width, height = box.right - box.left, box.bottom - box.top
+        return Rect(x=box.left, y=box.top, width=width, height=height)
+
+    def _is_desktop(self, window: wintypes.HWND) -> bool:
         name = ctypes.create_unicode_buffer(64)
         self._user.GetClassNameW(window, name, 64)
-        if name.value in DESKTOP:
+        return name.value in DESKTOP
+
+    def _covers_monitor(self, window: wintypes.HWND) -> bool:
+        """A borderless game or a video. The desktop itself does not count."""
+        if self._is_desktop(window):
             return False
 
         class MonitorInfo(ctypes.Structure):

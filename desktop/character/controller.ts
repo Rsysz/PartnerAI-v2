@@ -13,6 +13,7 @@ export interface Player {
   readonly worn: readonly string[];
   play(name: string): boolean;
   stop(): void;
+  walk(way: -1 | 0 | 1): void;
   busy(): boolean;
   /** An unknown emotion keeps the original face. */
   face(emotion: string): void;
@@ -46,6 +47,7 @@ export class Controller {
   private direct = false;
   private talking = false;
   private still = false;
+  private walking = false;
   private quietSince = 0;
   private nextPastime: number;
   private now = 0;
@@ -117,6 +119,13 @@ export class Controller {
     this.feel('calm');
   }
 
+  /** Only her legs are busy, so she can still wave or talk on the way. */
+  walk(way: -1 | 0 | 1): void {
+    if (this.walking && !way) this.rest();
+    this.walking = way !== 0;
+    this.player.walk(way);
+  }
+
   /** No pastimes while the user concentrates. */
   keepStill(on: boolean): void {
     this.still = on;
@@ -129,7 +138,7 @@ export class Controller {
     if (this.emotion !== 'calm' && this.now - this.quietSince > CALM_AFTER) this.feel('calm');
     if (this.player.busy()) return;
     this.direct = false;
-    if (this.still || this.now < this.nextPastime) return;
+    if (this.still || this.walking || this.now < this.nextPastime) return;
     const known = PASTIMES.filter((name) => this.player.abilities.animations.includes(name));
     const pick = known[Math.floor(this.random() * known.length)];
     if (pick) this.play(pick);

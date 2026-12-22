@@ -5,7 +5,7 @@
 import type {Abilities, Bundle, FromChat, FromPet, ToChat, ToPet} from './bridge';
 import {Casting} from './character/casting';
 import type {
-  Activity, FromDesktop, Settings, Source, TaskControl, TaskView, ToDesktop,
+  Activity, FromDesktop, Rect, Settings, Source, TaskControl, TaskView, ToDesktop,
 } from './contracts';
 import {Conversation} from './input/conversation';
 import {Listening} from './input/listening';
@@ -13,6 +13,7 @@ import {Questions} from './input/questions';
 import {Sources} from './input/sources';
 import type {Saved} from './shell/store';
 import {Supervisor, type Host} from './shell/supervisor';
+import type {Attention} from './shell/wander';
 
 const STATUS: Record<Activity['state'], string> = {
   idle: '',
@@ -31,6 +32,8 @@ export interface Parts {
   appear(): void;
   /** Step aside while the user concentrates, and come back. */
   aside(on: boolean): void;
+  /** An omitted box is unchanged. Null means there is no ledge. */
+  wander(attention: Attention, box?: Rect | null): void;
   capture(source: Source): Promise<string | null>;
   versions(): Promise<string[]>;
   read(version: string): Promise<Bundle>;
@@ -47,8 +50,10 @@ export class Desk {
   private readonly casting: Casting;
   private readonly conversation: Conversation;
   private readonly input: Listening;
+  private preview: string | null = null;
   private ready = false;
   private readonly questions: Questions;
+  private asking = false;
   private activity: Activity['state'] = 'idle';
   private endFocus: (() => void) | null = null;
 
@@ -73,6 +78,8 @@ export class Desk {
     });
     this.questions = new Questions({
       show: (question) => {
+        this.asking = question !== null;
+        this.wander();
         if (question) parts.appear();
         pet({type: 'ask', question});
       },
@@ -139,10 +146,14 @@ export class Desk {
   fromChat(message: FromChat): void {
     switch (message.type) {
       case 'ready':
-        this.parts.chat({type: 'lines', lines: this.conversation.lines});
+        this.preview = null;
+        this.showLines();
         return this.status();
+      case 'preview':
+        this.preview = message.image;
+        return;
       case 'say':
-        return this.say(message.text);
+        return this.say(message.text, false, message.image);
       case 'listen':
         return this.listen();
       case 'stop':
@@ -185,10 +196,12 @@ export class Desk {
     void this.casting.refresh();
   }
 
-  set(change: Partial<Pick<Saved, 'observe' | 'speakFirst' | 'speakAloud' | 'permissions' | 'onTop'>>): void {
+  set(change: Partial<Pick<Saved,
+    'observe' | 'speakFirst' | 'speakAloud' | 'permissions' | 'onTop' | 'wander'>>): void {
     Object.assign(this.parts.store.saved, change);
     this.parts.store.save();
-    this.agent.send(this.settings);
+    if (change.wander !== undefined) this.wander();
+    if (Object.keys(change).some((key) => key !== 'wander')) this.agent.send(this.settings);
   }
 
   /** Null ends it early. */
@@ -217,13 +230,18 @@ export class Desk {
 
   // ── Turns ──
 
-  private say(text: string, spoken = false): void {
-    const input = this.conversation.say(text, spoken);
+  private say(text: string, spoken: boolean, image = this.preview): void {
+    const input = this.conversation.say(text, spoken, image);
     if (!input) return;
+    this.preview = null;
     if (this.activity === 'speaking') this.activity = 'idle';
     this.parts.pet({type: 'begin'});
     this.agent.say(input);
     this.status();
+  }
+
+  private showLines(): void {
+    this.parts.chat({type: 'lines', lines: this.conversation.lines});
   }
 
   private stop(): void {
@@ -245,8 +263,13 @@ export class Desk {
     return this.conversation.busy || this.activity === 'speaking';
   }
 
+  private wander(box?: Rect | null): void {
+    this.parts.wander({busy: this.busy, microphone: this.microphone, question: this.asking}, box);
+  }
+
   private status(): void {
     this.input.setBusy(this.busy);
+    this.wander();
     const text = this.agent.starting ? '正在啟動…' : this.input.status ?? STATUS[this.activity];
     this.parts.chat({type: 'status', text, busy: this.busy, listening: this.listening});
   }
@@ -255,6 +278,8 @@ export class Desk {
 
   private take(message: ToDesktop): void {
     switch (message.type) {
+      case 'FrontWindow':
+        return this.wander(message.box);
       case 'Transcript':
         return this.input.transcript(message);
       case 'TurnOpened':
@@ -292,12 +317,14 @@ export class Desk {
         return;
       case 'Ready':
         this.ready = true;
+        if (this.conversation.earlier(message.said)) this.showLines();
         return this.status();
     }
   }
 
   private lost(kept: boolean): void {
     this.ready = false;
+    this.wander(null);
     this.input.end();
     if (kept) this.conversation.restarted();
     else this.conversation.giveUp();

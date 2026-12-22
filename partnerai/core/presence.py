@@ -66,6 +66,11 @@ class Initiative:
         limit = self._now() - REMEMBER
         self._spoken = {k: at for k, at in self._spoken.items() if at > limit}
 
+    def known(self) -> list[Spoke | Presence]:
+        """What `heard` needs to go on after a restart. On MUSE every call is a new program."""
+        spoken = [Spoke(topic=t, side=side, at=at) for (t, side), at in self._spoken.items()]
+        return [*spoken, self._presence] if self._presence else [*spoken]
+
     def already(self, topic: str, within: timedelta, *, over_there: bool = False) -> bool:
         """Somebody brought this up recently, or only the other side did."""
         limit = self._now() - within

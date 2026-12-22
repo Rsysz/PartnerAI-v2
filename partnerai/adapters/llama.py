@@ -187,6 +187,9 @@ class LlamaServer:
                     headers[name.lower()] = value.strip().lower()
             chunks = _body(reader, headers.get("transfer-encoding") == "chunked")
             if len(status) < 2 or status[1] != b"200":
+                # The server can repeat part of the request in its explanation.
+                if b"data:image/jpeg;base64," in data:
+                    raise ConnectionError(f"the model rejected the picture: {status[1:2]}")
                 problem = b"".join([part async for part in chunks])[:300]
                 raise ConnectionError(f"{status[1:2]} {problem.decode('utf-8', 'replace')}")
             async for part in chunks:

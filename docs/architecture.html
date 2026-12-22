@@ -94,7 +94,7 @@ footer{margin:14px 2px 0;color:#a9bcd1;font-size:14px}
 <div class="map fit">
 <div id="system-map" class="sheet" hidden><svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1360" viewBox="0 0 1600 1360" role="group" aria-labelledby="system-title system-description">
 <title id="system-title">PartnerAI v2 | MUSE and the local agent</title>
-<desc id="system-description">MUSE and the local PC each have an agent, a PartnerAI endpoint, a skill and tools. The two endpoints exchange tasks, memory and presence through shared interfaces. Messages travel over a direct link that MUSE opens, or wait in a relay until the other side runs. The PC does not open connections to MUSE. A skill contract says which side runs each skill. Dashed lines are planned or not connected yet. A panel lists the five decisions of 22 December 2026.</desc>
+<desc id="system-description">MUSE and the local PC each have an agent, a PartnerAI endpoint, a skill and tools. The two endpoints exchange tasks, memory and presence through shared interfaces. Messages travel over a direct link that MUSE opens. An optional relay keeps them while the two are never on together. The PC does not open connections to MUSE. A skill contract says which side runs each skill. Dashed lines are planned or not connected yet. A panel lists the five decisions of 22 December 2026.</desc>
 <defs>
 <style>
 text{font-family:Arial,"Segoe UI",sans-serif;fill:#f0f5fd}
@@ -157,7 +157,7 @@ text{font-family:Arial,"Segoe UI",sans-serif;fill:#f0f5fd}
 <rect x="72" y="360.5" width="45" height="27" rx="7" fill="#c9abff" stroke="none" stroke-width="1"/>
 <text class="en" x="95.2" y="379.4" text-anchor="middle" style="fill:#091320;font-size:15px">M3</text>
 <text class="label" x="130" y="381" style="font-size:23px">PartnerAI Skill</text>
-<text class="body" x="73" y="407" style="font-size:17px">The MUSE half. A schedule checks the relay.</text>
+<text class="body" x="73" y="407" style="font-size:17px">The MUSE half. A schedule asks the PC for news.</text>
 <g data-box="">
 <rect x="68" y="422" width="404" height="104" rx="10" fill="#1b293b" stroke="#33475f" stroke-width="1.2"/>
 <text class="label" x="82" y="450" style="font-size:18px">Task journal</text>
@@ -230,6 +230,8 @@ text{font-family:Arial,"Segoe UI",sans-serif;fill:#f0f5fd}
 <text class="label" x="660" y="567" style="font-size:21px">Memory exchange</text>
 <rect x="964" y="551" width="36" height="23" rx="6" fill="none" stroke="#a7bed6" stroke-width="1.5" data-pill=""/>
 <text class="cap" x="982" y="567.5" text-anchor="middle" style="fill:#a7bed6;font-size:14px">T2</text>
+<rect x="921" y="551" width="36" height="23" rx="6" fill="none" stroke="#a7bed6" stroke-width="1.5" data-pill=""/>
+<text class="cap" x="939" y="567.5" text-anchor="middle" style="fill:#a7bed6;font-size:14px">T1</text>
 <text class="body" x="603" y="591" style="font-size:17px">Either side can correct or withdraw a fact.</text>
 <text class="body" x="603" y="612" style="font-size:17px">Each agent interprets experiences itself.</text>
 <text class="example" x="603" y="633" style="fill:#85bbff;font-size:16px">“Interview on Friday”  ·  “First rig done”</text>
@@ -295,7 +297,7 @@ text{font-family:Arial,"Segoe UI",sans-serif;fill:#f0f5fd}
 <rect x="602" y="852.5" width="45" height="27" rx="7" fill="#a7bed6" stroke="none" stroke-width="1"/>
 <text class="en" x="625.2" y="871.4" text-anchor="middle" style="fill:#091320;font-size:15px">T1</text>
 <text class="label" x="660" y="873" style="font-size:19px">Direct link</text>
-<text class="body" x="603" y="894" style="font-size:16px">MUSE opens it while the PC is awake.</text>
+<text class="body" x="603" y="894" style="font-size:16px">MUSE opens it and collects what waits.</text>
 <text class="example" x="603" y="913" style="fill:#a7bed6;font-size:15px">WebSocket over Tailscale  ·  tested on loopback</text>
 </g>
 <g id="system-T2" data-node="T2" data-status="partly">
@@ -303,7 +305,7 @@ text{font-family:Arial,"Segoe UI",sans-serif;fill:#f0f5fd}
 <rect x="602" y="937.5" width="45" height="27" rx="7" fill="#a7bed6" stroke="none" stroke-width="1"/>
 <text class="en" x="625.2" y="956.4" text-anchor="middle" style="fill:#091320;font-size:15px">T2</text>
 <text class="label" x="660" y="958" style="font-size:19px">Relay</text>
-<text class="body" x="603" y="979" style="font-size:16px">Keeps messages until the other side runs.</text>
+<text class="body" x="603" y="979" style="font-size:16px">Optional. Keeps messages in between.</text>
 <text class="example" x="603" y="998" style="fill:#a7bed6;font-size:15px">Two GitHub branches  ·  tested with local git</text>
 </g>
 <g id="system-T3" data-node="T3" data-status="partly">
@@ -376,9 +378,9 @@ text{font-family:Arial,"Segoe UI",sans-serif;fill:#f0f5fd}
 <rect x="948" y="1126" width="620" height="184" rx="18" fill="#111d2d" stroke="none" stroke-width="1"/>
 <text class="en" x="972" y="1156" style="fill:#9ddcdc;font-size:14.5px">DECISIONS</text>
 <text class="label" x="972" y="1185" style="font-size:16.5px">Requests</text>
-<text class="body" x="1084" y="1185" style="font-size:16px">A MUSE schedule checks the relay, more than twice a day</text>
-<text class="label" x="972" y="1212" style="font-size:16.5px">Relay</text>
-<text class="body" x="1084" y="1212" style="font-size:16px">Two branches of a private GitHub repository</text>
+<text class="body" x="1084" y="1185" style="font-size:16px">A MUSE schedule asks the PC every 30 minutes</text>
+<text class="label" x="972" y="1212" style="font-size:16.5px">Route</text>
+<text class="body" x="1084" y="1212" style="font-size:16px">Tailscale is enough, the GitHub relay is optional</text>
 <text class="label" x="972" y="1239" style="font-size:16.5px">Corrections</text>
 <text class="body" x="1084" y="1239" style="font-size:16px">Both sides: to-dos, rules, follow-ups and deletions</text>
 <text class="label" x="972" y="1266" style="font-size:16.5px">Sharing</text>
@@ -487,7 +489,7 @@ text{font-family:Arial,"Segoe UI",sans-serif;fill:#f0f5fd}
 <rect x="110" y="965.5" width="45" height="27" rx="7" fill="#ff93aa" stroke="none" stroke-width="1"/>
 <text class="en" x="133.2" y="984.4" text-anchor="middle" style="fill:#091320;font-size:15px">P5</text>
 <text class="label" x="168" y="986" style="font-size:21px">Events &amp; timers</text>
-<text class="body" x="111" y="1011" style="font-size:17px">Notices a new or full-screen program.</text>
+<text class="body" x="111" y="1011" style="font-size:17px">Notices programs that start or end.</text>
 <text class="body" x="111" y="1033" style="font-size:17px">Keeps reminders without a loaded model.</text>
 <text class="example" x="111" y="1058" style="fill:#ff93aa;font-size:16px">“Your tea is ready” in 3 minutes</text>
 </g>
@@ -496,7 +498,7 @@ text{font-family:Arial,"Segoe UI",sans-serif;fill:#f0f5fd}
 <rect x="600" y="200.5" width="45" height="27" rx="7" fill="#85bbff" stroke="none" stroke-width="1"/>
 <text class="en" x="623.2" y="219.4" text-anchor="middle" style="fill:#091320;font-size:15px">A4</text>
 <text class="label" x="658" y="221" style="font-size:21px">Window shell &amp; supervisor</text>
-<text class="body" x="1052" y="224">Places the pet window on a monitor and shows the tray menu.</text>
+<text class="body" x="1052" y="224">Shows the tray menu and lets her walk and stand on windows.</text>
 <text class="body" x="1052" y="250">Restarts Python after a crash and sends the open turn again.</text>
 <text class="example" x="601" y="258" style="fill:#85bbff;font-size:16px">Up to 3 restarts in 5 minutes</text>
 </g>
@@ -505,7 +507,7 @@ text{font-family:Arial,"Segoe UI",sans-serif;fill:#f0f5fd}
 <rect x="600" y="296.5" width="45" height="27" rx="7" fill="#85bbff" stroke="none" stroke-width="1"/>
 <text class="en" x="623.2" y="315.4" text-anchor="middle" style="fill:#091320;font-size:15px">A1</text>
 <text class="label" x="658" y="317" style="font-size:21px">Desktop input</text>
-<text class="body" x="601" y="342" style="font-size:17px">Takes text, voice and approvals.</text>
+<text class="body" x="601" y="342" style="font-size:17px">Takes text, voice, pictures and approvals.</text>
 <text class="body" x="601" y="364" style="font-size:17px">Owns source grants. Cancels at once.</text>
 <text class="example" x="601" y="389" style="fill:#85bbff;font-size:16px">Electron  ·  desktopCapturer</text>
 </g>
@@ -583,8 +585,8 @@ text{font-family:Arial,"Segoe UI",sans-serif;fill:#f0f5fd}
 <text class="cap" x="1270" y="785.5" text-anchor="middle" style="fill:#54dfc5;font-size:14px">B5</text>
 <text class="body" x="1000" y="812" style="font-size:17px">Keeps private history and mood.</text>
 <text class="body" x="1000" y="834" style="font-size:17px">Shares by fixed rules or asks first.</text>
-<text class="body" x="1000" y="856" style="font-size:17px">Later: finds related memories.</text>
-<text class="example" x="1000" y="881" style="fill:#54dfc5;font-size:16px">Qwen3-Embedding-0.6B</text>
+<text class="body" x="1000" y="856" style="font-size:17px">Finds what he mentions again.</text>
+<text class="example" x="1000" y="881" style="fill:#54dfc5;font-size:16px">SQLite  ·  rare words, then the model</text>
 </g>
 <g id="local-B6" data-node="B6" data-status="built">
 <rect x="1380" y="756" width="366" height="140" rx="14" fill="#151f2e" stroke="#40546c" stroke-width="1.4"/>
@@ -940,10 +942,10 @@ text{font-family:Arial,"Segoe UI",sans-serif;fill:#f0f5fd}
    "test": "tests/test_muse.py: the first call asks for a range, the second one hands in the entries and sends the answer. A refused calendar becomes a reason."
   },
   "M3": {
-   "intro": "The MUSE half of the shared interfaces. It keeps a task journal, the shared records and a log of what MUSE already told the user. Nothing has to stay running there. The MUSE agent calls one program, which exchanges messages, does what it can and prints a report.",
-   "today": "partnerai/muse.py has the commands sync, play, say, note, change, drop, answer and calendar. It uses the same endpoint code as the PC and was tested on this PC with real git branches and a real WebSocket.",
-   "next": "Write the Skill text and the schedule, install both on MUSE, and check there whether git and the way out through the proxy work. Rules from the PC apply only while the Skill is active, so a normal MUSE chat may not follow them.",
-   "decide": "MUSE collects waiting requests with one of its schedules, and every chat that uses the Skill checks the relay too. With only the two daily schedules from v1, a question from the PC could wait more than twelve hours, so this needs an extra schedule. Choose its interval after measuring a few runs on MUSE. A program that stays on would answer faster, but Meta does not say whether a program may keep listening there.",
+   "intro": "The MUSE half of the shared interfaces. It keeps a task journal, the shared records and a log of what either side already told the user. Nothing has to stay running there. The MUSE agent calls one program, which exchanges messages, does what it can and prints a report.",
+   "today": "partnerai/muse.py has the commands sync, play, say, note, change, drop, told, answer and calendar. It uses the same endpoint code as the PC and was tested on this PC with a real WebSocket, also through a proxy, and with real git branches. muse/SKILL.md tells the agent how to read the report and what its two schedules do. npm run skill packs everything for MUSE into one file.",
+   "next": "Install the Skill on MUSE and check there whether Python 3.12 is available and the WebSocket passes MUSE’s proxy. Rules from the PC apply only while the Skill is active, so a normal MUSE chat may not follow them.",
+   "decide": "MUSE collects what waits on the PC with one of its schedules, and every chat that uses the Skill does the same. With only the two daily schedules from v1, a question from the PC could wait more than twelve hours, so there is an extra one every 30 minutes during the day. Adjust the interval after measuring a few runs on MUSE. A program that stays on would answer faster, but Meta does not say whether a program may keep listening there.",
    "boundary": "Keep data only in the Skill’s own folder. Do not touch SOUL.md or MEMORY.md. Use MUSE tools for account data and never store credentials.",
    "messages": "Hello comes first and compares the protocol, the skill catalog and the shared records. Then X1, X2 and X3 follow.",
    "reuse": "publish and update from link.py. The two schedules in skills/proactive.md still have to be adapted.",
@@ -995,42 +997,43 @@ text{font-family:Arial,"Segoe UI",sans-serif;fill:#f0f5fd}
   },
   "X3": {
    "intro": "Both sides know whether the user is at the PC and who has already spoken. One side starts the conversation and the other does not repeat it.",
-   "today": "The PC reports active, full screen or away once the new state has lasted a minute. A locked PC counts as away. Each side also reports which topic it raised on its own.",
-   "next": "The Skill text has to tell MUSE to look at this before a schedule sends small talk.",
+   "today": "The PC reports active, full screen or away once the new state has lasted a minute. A locked PC counts as away. Each side also reports which topic it raised on its own. MUSE’s report lists the to-dos of the day that nobody has mentioned yet.",
+   "next": "See on MUSE whether its agent follows the Skill text here.",
    "boundary": "Share the state and the topic. Never include a program name or a window title.",
    "messages": "Presence (place, since, seen_at) and Spoke (topic, side, at).",
    "reuse": "where() from link.py, the sent records from partner.py and the one-minute delay from home.py.",
    "test": "tests/test_records.py: a topic that one side raised is known on the other. A report older than twelve minutes says nothing about now."
   },
   "T1": {
-   "intro": "The fast route while the PC is awake. MUSE always opens the connection.",
-   "today": "The PC listens on its Tailscale address and accepts only the device named in config.toml. Without this setting it stays closed. Several messages can cross at once, and after a drop both sides ask for the state of open tasks.",
+   "intro": "The main route. MUSE always opens the connection, and whatever waited on either side crosses at once.",
+   "today": "The PC listens on its Tailscale address and accepts only the device named in config.toml. Without this setting it stays closed. MUSE stays connected until nothing more arrives for two seconds. After a drop both sides ask for the state of open tasks. When the PC is off, messages stay on the side that wrote them until the next call.",
    "next": "Try it on the real Tailscale network, with MUSE coming through its proxy.",
+   "decide": "Tailscale alone is enough. The addresses of the PC and the Mac are in the Skill’s config.toml.",
    "boundary": "The transport proves who is calling and moves messages. X1 decides what a message may do. Sentinel controls every connection that leaves MUSE, so the user approves this address there once.",
    "reuse": "The direct server and the device check from link.py.",
    "test": "tests/test_routes.py: requests cross in both directions at the same time, and a dropped connection loses nothing. One test uses a real WebSocket on this PC."
   },
   "T2": {
-   "intro": "Keeps messages for a side that is not running. The PC leaves a request here and MUSE collects it the next time it runs.",
+   "intro": "Optional. Keeps messages for a side that is not running. It only helps if MUSE’s schedules and the PC are never on at the same time.",
    "today": "Each side writes one file on its own branch of a private git repository and only reads the other branch. The PC looks every 30 seconds and writes only when something changed. Without an address in config.toml it stays closed.",
-   "next": "MUSE still has the Skill of v1, which writes to the branch box-muse. v2 refuses to overwrite such a mailbox, so choose other names until the new Skill is installed.",
-   "decide": "Keep the two GitHub branches, because both sides already reach them. Shared text passes through that private repository.",
+   "next": "Nothing for now. On MUSE v1 found no token that git could use, so there the relay would first need GitHub’s web interface.",
+   "decide": "Leave it closed as long as Tailscale works. With a relay, shared text passes through a private GitHub repository. v2 refuses to overwrite the mailbox of v1, so the branches need other names.",
    "boundary": "Each side writes its own box and only reads the other one. Message IDs make a second delivery harmless. An address that holds a token never appears in a message.",
    "reuse": "The mailbox cases from link.py and test_link.py, including the check that skips an unchanged box.",
    "test": "tests/test_routes.py: the task runs once even if the PC starts twice. With a real git repository on this PC, the box of v1 is left alone."
   },
   "T3": {
    "intro": "An always-on Mac tells MUSE whether the PC is awake and can wake it before a direct connection.",
-   "today": "The MUSE half asks the Mac and lets it wake the PC when a task needs it. gate/gate.py is the program for the Mac and needs nothing but its Python. If gate.json names the wrong port, waking takes 90 seconds longer, and v2 then uses the address from the relay.",
+   "today": "The MUSE half asks the Mac and lets it wake the PC when a task needs it. gate/gate.py is the program for the Mac and needs nothing but its Python. If gate.json names the wrong port, waking takes 90 seconds longer, and v2 then uses the address that it knows.",
    "next": "Try it with the real Mac.",
    "boundary": "It reports a state and sends a wake signal. It carries no tasks, records or credentials.",
    "reuse": "gate.py behaves as before, so the copy that already runs on the Mac works too. The wake command from link.py was rewritten.",
-   "test": "tests/test_muse.py with a stand-in for the Mac: a PC that stays asleep is reported and the request waits. The next call wakes it, and the game runs once, also when the Mac only sees that the PC is on."
+   "test": "tests/test_muse.py with a stand-in for the Mac: a PC that stays asleep is reported and the request waits. The next call wakes it, and the game runs once, also when the Mac only sees that the PC is on. A schedule without a task lets the PC sleep."
   },
   "L1": {
    "intro": "The PC accepts desktop requests, observes permitted sources on its own initiative and runs tasks delegated by MUSE.",
    "today": "The local model answers. Fixed rules carry out clear requests such as a reminder or a to-do. For a skill the model only decides whether the sentence really asks for it, and the program works out the inputs. An answer from MUSE may arrive much later.",
-   "next": "Voice, pictures and desktop tools.",
+   "next": "Desktop tools.",
    "boundary": "Route local skills to their owner and MUSE skills through X1. Keep conversation turns independent of long-running tasks. See Local runtime for the detailed flow.",
    "reuse": "The conversation settings from chat.py and the reminder rules from hands.py, without Home.",
    "test": "tests/test_turns.py: a local game starts and words control it. Without MUSE the calendar is refused at once, with the reason."
@@ -1038,7 +1041,7 @@ text{font-family:Arial,"Segoe UI",sans-serif;fill:#f0f5fd}
   "L2": {
    "intro": "Skills use small local services for input, inference, authorized actions and presentation.",
    "today": "P2 reads granted sources, B5 runs the models, B6 checks actions and A3 draws the character. Local runtime shows each of them.",
-   "next": "Sound, pictures and more tools.",
+   "next": "More tools.",
    "boundary": "P2 checks source grants, B5 routes inference and B6 guards actions. Device handles and GPU scheduling stay out of skill code.",
    "reuse": "v1 did all of this inside chat.py, local.py and home.py.",
    "test": "tests/test_app.py puts all parts together with simulated devices. tests/test_tasks.py: without the permission for games, no move happens."
@@ -1084,17 +1087,17 @@ text{font-family:Arial,"Segoe UI",sans-serif;fill:#f0f5fd}
   },
   "P5": {
    "intro": "Collects what happens without asking a model: another program in front, a full-screen game, a reminder that is due or a remark from a running task.",
-   "today": "Reminders are saved in SQLite and ring without a model, also after a restart. Once a second the program looks at the window in front. A new program wakes P1 early. After five seconds of full screen, B5 frees the GPU.",
-   "next": "Page events from the browser, a program that the user wants watched until it ends, and the list of programs that need the GPU.",
+   "today": "Reminders are saved in SQLite and ring without a model, also after a restart. Once a second the program looks at the window in front. A new program wakes P1 early. After five seconds of full screen, B5 frees the GPU. The skill program.watch waits for a program or a download to end and tells him how it went, also after a restart. Of a command line it keeps only the program and at most two words that look like a file or a subcommand.",
+   "next": "Page events from the browser and the list of programs that need the GPU.",
    "boundary": "An event only says that something changed. Reading the content still goes through P2, its grant and the private list.",
    "messages": "Calls inside Python. Nothing crosses to another process.",
    "reuse": "The timers from hands.py and the full-screen check from home.py.",
-   "test": "tests/test_policy.py: a reminder rings once on time, also after a restart. tests/test_app.py: a locked PC is nobody at home and not a game."
+   "test": "tests/test_policy.py: a reminder rings once on time, also after a restart. tests/test_app.py: a locked PC is nobody at home and not a game. tests/test_watching.py: a process ID that was used again is never mistaken for the program."
   },
   "A1": {
    "intro": "Handle direct input, desktop controls, source permissions and immediate cancellation.",
-   "today": "The chat window takes typed text, and Esc stops a reply. The microphone opens only when he starts a voice chat, sends each sentence after a second of silence and closes while she speaks. The tray menu lists what she may look at. A question appears above her head with the exact action or record. Its buttons wait 0.6 seconds, so a click meant for something else does not answer it.",
-   "next": "Pictures in the chat and “look at my screen”.",
+   "today": "The chat window takes typed text and pictures, and Esc stops a reply. A picture is turned upright and made smaller there, and he sees it before it is sent. The microphone opens only when he starts a voice chat, sends each sentence after a second of silence and closes while she speaks. The tray menu lists what she may look at. A question appears above her head with the exact action or record. Its buttons wait 0.6 seconds, so a click meant for something else does not answer it.",
+   "next": "“Look at my screen”.",
    "boundary": "Create a turn ID for user input. Route clicks locally to A2. Read only a source with a current grant. A window grant ends when the window closes or the program ends.",
    "messages": "UserInput, Recording, Cancel, SourceGrants, Settings, Sample, ApprovalAnswer, TaskControl and Touched.",
    "reuse": "Input handling and window capture from pet/main.js.",
@@ -1118,23 +1121,21 @@ text{font-family:Arial,"Segoe UI",sans-serif;fill:#f0f5fd}
   },
   "A4": {
    "intro": "Owns the windows and keeps the Python process alive. The character stays on screen while Python restarts.",
-   "today": "A transparent window that lets the mouse through beside her body, the tray menu, the chat window and several monitors. After a crash Python starts again and gets the open sentence once more. After three restarts in five minutes it waits until the user writes.",
-   "next": "Walking and sitting on windows.",
+   "today": "A transparent window that lets the mouse through beside her body, the tray menu, the chat window and several monitors. Now and then she takes a few steps or stands on the window in front, never farther than 240 pixels from the place where he put her. Whatever he does stops her. After a crash Python starts again and gets the open sentence once more. After three restarts in five minutes it waits until the user writes.",
    "boundary": "Only this module starts or stops the Python process. It keeps the open sentence until its answer arrives and stores nothing else from the conversation.",
    "reuse": "The window, tray and restart rules from pet/main.js. A message that crashes Python twice is still dropped.",
-   "test": "desktop/tests/supervisor.test.ts simulates the crashes. tests/test_desktop.py does it with the real program and also drags, clicks and hides her."
+   "test": "desktop/tests/supervisor.test.ts simulates the crashes. tests/test_desktop.py does it with the real program and also drags, clicks and hides her, and lets her walk. desktop/tests/wander.test.ts simulates a whole day."
   },
   "B1": {
    "intro": "Normalize user input and approved proposals while preserving their origins.",
-   "today": "Every line from the desktop is checked against the shared schema. User input and proposals enter B2 through two separate functions. Rules read clear requests, such as a reminder or a to-do, and the program calculates the dates. A recording becomes text on the CPU and then takes the way of typed text.",
-   "next": "Temporary pictures.",
+   "today": "Every line from the desktop is checked against the shared schema. User input and proposals enter B2 through two separate functions. Rules read clear requests, such as a reminder or a to-do, and the program calculates the dates. A recording becomes text on the CPU and then takes the way of typed text. A picture goes to the model for this one answer and is stored nowhere.",
    "boundary": "Keep a proposal distinct from a user command. Forward cancellations at once.",
    "reuse": "The timer rules from hands.py and the speech recognition model from local.py.",
    "test": "tests/test_intents.py and tests/test_words.py: “twenty minutes from now”, “half past three” and “next Wednesday” in Chinese, and sentences that only look like a request."
   },
   "B2": {
    "intro": "Own the lifecycle of each interaction, including cancellation and output order.",
-   "today": "One turn at a time, and the user can cut in. Skills and clothes are decided and carried out before the model writes, so her words fit what happened. A turn of her own is announced first and opens only when there is something to show.",
+   "today": "One turn at a time, and the user can cut in. Skills and clothes are decided and carried out before the model writes, so her words fit what happened. A turn of her own is announced first and opens only when there is something to show. When he shows a picture, she first writes down what is in it. These words stay in the conversation, so his next question about it has an answer.",
    "boundary": "Accept or decline proposals. Only accepted proposals get a new turn ID. User input takes priority. Send named cues to A2 and reply content to B3.",
    "messages": "TurnOpened, CharacterCue, Reply and Notice.",
    "reuse": "The prompt rules from chat.py. Asked inside the reply, the model was right about skills in 42 of 78 sentences. Asked separately, it was right in 41 of 42.",
@@ -1150,11 +1151,12 @@ text{font-family:Arial,"Segoe UI",sans-serif;fill:#f0f5fd}
   },
   "B4": {
    "intro": "The local agent develops its own voice and mood over time. B4 separates private history from events eligible for X2.",
-   "today": "The conversation and her mood stay in SQLite on this PC and survive a restart. For a reply the model sees about the last 20 messages, the open to-dos, the known facts and the rules.",
-   "next": "Summarize and search older conversations, and take over the memory of v1.",
+   "today": "The conversation and her mood stay in SQLite on this PC and survive a restart. For a reply the model sees about the last 20 messages, the open to-dos, the known facts and the rules. When he mentions the past, core/recall.py looks for the moment in the whole conversation, and the model decides whether it is the one that he means.",
+   "next": "Summarize older conversations, and take over the memory of v1.",
+   "decide": "No embedding model. On invented conversations it found no more than rare words together with a few similar words from the dialogue model, and unrelated sentences scored just as high.",
    "boundary": "A shared record adds context without replacing the local persona. The conversation is never sent, and observations are never saved.",
-   "reuse": "The mood rule from v1. Embedding queries from embed.py are still to come.",
-   "test": "tests/test_database.py: everything survives a restart, and a file from a newer version is left alone."
+   "reuse": "The mood rule from v1, and from chat.py the search for rare pairs of characters.",
+   "test": "tests/test_database.py: everything survives a restart, and a file from a newer version is left alone. tests/test_recall.py: the rarest words lead to the moment."
   },
   "B5": {
    "intro": "Route each request to a model adapter and schedule access to local compute.",
@@ -1243,8 +1245,12 @@ text{font-family:Arial,"Segoe UI",sans-serif;fill:#f0f5fd}
     "Send the milestone as an experience, with its record ID and origin."
    ],
    [
+    "T1",
+    "MUSE is not running, so the milestone waits on the PC. MUSE’s next schedule opens the direct link and collects it."
+   ],
+   [
     "T2",
-    "MUSE is not running, so the relay keeps the milestone until it is."
+    "If MUSE and the PC were never on together, an optional relay could keep the milestone in between. It is closed unless config.toml names a repository."
    ],
    [
     "M3",
@@ -1277,8 +1283,8 @@ text{font-family:Arial,"Segoe UI",sans-serif;fill:#f0f5fd}
     "Send the to-do with its ID, date and origin. To-dos are shared by a fixed rule, so no question is needed."
    ],
    [
-    "T2",
-    "The relay keeps the to-do until MUSE next runs."
+    "T1",
+    "The to-do waits on the PC until MUSE next runs and connects."
    ],
    [
     "M3",
@@ -1405,12 +1411,12 @@ text{font-family:Arial,"Segoe UI",sans-serif;fill:#f0f5fd}
     "Create a request with a task ID and this range. Ask only for titles and start times."
    ],
    [
-    "T2",
-    "MUSE is not running, so the request waits in the relay. The character says that the answer will follow later."
+    "T1",
+    "MUSE is not running, so the request waits on the PC. The character says that the answer will follow later."
    ],
    [
     "M3",
-    "The next MUSE schedule checks the relay and collects the request. A chat that uses the Skill does the same."
+    "The next MUSE schedule connects and collects the request. A chat that uses the Skill does the same."
    ],
    [
     "S1",
@@ -1596,7 +1602,7 @@ text{font-family:Arial,"Segoe UI",sans-serif;fill:#f0f5fd}
    ],
    [
     "B4",
-    "Planned: Qwen3-Embedding-0.6B can retrieve related memory entries locally. The turn can continue if semantic retrieval is unavailable."
+    "When the user mentions something from the past, Qwen3.5-9B adds a few similar words to the search and then decides which moment is meant. An embedding model did not do better."
    ],
    [
     "C1",
@@ -1626,7 +1632,7 @@ text{font-family:Arial,"Segoe UI",sans-serif;fill:#f0f5fd}
    ],
    [
     "B4",
-    "Return the recent conversation, the open to-dos and the rules. No image data is included."
+    "Return the recent conversation, the open to-dos and the rules. If the sentence were about the past, B4 would also look for that moment."
    ],
    [
     "B5",

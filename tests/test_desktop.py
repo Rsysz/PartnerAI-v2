@@ -27,8 +27,10 @@ RUNS = {
     "question": ["question"],
     "mouse": ["mouse", "next"],
     "voice": ["voice"],
+    "picture": ["picture", "album"],
     "publish": ["publish"],
     "talk": ["talk"],
+    "walk": ["walk"],
 }
 """What happens one after the other on the same data. The longest runs begin first."""
 AT_ONCE = 3

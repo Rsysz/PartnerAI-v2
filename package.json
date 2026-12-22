@@ -14,6 +14,7 @@
     "contracts": "uv run --locked python -m partnerai.schemas && node desktop/contracts.mjs",
     "build": "npm run check && node desktop/build.mjs",
     "character": "uv run --locked python -m partnerai.spine",
+    "skill": "uv run --locked python muse/pack.py",
     "docs": "node docs/diagrams/build.mjs",
     "docs:check": "npm run docs && node docs/diagrams/check.cjs"
   },

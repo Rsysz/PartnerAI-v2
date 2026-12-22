@@ -124,6 +124,8 @@ partner.listen((message) => {
     case 'still':
       still = message.on;
       return scene?.controller.keepStill(still);
+    case 'walk':
+      return scene?.controller.walk(message.way);
     case 'look':
       return void capture(message);
     case 'listen':

@@ -2,7 +2,7 @@
 const {deepEqual, equal, ok} = require('node:assert/strict');
 const {existsSync, readdirSync, readFileSync, writeFileSync} = require('node:fs');
 const {join} = require('node:path');
-const {nativeImage} = require('electron');
+const {nativeImage, screen} = require('electron');
 
 const COAT = '外套', ACCESSORIES = '配件';
 /** Her height in pixels at zoom 1. */
@@ -119,11 +119,75 @@ exports.mouse = async (t) => {
   writeFileSync(join(t.data, 'left.json'), JSON.stringify({place: pet.getBounds(), clothes: clothes(t)}));
 };
 
-/** The next start on the same data: as she was left. */
+/** The next start on the same data: as she was left, with the conversation in the chat. */
 exports.next = async (t) => {
   const left = JSON.parse(readFileSync(join(t.data, 'left.json'), 'utf8'));
   deepEqual({place: t.pet.getBounds(), clothes: clothes(t)}, left);
   deepEqual(left.clothes, [COAT, ACCESSORIES].sort());
+  deepEqual(await t.lines(), [['me', '嗨'], ['her', '收到「嗨」']]);
+};
+
+/** He gives her pictures in every way. She sees each one once, upright and small enough. */
+exports.picture = async (t) => {
+  /** `turned`: the camera was held upright, and only a mark in the file says so. */
+  const give = (how, width, height, turned = false) => t.inside(t.chat, `(${async (how, width, height, turned) => {
+    const canvas = Object.assign(document.createElement('canvas'), {width, height});
+    canvas.getContext('2d').fillRect(0, 0, width / 2, height);
+    let blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg'));
+    if (turned) {
+      const mark = [0xff, 0xe1, 0, 34, 0x45, 0x78, 0x69, 0x66, 0, 0, 0x4d, 0x4d, 0, 42, 0, 0, 0, 8,
+        0, 1, 1, 0x12, 0, 3, 0, 0, 0, 1, 0, 6, 0, 0, 0, 0, 0, 0];
+      blob = new Blob([blob.slice(0, 2), new Uint8Array(mark), blob.slice(2)], {type: 'image/jpeg'});
+    }
+    const data = new DataTransfer();
+    data.items.add(new File([blob], 'picture.jpg', {type: 'image/jpeg'}));
+    const about = {bubbles: true, cancelable: true};
+    document.querySelector('textarea').dispatchEvent(how === 'paste'
+      ? new ClipboardEvent('paste', {...about, clipboardData: data})
+      : new DragEvent('drop', {...about, dataTransfer: data}));
+  }})(...${JSON.stringify([how, width, height, turned])})`);
+  const size = (where) => t.inside(t.chat, `(() => {
+    const image = [...document.querySelectorAll('${where} img')].at(-1);
+    return image?.complete && image.checkVisibility() ? [image.naturalWidth, image.naturalHeight] : [];
+  })()`);
+  const waiting = (...wanted) => t.until(`the preview of ${wanted}`, async () =>
+    String(await size('#preview')) === String(wanted));
+
+  await give('paste', 3200, 1000);
+  await waiting(1600, 500);
+  await t.inside(t.chat, "document.querySelector('#remove').click()");
+  await waiting();
+  await t.write('');
+  deepEqual(await t.lines(), []);
+
+  await give('drop', 400, 300, true);
+  await waiting(300, 400);
+  deepEqual(await t.talk(''), [['me', '看看這張圖'], ['her', '收到「看看這張圖」']]);
+  deepEqual([await size('#preview'), await size('#log')], [[], [300, 400]]);
+
+  const tools = t.chat.webContents.debugger, file = join(t.data, 'photo.png');
+  writeFileSync(file, nativeImage.createFromBitmap(Buffer.alloc(80 * 60 * 4, 200), {width: 80, height: 60}).toPNG());
+  tools.attach();
+  tools.on('message', (_event, method, {backendNodeId}) => {
+    if (method !== 'Page.fileChooserOpened') return;
+    void tools.sendCommand('DOM.setFileInputFiles', {files: [file], backendNodeId});
+  });
+  await tools.sendCommand('Page.enable');
+  await tools.sendCommand('Page.setInterceptFileChooserDialog', {enabled: true});
+  await t.chat.webContents.executeJavaScript("document.querySelector('#choose').click()", true);
+  await waiting(80, 60);
+  await t.talk('這是什麼');
+  await t.talk('謝謝');
+};
+
+/** The next day the words are left, and what she saw. */
+exports.album = async (t) => {
+  deepEqual(await t.lines(), [
+    ['me', '看看這張圖（附了一張圖片：300 x 400）'], ['her', '收到「看看這張圖」'],
+    ['me', '這是什麼（附了一張圖片：80 x 60）'], ['her', '收到「這是什麼」'],
+    ['me', '謝謝'], ['her', '收到「謝謝」'],
+  ]);
+  equal(await t.inside(t.chat, "document.querySelectorAll('#log img').length"), 0);
 };
 
 /** She asks before a fact leaves the PC, and before anything without a permission happens. */
@@ -151,6 +215,51 @@ exports.question = async (t) => {
   t.choose('設定', '可以替我操作遊戲');
   await t.talk('再玩一局 game.play');
   await t.until('the end of the game', () => tasks().some((task) => task.includes('完成')), 60_000);
+};
+
+/** She strolls, stops when he speaks, and visits the window in front. Her home stays the same. */
+exports.walk = async (t) => {
+  const home = () => JSON.parse(readFileSync(join(t.data, 'desktop.json'), 'utf8')).foot;
+  t.choose('設定', '主動跟我說話');
+  const zero = await t.until('her place to be stored', home);
+  const way = () => t.sent.findLast(({type}) => type === 'walk')?.way ?? 0;
+  const arrived = (where) => t.until(`her at ${Object.values(where)}`, () => {
+    const {x, y} = t.foot();
+    return Math.abs(x - where.x) <= 1 && Math.abs(y - where.y) <= 1;
+  });
+
+  t.later(6);
+  await t.until('her first step', way);
+  const side = way();
+  await t.wait(500);
+  const from = t.foot().x, begin = performance.now();
+  await t.wait(1000);
+  const speed = side * (t.foot().x - from) / (performance.now() - begin) * 1000;
+  ok(Math.abs(speed - 0.095 * TALL) < 5, `${speed} pixels in a second`);
+
+  const interrupted = t.foot().x;
+  await t.talk('嗨');
+  equal(way(), 0);
+  const stopped = t.foot();
+  ok(side * (stopped.x - interrupted) < 0.095 * TALL, 'she went on while he spoke');
+  await t.wait(400);
+  deepEqual(t.foot(), stopped);
+  deepEqual(home(), zero);
+
+  const box = {x: Math.round(zero.x) - 200, y: Math.round(zero.y) - 130, width: 400, height: 120};
+  t.python({type: 'FrontWindow', box: screen.dipToScreenRect(null, box)});
+  await t.wait(300);
+  t.later(12);
+  await arrived({x: t.foot().x, y: box.y});
+  deepEqual(home(), zero);
+  t.python({type: 'FrontWindow', box: null});
+  await arrived(zero);
+
+  t.choose('設定', '到處走走');
+  t.later(60);
+  await t.wait(600);
+  deepEqual([way(), home()], [0, zero]);
+  await arrived(zero);
 };
 
 /** She is heard, he cuts in, and then they talk without the keyboard. */

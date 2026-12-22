@@ -5,7 +5,7 @@ import json
 import re
 import socket
 from contextlib import AsyncExitStack, asynccontextmanager
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
 
@@ -18,8 +18,10 @@ from partnerai.core.contracts import (
     ApprovalAnswer,
     ApprovalRequest,
     Envelope,
+    Presence,
     dump,
 )
+from partnerai.core.observing import Seen
 from partnerai.muse import HandedIn, Muse, Reading, arguments, call
 from partnerai.skills.calendar import CalendarInputs, Event
 from tests.bench import Side
@@ -40,13 +42,13 @@ class Phone:
         database = Database(self.folder / "muse.db")
         muse = Muse(
             database, HandedIn(reading), now=self.clock, agreed=agreed,
-            new_id=lambda: f"m-{next(self.numbers)}",
+            zone=timezone(timedelta(hours=8)), new_id=lambda: f"m-{next(self.numbers)}",
         )  # fmt: skip
         await muse.end.start()
         try:
             yield muse
         finally:
-            await muse.end.close()
+            await muse.close()
             database.close()
 
 
@@ -143,7 +145,40 @@ async def test_a_fact_crosses_only_after_the_user_agreed(sides, phone):
     assert {r.text for r in pc.end.records.live()} == {"買蛋糕", "他不吃香菜"}
 
 
-# ── Both real programs, with a real git repository between them ──
+async def test_a_to_do_is_brought_up_once_on_its_day(sides, phone, clock):
+    """On the day where he lives. For the clock of MUSE's computer it is still yesterday."""
+    pc = sides[0]
+    evening = clock().replace(hour=15, minute=30)  # 23:30 where he lives
+    await pc.end.records.add("todo", "面試", evening + timedelta(hours=9))
+    await pc.end.records.add("todo", "買蛋糕")
+    await asyncio.sleep((evening - clock()).total_seconds() % 86400)
+    async with phone.call() as muse:
+        await meet(pc, muse)
+        assert muse.report()["due"] == []
+    await asyncio.sleep(3600)
+    async with phone.call() as muse:
+        (due,) = muse.report()["due"]
+        assert due["text"] == "面試"
+        muse.told(due["id"])
+        await meet(pc, muse)
+    assert pc.end.initiative.already(due["id"], timedelta(hours=6), over_there=True)
+    async with phone.call() as muse:
+        assert muse.report()["due"] == [], "the next call still knows it"
+
+
+async def test_the_next_call_still_knows_where_he_is(sides, phone, clock):
+    pc = sides[0]
+    pc.end.exchange.post(Presence(place="full", since=clock(), seen_at=clock()))
+    async with phone.call() as muse:
+        await meet(pc, muse)
+    async with phone.call() as muse:
+        assert muse.report()["user_at_pc"] == "full"
+    await asyncio.sleep(13 * 60)
+    async with phone.call() as muse:
+        assert muse.report()["user_at_pc"] is None
+
+
+# ── Both real programs ──
 
 
 def real_now() -> datetime:
@@ -189,6 +224,72 @@ async def listening(end, port=0):
     finally:
         work.cancel()
         await asyncio.gather(work, return_exceptions=True)
+
+
+@pytest.mark.integration
+async def test_the_private_network_is_enough(program, tmp_path):
+    """Without a relay the PC's messages wait on the PC until MUSE's schedule comes by."""
+    pc = Side("pc", real_now, tmp_path)
+    day = CalendarInputs(start=real_now(), end=real_now() + timedelta(days=1))
+    pc.end.requests.start("calendar.lookup", day)
+    async with listening(pc.end) as address:
+        config = f"pc = '{address}'"
+        first = await program("sync", config=config)
+        (wanted,) = first["read_calendar"]
+        event = {"title": "週會", "start": wanted["start"]}
+        entries = tmp_path / "entries.json"
+        entries.write_text(json.dumps({**wanted, "events": [event]}), encoding="utf-8")
+        last = await program("calendar", str(entries), config=config)
+    assert [first["pc"], last["pc"]] == ["connected"] * 2
+    assert first["problems"] == last["problems"] == []
+    assert pc.finished[-1].output["events"][0]["title"] == "週會"
+    report = await program("sync", config=config)
+    assert (report["pc"], report["problems"]) == ("offline", []), "a PC that is off is no problem"
+    pc.db.close()
+
+
+@pytest.mark.integration
+async def test_a_question_for_the_phone_comes_back_at_once(program, tmp_path):
+    """Nobody is at the PC, so the agent has to ask. It must not wait for its own answer."""
+    desk = Desk(real_now, tmp_path)
+    desk.seen = Seen("code.exe", "", timedelta(minutes=6), False)
+    async with desk.running(), listening(desk.agent.end) as address:
+        async with asyncio.timeout(20):
+            first = await program("--wait", "60", "play", config=f"pc = '{address}'")
+        (question,) = first["questions"]
+        assert question["target"] == "在電腦上玩 1 局遊戲" and first["ended"] == []
+        last = await program("answer", question["id"], "yes", config=f"pc = '{address}'")
+    assert [t["state"] for t in last["ended"]] == ["completed"] and last["questions"] == []
+
+
+@pytest.mark.integration
+async def test_the_way_leads_through_muses_own_proxy(program, tmp_path, monkeypatch):
+    asked = []
+
+    async def pipe(reader, writer):
+        while data := await reader.read(65536):
+            writer.write(data)
+        writer.close()
+
+    async def proxy(reader, writer):
+        head = (await reader.readuntil(b"\r\n\r\n")).decode()
+        method, target, _ = head.split(maxsplit=2)
+        asked.append((method, target))
+        far_reader, far_writer = await asyncio.open_connection(*target.split(":"))
+        writer.write(b"HTTP/1.1 200 OK\r\n\r\n")
+        await asyncio.gather(pipe(reader, far_writer), pipe(far_reader, writer))
+
+    pc = Side("pc", real_now, tmp_path)
+    async with (
+        await asyncio.start_server(proxy, "127.0.0.1", 0) as server,
+        listening(pc.end) as address,
+    ):
+        port = server.sockets[0].getsockname()[1]
+        monkeypatch.setenv("HTTP_PROXY", "http://127.0.0.1:1")
+        report = await program("play", config=f"pc = '{address}'\nproxy_port = {port}")
+    assert report["problems"] == [] and [t["state"] for t in report["ended"]] == ["completed"]
+    assert asked == [("CONNECT", address)]
+    pc.db.close()
 
 
 @pytest.mark.integration
@@ -268,6 +369,19 @@ async def test_the_mac_wakes_the_pc_and_the_game_runs_once(boxes, program, tmp_p
     assert [t["state"] for t in last["ended"]] == ["completed"] and last["running"] == []
     assert len(pc.finished) == 1 and mac.asked == [("GET", "/pc"), ("POST", "/wake")] * 2
     pc.db.close()
+
+
+@pytest.mark.integration
+async def test_a_schedule_lets_the_pc_sleep(program):
+    async def wake():
+        raise AssertionError("nothing here is worth waking it")
+
+    mac = Mac(wake)
+    async with await asyncio.start_server(mac.serve, "127.0.0.1", 0) as server:
+        gate = f"127.0.0.1:{server.sockets[0].getsockname()[1]}"
+        report = await program("note", "todo", "買蛋糕", config=f"pc = 'pc:1'\ngate = '{gate}'")
+    assert (report["pc"], report["problems"]) == ("offline", [])
+    assert mac.asked == [("GET", "/pc")]
 
 
 @pytest.mark.integration
