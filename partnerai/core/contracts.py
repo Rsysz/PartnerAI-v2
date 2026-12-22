@@ -271,6 +271,9 @@ class UserInput(Message):
     text: Text
     spoken: bool = False
     """He said it aloud, so the answer is as short as in a conversation."""
+    image: str | None = None
+    """A picture he gave her with these words, as a JPEG in Base64. She sees it for this answer
+    only, and it is stored nowhere."""
 
 
 class Cancel(Message):
@@ -483,10 +486,35 @@ class ApprovalClosed(Message):
     approval_id: Id
 
 
+class ChatLine(Part):
+    role: Literal["user", "assistant"]
+    text: str
+    at: AwareDatetime
+
+
 class Ready(Message):
     """Python finished starting. The desktop may now send a waiting turn."""
 
     type: Literal["Ready"] = "Ready"
+    said: list[ChatLine] = []
+    """The end of the conversation so far, oldest first. The chat window begins with it."""
+
+
+class Rect(Part):
+    x: int
+    y: int
+    width: int
+    height: int
+
+
+class FrontWindow(Message):
+    """Where the window in front is, whenever that changes, so that she can stand on it. Nothing
+    tells which window it is."""
+
+    type: Literal["FrontWindow"] = "FrontWindow"
+    box: Rect | None = None
+    """The frame that he sees, in physical pixels. None if she cannot stand there: the desktop
+    itself, a maximized window or one from the private list."""
 
 
 FromDesktop = Annotated[
@@ -515,7 +543,8 @@ ToDesktop = Annotated[
     | ApprovalClosed
     | Notice
     | Activity
-    | Tasks,
+    | Tasks
+    | FrontWindow,
     Field(discriminator="type"),
 ]
 

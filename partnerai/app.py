@@ -41,7 +41,9 @@ from .core.contracts import (
     ApprovalClosed,
     ApprovalRequest,
     Cancel,
+    ChatLine,
     FromDesktop,
+    FrontWindow,
     Notice,
     PlaybackStatus,
     Ready,
@@ -91,6 +93,8 @@ LLM = AI / "llm"
 LOOK = 1.0
 FULL_LOOKS = 5
 """Seconds a program has to stay in full screen before the models leave the GPU."""
+EARLIER = 50
+"""Lines from before the start that the chat window shows."""
 REPORT = timedelta(minutes=10)
 """MUSE forgets where the user is after twelve minutes, so the PC repeats it in time."""
 AWAY_LIFE = timedelta(minutes=10)
@@ -332,7 +336,8 @@ class Agent:
         ]
         try:
             await self.end.start()
-            self._line.send(Ready())
+            said = self._database.said.recent(EARLIER)
+            self._line.send(Ready(said=[ChatLine(role=s.role, text=s.text, at=s.at) for s in said]))
             self._show_tasks()
             async with asyncio.TaskGroup() as group:
                 work = [group.create_task(self._keep(*loop)) for loop in loops]
@@ -513,9 +518,12 @@ class Agent:
 
     async def _watch(self) -> None:
         """Where the user is, what is in front, and whether a game needs the GPU."""
-        app, full, reported = "", 0, self._now()
+        app, box, full, reported = "", None, 0, self._now()
         while True:
             seen = self._view.look()
+            if seen.box != box:
+                box = seen.box
+                self._line.send(FrontWindow(box=box))
             self._at.idle, self._at.full = seen.idle, seen.full
             moved = self._whereabouts.saw(idle=seen.idle, full=seen.full, locked=seen.locked)
             self._at.place = self._whereabouts.place

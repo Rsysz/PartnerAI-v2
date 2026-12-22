@@ -6,6 +6,7 @@ import os
 import subprocess
 import sys
 from contextlib import asynccontextmanager
+from dataclasses import replace
 from datetime import timedelta
 from pathlib import Path
 
@@ -24,6 +25,7 @@ from partnerai.core.contracts import (
     MemoryEvent,
     Presence,
     Recording,
+    Rect,
     RigAbilities,
     Sample,
     Settings,
@@ -150,8 +152,9 @@ async def test_it_starts_answers_and_leaves_nothing_behind(desk):
         states = [m.state for m in screen.of("Activity")]
         assert states == ["loading", "thinking", "idle"]
     assert desk.brain.unloads == 1, "the model leaves with the program"
-    async with desk.running():
-        assert [s.text for s in desk.database.said.recent(9)] == ["嗨", "嗯"]
+    async with desk.running() as screen:
+        said = screen.of("Ready")[0].said
+        assert [(s.role, s.text) for s in said] == [("user", "嗨"), ("assistant", "嗯")]
 
 
 async def test_a_reminder_survives_a_restart_and_rings_without_a_model(desk):
@@ -324,6 +327,16 @@ async def test_a_locked_pc_is_nobody_at_home_and_not_a_game(desk):
         assert [p.place for p in desk.posted(Presence)] == ["away"]
         assert desk.phoned == ["關火，時間到了！"] and "時間到了" not in "".join(screen.said)
         assert desk.brain.unloads == 0
+
+
+async def test_the_desktop_learns_where_the_front_window_is(desk):
+    async with desk.running() as screen:
+        box = Rect(x=10, y=400, width=800, height=500)
+        desk.seen = replace(desk.seen, box=box)
+        await asyncio.sleep(3)
+        desk.seen = replace(desk.seen, box=None)
+        await asyncio.sleep(3)
+        assert [m.box for m in screen.of("FrontWindow")] == [box, None]
 
 
 async def test_a_broken_part_starts_again_and_the_rest_goes_on(desk):

@@ -13,7 +13,7 @@ from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from typing import Literal, Protocol
 
-from .contracts import ObservationPlan, Sample, SampleRequest, Source
+from .contracts import ObservationPlan, Rect, Sample, SampleRequest, Source
 from .models import Unavailable
 from .policy import Proposal
 
@@ -36,6 +36,8 @@ class Seen:
     full: bool
     locked: bool = False
     """The lock screen or a screen saver is on, so nobody sees the character."""
+    box: Rect | None = None
+    """The window's frame, if the character can stand on it."""
 
 
 @dataclass(frozen=True)

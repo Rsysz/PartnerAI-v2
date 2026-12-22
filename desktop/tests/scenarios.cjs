@@ -119,11 +119,12 @@ exports.mouse = async (t) => {
   writeFileSync(join(t.data, 'left.json'), JSON.stringify({place: pet.getBounds(), clothes: clothes(t)}));
 };
 
-/** The next start on the same data: as she was left. */
+/** The next start on the same data: as she was left, with the conversation in the chat. */
 exports.next = async (t) => {
   const left = JSON.parse(readFileSync(join(t.data, 'left.json'), 'utf8'));
   deepEqual({place: t.pet.getBounds(), clothes: clothes(t)}, left);
   deepEqual(left.clothes, [COAT, ACCESSORIES].sort());
+  deepEqual(await t.lines(), [['me', '嗨'], ['her', '收到「嗨」']]);
 };
 
 /** She asks before a fact leaves the PC, and before anything without a permission happens. */

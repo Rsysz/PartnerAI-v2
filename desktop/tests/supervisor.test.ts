@@ -51,7 +51,7 @@ class World implements Host {
   }
 
   ready() {
-    this.last.message({schema_version: 1, type: 'Ready'});
+    this.last.message({schema_version: 1, type: 'Ready', said: []});
   }
 
   /** What the running program was asked, without the greeting. */

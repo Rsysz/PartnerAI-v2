@@ -139,7 +139,7 @@ export class Desk {
   fromChat(message: FromChat): void {
     switch (message.type) {
       case 'ready':
-        this.parts.chat({type: 'lines', lines: this.conversation.lines});
+        this.showLines();
         return this.status();
       case 'say':
         return this.say(message.text);
@@ -226,6 +226,10 @@ export class Desk {
     this.status();
   }
 
+  private showLines(): void {
+    this.parts.chat({type: 'lines', lines: this.conversation.lines});
+  }
+
   private stop(): void {
     if (this.listening && !this.busy) return this.listen(false);
     const cancel = this.conversation.stop();
@@ -292,6 +296,7 @@ export class Desk {
         return;
       case 'Ready':
         this.ready = true;
+        if (this.conversation.earlier(message.said)) this.showLines();
         return this.status();
     }
   }

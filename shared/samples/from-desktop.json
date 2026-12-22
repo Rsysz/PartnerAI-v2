@@ -1,5 +1,6 @@
 [
   {"schema_version": 1, "type": "UserInput", "turn_id": "t-17", "text": "嗨", "spoken": true},
+  {"schema_version": 1, "type": "UserInput", "turn_id": "t-18", "text": "這是什麼？", "image": "/9j/4AAQ"},
   {"schema_version": 1, "type": "Cancel", "turn_id": "t-17"},
   {"schema_version": 1, "type": "SourceGrants", "sources": [{"source_id": "activity", "kind": "activity", "label": "正在用的程式"}, {"source_id": "window:4917018:0", "kind": "window", "label": "npm run build"}]},
   {"schema_version": 1, "type": "Settings", "observe": true, "speak_first": true, "speak_aloud": true, "focus_until": "2026-12-22T11:00:00.000Z", "permissions": ["game.control"]},

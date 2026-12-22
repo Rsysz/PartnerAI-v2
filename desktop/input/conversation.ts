@@ -2,7 +2,7 @@
  * A1 · Numbers the user's turns and decides which of Python's messages still belong to the
  * current one. Late, doubled and unknown messages end here, so no window ever sees them.
  */
-import type {AudioChunk, Cancel, CharacterCue, Reply, TurnOpened, UserInput} from '../contracts';
+import type {AudioChunk, Cancel, CharacterCue, ChatLine, Reply, TurnOpened, UserInput} from '../contracts';
 
 const KEPT = 200;
 const LONGEST = 4000;
@@ -25,6 +25,7 @@ interface Turn {
 export class Conversation {
   readonly lines: Line[] = [];
   private turn: Turn | null = null;
+  private begun = false;
 
   constructor(
     private readonly parts: {newId(): string; now(): number; show(line: Line): void},
@@ -45,7 +46,7 @@ export class Conversation {
     const id = this.parts.newId();
     this.turn = {id, source: null, open: true, seq: -1};
     this.put({id: `${id}.me`, who: 'me', text});
-    return {schema_version: 1, type: 'UserInput', turn_id: id, text, spoken};
+    return {schema_version: 1, type: 'UserInput', turn_id: id, text, spoken, image: null};
   }
 
   stop(): Cancel | null {
@@ -69,6 +70,15 @@ export class Conversation {
       if (message.text && turn.source !== 'touch') this.put({id: turn.id, who: 'her', text: message.text});
     }
     return true;
+  }
+
+  /** What was said before this start. Python repeats it when it starts again. */
+  earlier(said: readonly ChatLine[]): boolean {
+    if (this.begun) return false;
+    this.begun = true;
+    this.lines.unshift(...said.map(({role, text, at}, i): Line =>
+      ({id: `earlier.${i}`, who: role === 'user' ? 'me' : 'her', text, at: Date.parse(at)})));
+    return said.length > 0;
   }
 
   note(text: string, problem = false): void {

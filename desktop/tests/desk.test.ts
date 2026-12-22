@@ -57,7 +57,7 @@ class Room {
   }
 
   ready() {
-    this.python({type: 'Ready'});
+    this.python({type: 'Ready', said: []});
     return this;
   }
 

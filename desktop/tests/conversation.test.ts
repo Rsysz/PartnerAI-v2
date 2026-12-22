@@ -35,6 +35,17 @@ test('late, doubled and unknown messages are dropped', () => {
   expect(texts()).toEqual(['me: 一', 'me: 二']);
 });
 
+test('the chat begins with what was said before the start, once', () => {
+  const {it, texts} = talk();
+  it.say('你醒了嗎');
+  const said = [{role: 'user', text: '晚安', at: '2026-12-22T15:00:00Z'},
+    {role: 'assistant', text: '嗯，晚安。', at: '2026-12-22T15:00:04Z'}] as const;
+  expect(it.earlier(said)).toBe(true);
+  expect(texts()).toEqual(['me: 晚安', 'her: 嗯，晚安。', 'me: 你醒了嗎']);
+  expect(it.lines[0]!.at).toBe(Date.parse('2026-12-22T15:00:00Z'));
+  expect([it.earlier(said), it.lines.length]).toEqual([false, 3]);
+});
+
 test('stopping cancels once and silences the rest', () => {
   const {it, reply} = talk();
   it.say('說個故事');

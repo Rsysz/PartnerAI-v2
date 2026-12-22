@@ -19,6 +19,7 @@ export interface UserInput {
   turn_id: string;
   text: string;
   spoken?: boolean;
+  image?: string | null;
 }
 export interface Cancel {
   schema_version: 1;
@@ -130,7 +131,8 @@ export type ToDesktop =
   | ApprovalClosed
   | Notice
   | Activity
-  | Tasks;
+  | Tasks
+  | FrontWindow;
 
 /**
  * Python finished starting. The desktop may now send a waiting turn.
@@ -138,6 +140,12 @@ export type ToDesktop =
 export interface Ready {
   schema_version: 1;
   type: 'Ready';
+  said: ChatLine[];
+}
+export interface ChatLine {
+  role: 'user' | 'assistant';
+  text: string;
+  at: string;
 }
 /**
  * Python opened this turn itself. Without the notice the desktop would drop its cues.
@@ -279,4 +287,19 @@ export interface TaskView {
     | 'cancelled'
     | 'uncertain';
   note: string;
+}
+/**
+ * Where the window in front is, whenever that changes, so that she can stand on it. Nothing
+ * tells which window it is.
+ */
+export interface FrontWindow {
+  schema_version: 1;
+  type: 'FrontWindow';
+  box: Rect | null;
+}
+export interface Rect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
 }

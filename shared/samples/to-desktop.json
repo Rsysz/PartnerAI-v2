@@ -1,5 +1,5 @@
 [
-  {"schema_version": 1, "type": "Ready"},
+  {"schema_version": 1, "type": "Ready", "said": [{"role": "user", "text": "我去洗澡", "at": "2026-12-22T13:05:00Z"}, {"role": "assistant", "text": "快去。", "at": "2026-12-22T13:05:04Z"}]},
   {"schema_version": 1, "type": "TurnOpened", "turn_id": "n-7", "source": "reminder"},
   {"schema_version": 1, "type": "CharacterCue", "turn_id": "t-17", "seq": 0, "intent": "reply", "emotion": "happy", "animation": "wave", "outfit": {"name": "coat", "on": false}},
   {"schema_version": 1, "type": "Reply", "turn_id": "t-17", "seq": 1, "text": "嗨，回來啦。過來坐。", "final": true, "caption": "嗨，回來啦。"},
@@ -10,5 +10,7 @@
   {"schema_version": 1, "type": "ApprovalClosed", "approval_id": "a-3"},
   {"schema_version": 1, "type": "Notice", "text": "三分鐘後提醒你關火", "level": "info"},
   {"schema_version": 1, "type": "Activity", "state": "thinking", "note": ""},
-  {"schema_version": 1, "type": "Tasks", "tasks": [{"requester": "muse", "task_id": "task-42", "title": "玩一局圈圈叉叉", "executor": "pc", "state": "running", "note": "第 3 步"}]}
+  {"schema_version": 1, "type": "Tasks", "tasks": [{"requester": "muse", "task_id": "task-42", "title": "玩一局圈圈叉叉", "executor": "pc", "state": "running", "note": "第 3 步"}]},
+  {"schema_version": 1, "type": "FrontWindow", "box": {"x": -1200, "y": 340, "width": 900, "height": 620}},
+  {"schema_version": 1, "type": "FrontWindow", "box": null}
 ]
