@@ -175,20 +175,20 @@ function local() {
       g.text('Restarts Python after a crash and sends the open turn again.', c1 + 470, 190 + 60);
     }, example: 'Up to 3 restarts in 5 minutes'});
   s.card({id: 'A1', x: c1, y: 286, w: W, h: H, title: 'Desktop input', status: 'partly',
-    body: ['Takes text and approvals. Later: voice.', 'Owns source grants. Cancels at once.'], example: 'Electron  ·  desktopCapturer'});
+    body: ['Takes text, voice and approvals.', 'Owns source grants. Cancels at once.'], example: 'Electron  ·  desktopCapturer'});
   s.card({id: 'A2', x: c2, y: 286, w: W, h: H, title: 'Character controller',
     body: ['Checks each cue against the loaded rig.', 'Clicks first, then replies, then idle.'], example: 'CharacterCue → wave'});
-  s.card({id: 'A3', x: c3, y: 286, w: W, h: H, title: 'Player & audio', status: 'partly', pills: ['D1'],
-    body: ['Shows motion and captions. Later: speech.', 'Keeps the last working rig loaded.'], example: 'Spine 4.3  ·  WebGL'});
+  s.card({id: 'A3', x: c3, y: 286, w: W, h: H, title: 'Player & audio', pills: ['D1'],
+    body: ['Shows motion and captions. Plays speech.', 'Keeps the last working rig loaded.'], example: 'Spine 4.3  ·  WebGL'});
 
   // Agent rows.
   const b1 = 574, b2 = 756, b3 = 944, H3 = 140;
   s.card({id: 'B1', x: c1, y: b1, w: W, h: H, title: 'Input routing', status: 'partly', pills: ['B5'],
-    body: ['Separates user input from proposals.', 'Later: turns speech into text on the CPU.'], example: 'qwen3-asr-0.6b  ·  CPU'});
+    body: ['Separates user input from proposals.', 'Turns speech into text on the CPU.'], example: 'qwen3-asr-0.6b  ·  CPU'});
   s.card({id: 'B2', x: c2, y: b1, w: W, h: H, title: 'Turn coordinator', pills: ['B5'],
     body: ['Owns each turn, its order and its end.', 'Sends cues to A2 and replies to B3.'], example: 'Qwen3.5-9B'});
-  s.card({id: 'B3', x: c3, y: b1, w: W, h: H, title: 'Reply & speech', status: 'partly', pills: ['B5'],
-    body: ['Shows the text while it is written.', 'Later: speaks the sentences in order.'], example: 'irodori-tts-v5-mf'});
+  s.card({id: 'B3', x: c3, y: b1, w: W, h: H, title: 'Reply & speech', pills: ['B5'],
+    body: ['Shows the text while it is written.', 'Speaks the sentences in order.'], example: 'irodori-tts-v5-mf'});
   s.card({id: 'B5', x: c1, y: b2, w: W, h: H3, title: 'Model scheduler',
     body: ['User first, then tasks, then perception.', 'Loads and unloads models within 12 GB.', 'One queue for GPU work, one for CPU.'], example: 'llama-server  ·  speech  ·  ComfyUI'});
   s.card({id: 'B4', x: c2, y: b2, w: W, h: H3, title: 'Local memory', status: 'partly', pills: ['B5', 'X2'],
@@ -315,7 +315,7 @@ function spine() {
   s.text('MUSE room', ax + 19, y1 + 33, {cls: 'label', size: 19}).text('Outside v2 for now. Plays Spine too.', ax + 19, y1 + 60).add('</g>');
   s.add('<g data-box="">').rect(ax, y1 + 98, AW, 82, {rx: 14, fill: '#151f2e', stroke: '#8fa6bf', sw: 1.7, dash: '8 6'});
   s.text('Official outfits', ax + 19, y1 + 131, {cls: 'label', size: 19}).text('Outside v2 for now. Use Spine 4.2.', ax + 19, y1 + 158).add('</g>');
-  s.card({id: 'A3', x: ax, y: y2, w: AW, h: H, title: 'Player & audio', status: 'partly',
+  s.card({id: 'A3', x: ax, y: y2, w: AW, h: H, title: 'Player & audio',
     body: ['Follows current.json by itself.', 'Swaps only after the new version', 'has loaded, or keeps the old one.'], example: 'Spine 4.3  ·  WebGL'});
 
   s.arrow([[x[0] + W, 260], [x[1], 260]], {color: 'amber'});

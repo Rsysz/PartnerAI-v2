@@ -115,7 +115,7 @@ class Config(BaseModel):
     speech: Path = AI / "speech/bin/speech.exe"
     voice_model: str = "irodori-tts-v5-mf"
     hearing_model: str = "qwen3-asr-0.6b"
-    """The two are used by name, after `speech fetch` has stored them. Her voice itself is
+    """The two are used by name, after `speech pull` has stored them. Her voice itself is
     `data/voice/her.voice.gguf`."""
     gpu_memory: int = 10500
     """MiB for all models together. Windows and the desktop need the rest of the 12 GB."""

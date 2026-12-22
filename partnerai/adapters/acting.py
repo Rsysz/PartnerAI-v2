@@ -122,7 +122,7 @@ class Acting:
         )
         prompt = f"【会話】（*…* は動作）\n{talked}\n\n【演じる台詞】{line}"
         schema = form(
-            feeling={"type": "string", "maxLength": 20},
+            feeling={"type": "string", "maxLength": 40},
             voice={"enum": list(LOUDNESS)},
             tones={
                 "type": "array",
