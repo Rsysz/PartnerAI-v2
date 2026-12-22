@@ -127,6 +127,11 @@ export class Desk {
         return this.casting.broken(message.problem);
       case 'touched':
         return this.agent.send({schema_version: 1, type: 'Touched', animation: message.animation});
+      case 'played': {
+        const {turn_id, seq, state} = message;
+        if (turn_id !== this.conversation.current) return;
+        return this.agent.send({schema_version: 1, type: 'PlaybackStatus', turn_id, seq, state});
+      }
       case 'worn':
         this.parts.store.saved.worn = message.outfits;
         this.parts.store.save();
@@ -176,6 +181,7 @@ export class Desk {
   private say(text: string): void {
     const input = this.conversation.say(text);
     if (!input) return;
+    if (this.activity === 'speaking') this.activity = 'idle';
     this.parts.pet({type: 'begin'});
     this.agent.say(input);
     this.status();
@@ -184,6 +190,7 @@ export class Desk {
   private stop(): void {
     const cancel = this.conversation.stop();
     if (cancel) this.agent.cancel(cancel);
+    if (this.activity === 'speaking') this.activity = 'idle';
     this.parts.pet({type: 'quiet'});
     this.status();
   }
@@ -216,6 +223,12 @@ export class Desk {
         if (!this.conversation.receive(message)) return;
         this.parts.pet({type: 'say', text: message.text, final: message.final, caption: message.caption});
         return this.status();
+      case 'AudioChunk': {
+        if (!this.conversation.receive(message)) return;
+        const {turn_id, seq, rate, caption} = message;
+        const audio = new Uint8Array(Buffer.from(message.audio, 'base64'));
+        return this.parts.pet({type: 'voice', piece: {turn_id, seq, rate, caption, audio}});
+      }
       case 'CharacterCue':
         if (this.conversation.receive(message)) this.parts.pet({type: 'cue', cue: message});
         return;
@@ -228,6 +241,7 @@ export class Desk {
       case 'Notice':
         return this.tell(message.text, message.level === 'problem');
       case 'Activity':
+        if (message.state === 'speaking' && !this.conversation.current) return;
         this.activity = message.state;
         return this.status();
       case 'Tasks':
