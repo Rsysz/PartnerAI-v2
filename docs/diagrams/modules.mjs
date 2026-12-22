@@ -228,11 +228,12 @@ export const modules = {
   },
   B4: {
     intro: 'The local agent develops its own voice and mood over time. B4 separates private history from events eligible for X2.',
-    today: 'The conversation and her mood stay in SQLite on this PC and survive a restart. For a reply the model sees about the last 20 messages, the open to-dos, the known facts and the rules.',
-    next: 'Summarize and search older conversations, and take over the memory of v1.',
+    today: 'The conversation and her mood stay in SQLite on this PC and survive a restart. For a reply the model sees about the last 20 messages, the open to-dos, the known facts and the rules. When he mentions the past, core/recall.py looks for the moment in the whole conversation, and the model decides whether it is the one that he means.',
+    next: 'Summarize older conversations, and take over the memory of v1.',
+    decide: 'No embedding model. On invented conversations it found no more than rare words together with a few similar words from the dialogue model, and unrelated sentences scored just as high.',
     boundary: 'A shared record adds context without replacing the local persona. The conversation is never sent, and observations are never saved.',
-    reuse: 'The mood rule from v1. Embedding queries from embed.py are still to come.',
-    test: 'tests/test_database.py: everything survives a restart, and a file from a newer version is left alone.',
+    reuse: 'The mood rule from v1, and from chat.py the search for rare pairs of characters.',
+    test: 'tests/test_database.py: everything survives a restart, and a file from a newer version is left alone. tests/test_recall.py: the rarest words lead to the moment.',
   },
   B5: {
     intro: 'Route each request to a model adapter and schedule access to local compute.',

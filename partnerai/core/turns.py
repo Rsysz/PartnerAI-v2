@@ -29,6 +29,7 @@ from .contracts import (
 )
 from .models import Priority, Unavailable
 from .policy import Proposal
+from .recall import PAST, Memory, Recall
 from .records import Record
 from .speech import Playback, Scene, Sound, Speech, Voice
 from .touch import Quip
@@ -58,6 +59,9 @@ class History(Protocol):
 
     def recent(self, limit: int) -> list[Said]:
         """Oldest first."""
+
+    def after(self, lines: int) -> list[Said]:
+        """Everything behind the first so many lines."""
 
     def count(self) -> int: ...
 
@@ -92,6 +96,8 @@ class Talk:
     deed: Deed | None = None
     """What the program just did for this sentence."""
     clothes: Clothes | None = None
+    memories: Sequence[Memory] | None = None
+    """What she found when he spoke of the past. None when he did not."""
     animations: Sequence[str] = ()
 
 
@@ -110,6 +116,12 @@ class Speaker(Protocol):
 
     async def dress(self, text: str, outfits: Sequence[str]) -> OutfitChange | None:
         """The piece that she shall put on or take off, or None when he only talks about it."""
+
+    async def related(self, text: str) -> Sequence[str]:
+        """Other words for what he means, for example 「拉麵」 when he says 「那間麵店」."""
+
+    async def meant(self, text: str, memories: Sequence[Memory]) -> Sequence[Memory]:
+        """Which of them he speaks of. Often it is none."""
 
     async def speak(self, talk: Talk, show: Callable[[Draft], None]) -> Draft:
         """Call `show` while the text grows. Raises Unavailable when no model can answer."""
@@ -185,6 +197,7 @@ class Turns:
         self._speaker = speaker
         self._commands = commands
         self._history = history
+        self._recall = Recall(history.after)
         self._voice = voice
         self._records = records
         self._abilities = abilities
@@ -306,6 +319,7 @@ class Turns:
                 spoken=message.spoken,
                 deed=deed,
                 clothes=clothes,
+                memories=None if deed else await self._remember(text, len(before) + 1),
                 animations=rig.animations if rig else (),
             )
             draft = await self._speaker.speak(talk, lambda draft: self._show(turn, draft))
@@ -331,6 +345,16 @@ class Turns:
             return None
         change = await self._speaker.dress(text, rig.outfits)
         return Clothes({name: name in rig.worn for name in rig.outfits}, change)
+
+    async def _remember(self, text: str, known: int) -> Sequence[Memory] | None:
+        """His own words first. The model only has to think of others when they lead nowhere."""
+        if not PAST.search(text):
+            return None
+        found = self._recall.find(text, known=known, least=2)
+        if not found:
+            words = await self._speaker.related(text)
+            found = self._recall.find(text, known=known, related=words)
+        return await self._speaker.meant(text, found) if found else ()
 
     async def _volunteer(self, turn: _Turn, proposal: Proposal) -> bool:
         draft = Draft(proposal.text or "", proposal.emotion, proposal.animation)

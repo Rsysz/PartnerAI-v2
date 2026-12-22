@@ -585,8 +585,8 @@ text{font-family:Arial,"Segoe UI",sans-serif;fill:#f0f5fd}
 <text class="cap" x="1270" y="785.5" text-anchor="middle" style="fill:#54dfc5;font-size:14px">B5</text>
 <text class="body" x="1000" y="812" style="font-size:17px">Keeps private history and mood.</text>
 <text class="body" x="1000" y="834" style="font-size:17px">Shares by fixed rules or asks first.</text>
-<text class="body" x="1000" y="856" style="font-size:17px">Later: finds related memories.</text>
-<text class="example" x="1000" y="881" style="fill:#54dfc5;font-size:16px">Qwen3-Embedding-0.6B</text>
+<text class="body" x="1000" y="856" style="font-size:17px">Finds what he mentions again.</text>
+<text class="example" x="1000" y="881" style="fill:#54dfc5;font-size:16px">SQLite  ·  rare words, then the model</text>
 </g>
 <g id="local-B6" data-node="B6" data-status="built">
 <rect x="1380" y="756" width="366" height="140" rx="14" fill="#151f2e" stroke="#40546c" stroke-width="1.4"/>
@@ -1153,11 +1153,12 @@ text{font-family:Arial,"Segoe UI",sans-serif;fill:#f0f5fd}
   },
   "B4": {
    "intro": "The local agent develops its own voice and mood over time. B4 separates private history from events eligible for X2.",
-   "today": "The conversation and her mood stay in SQLite on this PC and survive a restart. For a reply the model sees about the last 20 messages, the open to-dos, the known facts and the rules.",
-   "next": "Summarize and search older conversations, and take over the memory of v1.",
+   "today": "The conversation and her mood stay in SQLite on this PC and survive a restart. For a reply the model sees about the last 20 messages, the open to-dos, the known facts and the rules. When he mentions the past, core/recall.py looks for the moment in the whole conversation, and the model decides whether it is the one that he means.",
+   "next": "Summarize older conversations, and take over the memory of v1.",
+   "decide": "No embedding model. On invented conversations it found no more than rare words together with a few similar words from the dialogue model, and unrelated sentences scored just as high.",
    "boundary": "A shared record adds context without replacing the local persona. The conversation is never sent, and observations are never saved.",
-   "reuse": "The mood rule from v1. Embedding queries from embed.py are still to come.",
-   "test": "tests/test_database.py: everything survives a restart, and a file from a newer version is left alone."
+   "reuse": "The mood rule from v1, and from chat.py the search for rare pairs of characters.",
+   "test": "tests/test_database.py: everything survives a restart, and a file from a newer version is left alone. tests/test_recall.py: the rarest words lead to the moment."
   },
   "B5": {
    "intro": "Route each request to a model adapter and schedule access to local compute.",
@@ -1603,7 +1604,7 @@ text{font-family:Arial,"Segoe UI",sans-serif;fill:#f0f5fd}
    ],
    [
     "B4",
-    "Planned: Qwen3-Embedding-0.6B can retrieve related memory entries locally. The turn can continue if semantic retrieval is unavailable."
+    "When the user mentions something from the past, Qwen3.5-9B adds a few similar words to the search and then decides which moment is meant. An embedding model did not do better."
    ],
    [
     "C1",
@@ -1633,7 +1634,7 @@ text{font-family:Arial,"Segoe UI",sans-serif;fill:#f0f5fd}
    ],
    [
     "B4",
-    "Return the recent conversation, the open to-dos and the rules. No image data is included."
+    "Return the recent conversation, the open to-dos and the rules. If the sentence were about the past, B4 would also look for that moment."
    ],
    [
     "B5",

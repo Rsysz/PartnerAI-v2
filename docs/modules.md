@@ -51,7 +51,7 @@
 | B1 輸入 | [intents.py](../partnerai/core/intents.py)、[words.py](../partnerai/core/words.py)、[hearing.py](../partnerai/core/hearing.py)、[stdio.py](../partnerai/adapters/stdio.py) | 規則辨認明確的要求，日期和時間由程式計算。使用者說的話和主動提議分開處理。錄音在 CPU 上轉成文字，之後和打字走同一條路 | 圖片輸入 |
 | B2 回合 | [turns.py](../partnerai/core/turns.py)、[dialogue.py](../partnerai/adapters/dialogue.py) | 一次一個回合，使用者可以插話。技能和換裝先做完再開口，她主動說話前會先通知桌面 | |
 | B3 回覆 | [turns.py](../partnerai/core/turns.py)、[speech.py](../partnerai/core/speech.py)、[acting.py](../partnerai/adapters/acting.py)、[touch.py](../partnerai/core/touch.py)、[shelf.py](../partnerai/adapters/shelf.py)、[voice.toml](../character/voice.toml) | 邊寫邊顯示文字。第一句寫完就翻成日文念出來，桌面播完一段才送下一段。語音失敗時文字照常。點擊的台詞做好一次就存在 `data/voice/lines` | |
-| B4 本機記憶 | [database.py](../partnerai/adapters/database.py) | 一端一個 SQLite 檔，每個模組只寫自己的表。對話和心情留在本機 | 摘要、搜尋舊對話、接手舊版的記憶 |
+| B4 本機記憶 | [database.py](../partnerai/adapters/database.py)、[recall.py](../partnerai/core/recall.py) | 一端一個 SQLite 檔，每個模組只寫自己的表。對話和心情留在本機。提到以前的事時，從原始對話找出那一段，索引只在記憶體裡 | 摘要、接手舊版的記憶 |
 | B5 模型排程 | [models.py](../partnerai/core/models.py)、[llama.py](../partnerai/adapters/llama.py)、[speech.py](../partnerai/adapters/speech.py)、[process.py](../partnerai/adapters/process.py) | 使用者優先，觀察立刻讓位。模型在 10500 MiB 內載入和卸載，閒置 10 分鐘就離開。語音可以和對話或視覺模型同時載入，辨識只用 CPU | ComfyUI |
 | B6 工具和核准 | [tools.py](../partnerai/core/tools.py)、[approvals.py](../partnerai/core/approvals.py) | 檢查工具、參數、權限和時限，只執行一次。核准綁定使用者看到的那段文字，電腦上 90 秒、手機上 10 分鐘後過期 | 開啟程式等桌面工具 |
 | B7 執行任務 | [tasks.py](../partnerai/core/tasks.py) | 和對話並行。每次狀態改變先存檔，重開後先查明中斷的那一步，不自動重做 | |

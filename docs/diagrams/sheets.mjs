@@ -192,7 +192,7 @@ function local() {
   s.card({id: 'B5', x: c1, y: b2, w: W, h: H3, title: 'Model scheduler',
     body: ['User first, then tasks, then perception.', 'Loads and unloads models within 12 GB.', 'One queue for GPU work, one for CPU.'], example: 'llama-server  ·  speech  ·  ComfyUI'});
   s.card({id: 'B4', x: c2, y: b2, w: W, h: H3, title: 'Local memory', status: 'partly', pills: ['B5', 'X2'],
-    body: ['Keeps private history and mood.', 'Shares by fixed rules or asks first.', 'Later: finds related memories.'], example: 'Qwen3-Embedding-0.6B'});
+    body: ['Keeps private history and mood.', 'Shares by fixed rules or asks first.', 'Finds what he mentions again.'], example: 'SQLite  ·  rare words, then the model'});
   s.card({id: 'B6', x: c3, y: b2, w: W, h: H3, title: 'Tool permissions',
     body: ['Checks the tool, arguments and expiry.', 'Asks on the device in use.', 'One approval covers one exact action.'], example: 'One move in a game'});
   s.card({id: 'B7', x: c1, y: b3, w: W, h: H3, title: 'Task runner', pills: ['X1'],

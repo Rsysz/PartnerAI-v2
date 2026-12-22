@@ -41,6 +41,7 @@ class Speaker:
         self.skill = None
         self.change = None
         self.offered = []
+        self.words, self.right = [], lambda memory: True
 
     async def wanted(self, text, skills):
         self.offered.append(list(skills))
@@ -49,6 +50,13 @@ class Speaker:
     async def dress(self, text, outfits):
         self.offered.append(outfits)
         return self.change
+
+    async def related(self, text):
+        self.offered.append(text)
+        return self.words
+
+    async def meant(self, text, memories):
+        return [memory for memory in memories if self.right(memory)]
 
     async def speak(self, talk, show):
         self.talks.append(talk)
@@ -70,6 +78,9 @@ class History:
 
     def recent(self, limit):
         return self.rows[-limit:] if limit else []
+
+    def after(self, lines):
+        return self.rows[lines:]
 
     def count(self):
         return len(self.rows)
@@ -206,6 +217,28 @@ async def test_the_gesture_comes_first_and_the_text_grows(room):
     talk = room.speaker.talks[0]
     assert (talk.text, talk.priority, talk.history) == ("嗨", Priority.USER, [])
     assert list(talk.animations) == ["wave", "nod", "bow"], "only what the character can do"
+
+
+async def test_she_remembers_what_he_mentions_again(room, clock):
+    old = ["我們今天在淡水吃的拉麵，湯也太鹹了吧", "你還不是喝到見底", *["今天也去上班", "嗯"] * 20]
+    for text, role in zip(old, ["user", "assistant"] * 21, strict=True):
+        room.history.add(Said(role, text, clock()))
+
+    async def said(text):
+        room.speaker.offered.clear()
+        room.say(text)
+        await asyncio.sleep(3)
+        found = room.speaker.talks[-1].memories
+        return room.speaker.offered, found and [m.said for m in found]
+
+    assert await said("今天好累") == ([], None), "nothing is looked up for an ordinary sentence"
+    assert await said("還記得淡水那間拉麵嗎") == ([], [old[0]]), "his own words were enough"
+    room.speaker.words = ["拉麵", "湯頭"]
+    assert await said("那間麵店我還想再去一次") == (["那間麵店我還想再去一次"], [old[0]])
+    room.speaker.right = lambda memory: False
+    assert (await said("還記得淡水那間拉麵嗎"))[1] == [], "then she says that she forgot"
+    asked = "二十分鐘後提醒我再去那間拉麵店"
+    assert await said(asked) == ([], None), "the program did what he asked for"
 
 
 async def test_cutting_in_stops_the_first_reply(room):

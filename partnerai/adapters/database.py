@@ -149,12 +149,18 @@ class SaidTable(_Table):
 
     def recent(self, limit: int) -> list[Said]:
         rows = self._rows("SELECT * FROM said ORDER BY id DESC LIMIT ?", limit)
-        found = [_with_times({k: row[k] for k in ("role", "text", "at", "emotion")}, "at")
-                 for row in reversed(rows)]  # fmt: skip
-        return [Said(**values) for values in found]
+        return [self._said(row) for row in reversed(rows)]
+
+    def after(self, lines: int) -> list[Said]:
+        rows = self._rows("SELECT * FROM said ORDER BY id LIMIT -1 OFFSET ?", lines)
+        return [self._said(row) for row in rows]
 
     def count(self) -> int:
         return int(self._rows("SELECT count(*) FROM said")[0][0])
+
+    @staticmethod
+    def _said(row: sqlite3.Row) -> Said:
+        return Said(**_with_times({k: row[k] for k in ("role", "text", "at", "emotion")}, "at"))
 
 
 class ReminderTable(_Table):

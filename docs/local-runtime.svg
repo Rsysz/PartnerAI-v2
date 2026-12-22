@@ -180,8 +180,8 @@ text{font-family:Arial,"Segoe UI",sans-serif;fill:#f0f5fd}
 <text class="cap" x="1270" y="785.5" text-anchor="middle" style="fill:#54dfc5;font-size:14px">B5</text>
 <text class="body" x="1000" y="812" style="font-size:17px">Keeps private history and mood.</text>
 <text class="body" x="1000" y="834" style="font-size:17px">Shares by fixed rules or asks first.</text>
-<text class="body" x="1000" y="856" style="font-size:17px">Later: finds related memories.</text>
-<text class="example" x="1000" y="881" style="fill:#54dfc5;font-size:16px">Qwen3-Embedding-0.6B</text>
+<text class="body" x="1000" y="856" style="font-size:17px">Finds what he mentions again.</text>
+<text class="example" x="1000" y="881" style="fill:#54dfc5;font-size:16px">SQLite  ·  rare words, then the model</text>
 </g>
 <g id="B6" data-node="B6" data-status="built">
 <rect x="1380" y="756" width="366" height="140" rx="14" fill="#151f2e" stroke="#40546c" stroke-width="1.4"/>

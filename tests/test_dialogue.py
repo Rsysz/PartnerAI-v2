@@ -11,6 +11,7 @@ from partnerai.core.commands import Deed
 from partnerai.core.contracts import OutfitChange, Source
 from partnerai.core.models import Models, Priority, Unavailable
 from partnerai.core.observing import Judgement, Look, Memo
+from partnerai.core.recall import Memory
 from partnerai.core.records import Record
 from partnerai.core.turns import Clothes, Said, Talk
 from partnerai.skills import CATALOG
@@ -145,6 +146,35 @@ async def test_what_stays_the_same_comes_first(room):
     assert system2 == system and before2[:2] == before
     assert "現在是 2026-12-22 10:00，週二" in last and last2.startswith("無聊\n")
     assert "現在是" not in system
+    await room.models.close()
+
+
+async def test_what_she_remembers_stands_behind_his_words(room):
+    at = room.clock() - timedelta(days=20)
+    memory = Memory(at, "我們今天在淡水吃的拉麵，湯也太鹹了吧", "哈，" + "你還不是喝到見底。" * 20)
+    hints = {}
+    for name, found in {"plain": None, "found": [memory], "lost": []}.items():
+        await room.speak({}, text="還記得淡水那間拉麵嗎", memories=found)
+        hints[name] = room.read[2]
+    assert "2026-12-02，20 天前，Jack說：「我們今天在淡水吃的拉麵" in hints["found"]
+    assert "見底" in hints["found"] and len(hints["found"]) < 450, "a long answer is cut"
+    assert "老實說想不起來" in hints["lost"] and "淡水吃的" not in hints["lost"]
+    assert hints["found"].startswith(hints["plain"]) and hints["lost"].startswith(hints["plain"])
+    await room.models.close()
+
+
+async def test_the_model_says_what_each_moment_is_about_before_it_chooses(room):
+    memories = [Memory(room.clock(), text, "") for text in ("淡水的拉麵好鹹", "想養仙人掌")]
+    room.engine.answer = {
+        "now": "拉麵",
+        "1": {"then": "淡水吃拉麵", "same": "是"},
+        "2": {"then": "植物", "same": "不是"},
+    }
+    assert await room.dialogue.meant("還記得那間麵店嗎", memories) == memories[:1]
+    messages, schema, options = room.engine.calls[-1]
+    assert "1. 他：「淡水的拉麵好鹹」" in messages[0]["content"]
+    assert list(schema["properties"]) == ["now", "1", "2"] and options["temperature"] == 0
+    assert list(schema["properties"]["1"]["properties"]) == ["then", "same"]
     await room.models.close()
 
 
