@@ -46,9 +46,10 @@ class Move:
 
 @dataclass(frozen=True)
 class Steer:
-    """Pause, continue or stop the running game."""
+    """Pause, continue or stop what runs."""
 
     action: Literal["pause", "resume", "cancel"]
+    skill_id: str = "game.play"
 
 
 Intent = Remind | DropReminders | Note | Close | Move | Steer
@@ -73,6 +74,7 @@ MOVED = re.compile(r"改[到成在]|延[到後]|提前")
 PAUSE = re.compile(r"暫停|先停|停一下|等一下再[玩下]")
 RESUME = re.compile(r"繼續|接著[玩下]")
 STOP = re.compile(r"不玩了|別玩了|不要玩了|不下了|停止|結束(?:遊戲|這[局盤])")
+UNWATCH = re.compile(r"(?:不用|不必|不要|別)再?(?:幫我|繼續)*(?:[看盯顧]著(?!我)|[盯顧]了)")
 ASKING = re.compile(r"[?？]|嗎")
 
 
@@ -84,6 +86,8 @@ def read(text: str, now: datetime) -> Intent | None:
         return DropReminders()
     if found := _remind(text, now) or _note(text, now) or _change(text, now):
         return found
+    if UNWATCH.search(text):
+        return Steer("cancel", "program.watch")
     for pattern, action in ((STOP, "cancel"), (PAUSE, "pause"), (RESUME, "resume")):
         if pattern.search(text):
             return Steer(action)  # type: ignore[arg-type]

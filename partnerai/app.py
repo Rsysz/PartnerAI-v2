@@ -10,6 +10,7 @@ import os
 import random
 import secrets
 import sys
+import time
 import tomllib
 from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
 from datetime import UTC, datetime, timedelta, timezone
@@ -26,6 +27,7 @@ from .adapters.dialogue import Character, Dialogue
 from .adapters.direct import DirectServer
 from .adapters.llama import LlamaServer
 from .adapters.phone import Phone
+from .adapters.programs import WindowsPrograms, downloads
 from .adapters.relay import GitBoxes, Relay
 from .adapters.shelf import Shelf
 from .adapters.stdio import Desktop
@@ -82,6 +84,7 @@ from .core.turns import Turns
 from .skills import CATALOG
 from .skills.companion import SayInputs, SayWorker
 from .skills.game import PERMISSION, Game, GameWorker, Move, Outcome, Position
+from .skills.watching import Programs, WatchWorker
 
 log = logging.getLogger(__name__)
 
@@ -207,6 +210,7 @@ class Agent:
         *,
         gpu_memory: int,
         connect_game: Callable[[], Awaitable[Game]],
+        programs: Programs,
         phone: Callable[[str], Awaitable[bool]] | None,
         polish: Callable[[str], str],
         linked: bool,
@@ -263,6 +267,7 @@ class Agent:
             {
                 "game.play": GameWorker(self._open_game, self._choose, self._act),
                 "companion.say": SayWorker(self._say_for_muse),
+                "program.watch": WatchWorker(programs),
             },
             database.stores,
             ask=self._approvals.ask,
@@ -599,6 +604,7 @@ async def serve(config: Config, folder: Path, line: Desktop) -> None:
     async def game() -> Game:
         return TicTacToe(folder / "tictactoe.json")
 
+    view = Windows(lambda: words_in(folder / "private.txt"))
     agent = Agent(
         line,
         database,
@@ -606,9 +612,10 @@ async def serve(config: Config, folder: Path, line: Desktop) -> None:
         Script.read(home),
         config.shelf(folder),
         config.engines(folder),
-        Windows(lambda: words_in(folder / "private.txt")),
+        view,
         gpu_memory=config.gpu_memory,
         connect_game=game,
+        programs=WindowsPrograms(view, downloads, time.time_ns),
         phone=Phone(folder / "phone.txt", character.nickname).send,
         polish=traditional,
         linked=bool(config.muse_device or config.relay),
