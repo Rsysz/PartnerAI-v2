@@ -1,6 +1,6 @@
 /** What tests/test_desktop.py lets the real program do. Each scenario is one run of it. */
 const {deepEqual, equal, ok} = require('node:assert/strict');
-const {readFileSync, writeFileSync} = require('node:fs');
+const {existsSync, readdirSync, readFileSync, writeFileSync} = require('node:fs');
 const {join} = require('node:path');
 const {nativeImage} = require('electron');
 
@@ -152,6 +152,66 @@ exports.question = async (t) => {
   await t.talk('再玩一局 game.play');
   await t.until('the end of the game', () => tasks().some((task) => task.includes('完成')), 60_000);
 };
+
+/** She is heard, he cuts in, and then they talk without the keyboard. */
+exports.voice = async (t) => {
+  const played = (state, from = 0) =>
+    t.heard.slice(from).filter((message) => message.type === 'played' && message.state === state);
+  const pieces = (from) => t.sent.slice(from).filter(({type}) => type === 'voice');
+  const visible = (id) => t.inside(t.pet, `!document.querySelector('${id}').hidden`);
+  const bubble = () => t.inside(t.pet, "document.querySelector('#bubble').textContent");
+
+  // Nobody has clicked on her window yet, and still it may make a sound.
+  const story = '今天發生了很多事情喔。我一件一件慢慢講給你聽。'.repeat(3);
+  await t.write(story);
+  await t.until('her first word', () => played('started').length);
+  ok((await t.lines()).at(-1)[1].includes(story), 'the chat shows everything at once');
+  const caption = await bubble();
+  ok(caption && caption.length < story.length, 'the bubble shows what is heard');
+  await t.until('the next piece', () => played('started').length > 1);
+  equal(played('finished').length, 1);
+
+  const {turn_id} = played('started')[0], from = t.heard.length;
+  deepEqual((await t.talk('等一下')).at(-1), ['her', '收到「等一下」']);
+  equal(played('failed').length, 0);
+  ok(!played('started', from).some((message) => message.turn_id === turn_id), 'an old piece');
+  await t.until('silence', () => played('finished', from).length === played('started', from).length);
+
+  // A click is answered with a sound that was made in advance.
+  await t.until('the lines to be stored', () => stored(t).length >= 18);
+  const before = t.sent.length;
+  await t.click(200, t.pet.getBounds().height - TALL * 0.9);
+  await t.until('her answer to the click', () => pieces(before).length, 1000);
+  await t.until('her last word', () =>
+    played('finished').some((message) => message.turn_id === pieces(before)[0].piece.turn_id));
+
+  // The microphone opens only when he asks, closes while she speaks, and opens again.
+  equal(await visible('#mic'), false);
+  writeFileSync(join(t.data, 'heard.txt'), '你在做什麼');
+  const count = (await t.lines()).length;
+  t.keys.get('Control+Alt+K')();
+  await t.until('the open microphone', () => visible('#mic'));
+  await t.until('what he said', async () => (await t.lines())[count]);
+  deepEqual((await t.lines())[count], ['me', '你在做什麼']);
+  equal(await visible('#mic'), false);
+  await t.until('her answer', async () => (await t.lines())[count + 1]?.[1] === '收到「你在做什麼」');
+  await t.until('the microphone again', () => visible('#mic'));
+  t.keys.get('Control+Alt+K')();
+  await t.until('the closed microphone', async () => !(await visible('#mic')));
+  const quiet = t.heard.length;
+  await t.wait(2500);
+  equal(t.heard.slice(quiet).filter(({type}) => type === 'heard').length, 0);
+
+  t.choose('設定', '用聲音說話');
+  const silent = t.sent.length;
+  await t.talk('嗨');
+  equal(pieces(silent).length, 0);
+};
+
+function stored(t) {
+  const folder = join(t.data, 'voice/lines');
+  return existsSync(folder) ? readdirSync(folder).filter((name) => name.endsWith('.wav')) : [];
+}
 
 /** Python dies. She stays on the screen, and the open sentence is still answered. */
 exports.crash = async (t) => {

@@ -1,10 +1,13 @@
 """The whole program as it runs on the PC: Electron, Python and the real character. Only the
-language model is a stand-in. desktop/tests/scenarios.cjs says what happens."""
+models are stand-ins. desktop/tests/scenarios.cjs says what happens."""
 
 import json
+import math
 import os
 import shutil
 import subprocess
+import wave
+from array import array
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 from pathlib import Path
@@ -14,8 +17,7 @@ import pytest
 from partnerai.spine.build import digest, read, write
 from partnerai.spine.library import Library
 from partnerai.spine.review import review
-from tests import character
-from tests.fake_llama import command
+from tests import character, fake_llama, fake_speech
 
 pytestmark = [pytest.mark.integration, character.needed]
 ROOT = Path(__file__).parent.parent
@@ -24,6 +26,7 @@ RUNS = {
     "crash": ["crash"],
     "question": ["question"],
     "mouse": ["mouse", "next"],
+    "voice": ["voice"],
     "publish": ["publish"],
     "talk": ["talk"],
 }
@@ -67,15 +70,27 @@ def broken(library: Library, version: str) -> str:
 
 
 @pytest.fixture(scope="module")
-def runs(folder, library):
+def runs(request, folder, library):
+    """Only those that somebody asks for."""
+    chosen = [i.callspec.params["name"] for i in request.session.items if hasattr(i, "callspec")]
+
     def run(name):
         data = folder / name
         data.mkdir()
         shutil.copytree(library.folder, data / "library")
         shutil.copyfile(folder / "versions.json", data / "versions.json")
         (data / "model.gguf").write_bytes(b"")
-        program, model = command(data).as_posix(), (data / "model.gguf").as_posix()
-        settings = {"llama_server": program, "chat_model": model, "vision_projector": model}
+        (data / "voice").mkdir()
+        (data / "voice/her.voice.gguf").write_bytes(b"")
+        words(data / "said.wav")
+        model = (data / "model.gguf").as_posix()
+        settings = {
+            "llama_server": fake_llama.command(data).as_posix(),
+            "chat_model": model,
+            "vision_projector": model,
+            "speech": fake_speech.command(data).as_posix(),
+        }
+        write(data / "desktop.json", {"speakAloud": name == "voice"})
         if name == "question":  # without MUSE there is nobody to share a record with
             remote = data / "remote.git"
             subprocess.run(["git", "init", "--quiet", "--bare", remote], check=True)
@@ -85,7 +100,20 @@ def runs(folder, library):
         return [_drive(scenario, data) for scenario in RUNS[name]]
 
     with ThreadPoolExecutor(AT_ONCE) as pool:
-        yield {name: pool.submit(run, name) for name in RUNS}
+        yield {name: pool.submit(run, name) for name in RUNS if name in chosen}
+
+
+def words(file: Path) -> None:
+    """Something like a voice, with a pause before and after it."""
+    rate = 16_000
+    sound = array("h", bytes(2 * rate * 5))
+    for i in range(rate // 2, 2 * rate):
+        syllable = max(0.0, math.sin(math.tau * 4 * i / rate))
+        tone = sum(math.sin(math.tau * 150 * k * i / rate) / k for k in range(1, 12))
+        sound[i] = round(9000 * syllable * tone)
+    with wave.open(str(file), "wb") as out:
+        out.setparams((1, 2, rate, 0, "NONE", ""))
+        out.writeframes(sound.tobytes())
 
 
 def _drive(scenario: str, data: Path) -> tuple[int, str]:
