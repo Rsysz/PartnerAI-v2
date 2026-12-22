@@ -6,7 +6,7 @@ function talk() {
   const shown: Line[] = [];
   const it = new Conversation({newId: () => `t-${++id}`, now: () => 1000 + id, show: (line) => shown.push(line)});
   const reply = (turn_id: string, seq: number, text: string, final = false) =>
-    it.receive({schema_version: 1, type: 'Reply', turn_id, seq, text, final});
+    it.receive({schema_version: 1, type: 'Reply', turn_id, seq, text, final, caption: null});
   const cue = (turn_id: string, seq: number) =>
     it.receive({schema_version: 1, type: 'CharacterCue', turn_id, seq, intent: 'reply', emotion: 'calm', animation: null, outfit: null});
   const opened = (turn_id: string) =>

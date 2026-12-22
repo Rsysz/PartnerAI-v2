@@ -17,6 +17,7 @@ const STATUS: Record<Activity['state'], string> = {
   idle: '',
   thinking: '想一下…',
   loading: '正在載入模型…',
+  speaking: '',
   yielding: '顯示卡先讓給全螢幕的程式',
 };
 
@@ -140,7 +141,7 @@ export class Desk {
     void this.casting.refresh();
   }
 
-  set(change: Partial<Pick<Saved, 'observe' | 'speakFirst' | 'permissions' | 'onTop'>>): void {
+  set(change: Partial<Pick<Saved, 'observe' | 'speakFirst' | 'speakAloud' | 'permissions' | 'onTop'>>): void {
     Object.assign(this.parts.store.saved, change);
     this.parts.store.save();
     this.agent.send(this.settings);
@@ -194,7 +195,7 @@ export class Desk {
 
   private status(): void {
     const text = this.agent.starting ? '正在啟動…' : STATUS[this.activity];
-    this.parts.chat({type: 'status', text, busy: this.conversation.busy});
+    this.parts.chat({type: 'status', text, busy: this.conversation.busy, listening: false});
   }
 
   // ── What Python says ──
@@ -208,7 +209,7 @@ export class Desk {
         return this.status();
       case 'Reply':
         if (!this.conversation.receive(message)) return;
-        this.parts.pet({type: 'say', text: message.text, final: message.final});
+        this.parts.pet({type: 'say', text: message.text, final: message.final, caption: message.caption});
         return this.status();
       case 'CharacterCue':
         if (this.conversation.receive(message)) this.parts.pet({type: 'cue', cue: message});
@@ -257,10 +258,11 @@ export class Desk {
   }
 
   private get settings(): Settings {
-    const {observe, speakFirst, permissions} = this.saved;
+    const {observe, speakFirst, speakAloud, permissions} = this.saved;
     const focus_until = this.focusUntil === null ? null : new Date(this.focusUntil).toISOString();
     return {
-      schema_version: 1, type: 'Settings', observe, speak_first: speakFirst, focus_until, permissions,
+      schema_version: 1, type: 'Settings',
+      observe, speak_first: speakFirst, speak_aloud: speakAloud, focus_until, permissions,
     };
   }
 }

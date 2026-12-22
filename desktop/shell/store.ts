@@ -12,6 +12,8 @@ export interface Saved {
   /** False pauses every look, also at granted sources. */
   observe: boolean;
   speakFirst: boolean;
+  /** False: she only writes. */
+  speakAloud: boolean;
   permissions: string[];
   /** Screens and program names. A window is only granted until it closes or the desktop ends. */
   sources: Source[];
@@ -24,6 +26,7 @@ const START: Saved = {
   onTop: true,
   observe: true,
   speakFirst: true,
+  speakAloud: true,
   permissions: [],
   sources: [],
   worn: [],
@@ -37,6 +40,7 @@ const FITS: Record<keyof Saved, (value: any) => boolean> = {
   onTop: (value) => typeof value === 'boolean',
   observe: (value) => typeof value === 'boolean',
   speakFirst: (value) => typeof value === 'boolean',
+  speakAloud: (value) => typeof value === 'boolean',
   permissions: strings,
   sources: (value) => Array.isArray(value) && value.every((source) => lasting(source)),
   worn: strings,

@@ -191,7 +191,7 @@ class Agent:
 
         self._local = local
         self._at = Situation(speak_first=False)  # until the desktop has sent the settings
-        self._settings = Settings(observe=False, speak_first=False)
+        self._settings = Settings(observe=False, speak_first=False, speak_aloud=False)
         self._grants: dict[str, Source] = {}
         self._rig: RigAbilities | None = None
         self._samples: dict[str, asyncio.Future[Sample]] = {}

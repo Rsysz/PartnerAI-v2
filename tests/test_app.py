@@ -72,6 +72,7 @@ class Desk:
         self.seen = Seen("code.exe", "home.py", timedelta(0), False)
         self.numbers = iter(range(1, 10_000))
         self.linked = True
+        self.aloud = False
 
     def look(self):
         if isinstance(self.seen, Exception):
@@ -100,7 +101,8 @@ class Desk:
             linked=self.linked, now=self.clock, new_id=lambda: f"n-{next(self.numbers)}",
         )  # fmt: skip
         work = asyncio.create_task(self.agent.run())
-        self.tell(Settings(observe=True, speak_first=True, permissions=["game.control"]))
+        allowed = {"observe": True, "speak_first": True, "speak_aloud": self.aloud}
+        self.tell(Settings(**allowed, permissions=["game.control"]))
         rig = {"animations": ["wave", "nod"], "emotions": [], "outfits": ["coat"], "worn": []}
         self.tell(RigAbilities(version="v1", **rig))
         await asyncio.sleep(1)

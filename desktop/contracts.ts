@@ -8,6 +8,8 @@ export type FromDesktop =
   | Sample
   | RigAbilities
   | Touched
+  | Recording
+  | PlaybackStatus
   | ApprovalAnswer
   | TaskControl;
 
@@ -16,6 +18,7 @@ export interface UserInput {
   type: 'UserInput';
   turn_id: string;
   text: string;
+  spoken?: boolean;
 }
 export interface Cancel {
   schema_version: 1;
@@ -43,6 +46,7 @@ export interface Settings {
   type: 'Settings';
   observe: boolean;
   speak_first: boolean;
+  speak_aloud: boolean;
   focus_until?: string | null;
   permissions?: string[];
 }
@@ -77,6 +81,25 @@ export interface Touched {
   type: 'Touched';
   animation?: string | null;
 }
+/**
+ * Something the user said into the microphone. The answer is a Transcript.
+ */
+export interface Recording {
+  schema_version: 1;
+  type: 'Recording';
+  recording_id: string;
+  audio: string;
+}
+/**
+ * What became of an AudioChunk. Pieces of a turn that was stopped are dropped in silence.
+ */
+export interface PlaybackStatus {
+  schema_version: 1;
+  type: 'PlaybackStatus';
+  turn_id: string;
+  seq: number;
+  state: 'started' | 'finished' | 'failed';
+}
 export interface ApprovalAnswer {
   schema_version: 1;
   type: 'ApprovalAnswer';
@@ -99,6 +122,8 @@ export type ToDesktop =
   | Ready
   | TurnOpened
   | Reply
+  | AudioChunk
+  | Transcript
   | CharacterCue
   | SampleRequest
   | ApprovalRequest
@@ -121,10 +146,10 @@ export interface TurnOpened {
   schema_version: 1;
   type: 'TurnOpened';
   turn_id: string;
-  source: 'observation' | 'reminder' | 'remark' | 'answer';
+  source: 'observation' | 'reminder' | 'remark' | 'answer' | 'touch';
 }
 /**
- * The whole text so far. `final` marks the last one of a turn.
+ * The whole text so far. With `final` it is complete.
  */
 export interface Reply {
   schema_version: 1;
@@ -133,6 +158,30 @@ export interface Reply {
   seq: number;
   text: string;
   final: boolean;
+  caption: string | null;
+}
+/**
+ * One piece of her voice. The desktop plays the pieces of a turn once and in order, and
+ * answers each with a PlaybackStatus.
+ */
+export interface AudioChunk {
+  schema_version: 1;
+  type: 'AudioChunk';
+  turn_id: string;
+  seq: number;
+  audio: string;
+  rate: number;
+  caption: string;
+}
+/**
+ * The words of a Recording. The desktop sends them back as an ordinary UserInput.
+ */
+export interface Transcript {
+  schema_version: 1;
+  type: 'Transcript';
+  recording_id: string;
+  text: string;
+  problem: ('unavailable' | 'failed') | null;
 }
 export interface CharacterCue {
   schema_version: 1;
@@ -204,7 +253,7 @@ export interface Notice {
 export interface Activity {
   schema_version: 1;
   type: 'Activity';
-  state: 'idle' | 'thinking' | 'loading' | 'yielding';
+  state: 'idle' | 'thinking' | 'loading' | 'speaking' | 'yielding';
   note: string;
 }
 export interface Tasks {

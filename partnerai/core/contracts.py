@@ -269,6 +269,8 @@ class UserInput(Message):
     type: Literal["UserInput"] = "UserInput"
     turn_id: Id
     text: Text
+    spoken: bool = False
+    """He said it aloud, so the answer is as short as in a conversation."""
 
 
 class Cancel(Message):
@@ -289,6 +291,8 @@ class Settings(Message):
     """Off means no observation at all, also for granted sources."""
     speak_first: bool
     """Off means the character only answers. Reminders still ring."""
+    speak_aloud: bool
+    """Off means that she only writes."""
     focus_until: AwareDatetime | None = None
     permissions: list[Id] = []
     """What skills may do on this PC, for example `game.control`."""
@@ -323,6 +327,24 @@ class Touched(Message):
     animation: Id | None = None
 
 
+class Recording(Message):
+    """Something the user said into the microphone. The answer is a Transcript."""
+
+    type: Literal["Recording"] = "Recording"
+    recording_id: Id
+    audio: str
+    """Base64 of 16-bit mono samples at 16 kHz. Kept in memory for one transcription only."""
+
+
+class PlaybackStatus(Message):
+    """What became of an AudioChunk. Pieces of a turn that was stopped are dropped in silence."""
+
+    type: Literal["PlaybackStatus"] = "PlaybackStatus"
+    turn_id: Id
+    seq: Annotated[int, Field(ge=0)]
+    state: Literal["started", "finished", "failed"]
+
+
 # ── Python to desktop ──
 
 Emotion = Literal[
@@ -337,7 +359,8 @@ Emotion = Literal[
     "miss",
     "horny",
 ]
-TurnSource = Literal["observation", "reminder", "remark", "answer"]
+TurnSource = Literal["observation", "reminder", "remark", "answer", "touch"]
+"""`touch` is her answer to a click. It stays out of the chat and of her memory."""
 
 
 class TurnOpened(Message):
@@ -349,13 +372,42 @@ class TurnOpened(Message):
 
 
 class Reply(Message):
-    """The whole text so far. `final` marks the last one of a turn."""
+    """The whole text so far. With `final` it is complete."""
 
     type: Literal["Reply"] = "Reply"
     turn_id: Id
     seq: Annotated[int, Field(ge=0)]
     text: str
     final: bool
+    caption: str | None = None
+    """Her voice follows, and until then the bubble shows only this part. None means that the
+    bubble shows the whole text and that she is not heard, or not any longer."""
+
+
+class AudioChunk(Message):
+    """One piece of her voice. The desktop plays the pieces of a turn once and in order, and
+    answers each with a PlaybackStatus."""
+
+    type: Literal["AudioChunk"] = "AudioChunk"
+    turn_id: Id
+    seq: Annotated[int, Field(ge=0)]
+    """Counts on from the cue and the replies of the same turn."""
+    audio: str
+    """Base64 of 16-bit mono samples."""
+    rate: Annotated[int, Field(gt=0)]
+    """Samples per second."""
+    caption: str
+    """The part of the reply that is heard now. The bubble shows it from the first sound on."""
+
+
+class Transcript(Message):
+    """The words of a Recording. The desktop sends them back as an ordinary UserInput."""
+
+    type: Literal["Transcript"] = "Transcript"
+    recording_id: Id
+    text: str
+    """Empty when there were no words in it."""
+    problem: Literal["unavailable", "failed"] | None = None
 
 
 class OutfitChange(Part):
@@ -395,7 +447,8 @@ class Activity(Message):
     """What the agent is doing now, for a small status text."""
 
     type: Literal["Activity"] = "Activity"
-    state: Literal["idle", "thinking", "loading", "yielding"]
+    state: Literal["idle", "thinking", "loading", "speaking", "yielding"]
+    """`speaking` lasts from the complete text until her voice has ended."""
     note: Line = ""
 
 
@@ -444,6 +497,8 @@ FromDesktop = Annotated[
     | Sample
     | RigAbilities
     | Touched
+    | Recording
+    | PlaybackStatus
     | ApprovalAnswer
     | TaskControl,
     Field(discriminator="type"),
@@ -452,6 +507,8 @@ ToDesktop = Annotated[
     Ready
     | TurnOpened
     | Reply
+    | AudioChunk
+    | Transcript
     | CharacterCue
     | SampleRequest
     | ApprovalRequest
