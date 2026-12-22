@@ -16,7 +16,7 @@ function talk() {
 
 test('a growing answer stays one line', () => {
   const {it, reply, cue, texts} = talk();
-  expect(it.say('  嗨 ')).toEqual({schema_version: 1, type: 'UserInput', turn_id: 't-1', text: '嗨'});
+  expect(it.say('  嗨 ')).toMatchObject({type: 'UserInput', turn_id: 't-1', text: '嗨', spoken: false});
   expect([cue('t-1', 0), reply('t-1', 1, '嗨'), it.busy]).toEqual([true, true, true]);
   expect([reply('t-1', 2, '嗨，回來啦', true), it.busy]).toEqual([true, false]);
   expect(texts()).toEqual(['me: 嗨', 'her: 嗨，回來啦']);

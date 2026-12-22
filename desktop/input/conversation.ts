@@ -35,13 +35,13 @@ export class Conversation {
     return Boolean(this.turn?.open);
   }
 
-  say(words: string): UserInput | null {
+  say(words: string, spoken = false): UserInput | null {
     const text = words.trim().slice(0, LONGEST);
     if (!text) return null;
     const id = this.parts.newId();
     this.turn = {id, mine: true, open: true, seq: -1};
     this.put({id: `${id}.me`, who: 'me', text});
-    return {schema_version: 1, type: 'UserInput', turn_id: id, text};
+    return {schema_version: 1, type: 'UserInput', turn_id: id, text, spoken};
   }
 
   stop(): Cancel | null {
