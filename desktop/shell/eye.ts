@@ -2,7 +2,7 @@
  * A1 · Takes the picture that `Sources` allowed. The page of the character captures the one
  * source by its ID, because Electron's own list would take a picture of every window.
  */
-import {BrowserWindow, desktopCapturer, session, type WebContents} from 'electron';
+import {BrowserWindow, desktopCapturer} from 'electron';
 import type {Source} from '../contracts';
 import type {FromPet, ToPet} from '../bridge';
 
@@ -16,13 +16,12 @@ export class Eye {
   private readonly waiting = new Map<string, (seen: Seen) => void>();
 
   constructor(
-    private readonly page: WebContents,
     private readonly send: (message: ToPet) => void,
     private readonly newId: () => string,
-  ) {
-    session.defaultSession.setPermissionRequestHandler((contents, permission, respond) => {
-      respond(permission === 'display-capture' && contents === page && this.waiting.size > 0);
-    });
+  ) {}
+
+  get looking(): boolean {
+    return this.waiting.size > 0;
   }
 
   async capture(source: Source): Promise<string | null> {

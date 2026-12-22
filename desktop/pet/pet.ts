@@ -4,6 +4,7 @@ import {Controller} from '../character/controller';
 import type {Rig} from '../character/rig';
 import {Stage} from '../character/stage';
 import type {Question} from '../input/questions';
+import {listen} from './ear';
 import {look} from './look';
 import {Reading} from './reading';
 import {styled} from './words';
@@ -22,6 +23,7 @@ const THINK = 600;
 const find = <E extends HTMLElement>(selector: string) => document.querySelector<E>(selector)!;
 const canvas = find<HTMLCanvasElement>('canvas');
 const bubble = find('#bubble'), ask = find('#ask');
+const mic = find('#mic');
 const yes = find<HTMLButtonElement>('#yes'), no = find<HTMLButtonElement>('#no');
 
 const stage = new Stage(canvas);
@@ -38,6 +40,7 @@ let shown = '';
 let pointer: {x: number; y: number} | null = null;
 let press: {x: number; y: number; dragging: boolean} | null = null;
 let through: boolean | null = null;
+let closeEar: (() => void) | null = null;
 
 const seconds = () => performance.now() / 1000;
 /** Pixels per skeleton unit. */
@@ -96,6 +99,10 @@ partner.listen((message) => {
       return scene?.controller.keepStill(still);
     case 'look':
       return void capture(message);
+    case 'listen':
+      closeEar?.();
+      closeEar = message.on ? listen(badge, (heard) => partner.send(heard)) : null;
+      return;
   }
 });
 
@@ -159,6 +166,7 @@ function draw(): void {
   scene.rig.speak(talking ? 0.3 + 0.3 * Math.sin((now * 1000) / 90) : 0); // no sound to follow yet
   stage.draw(step, zoom * ratio);
   speak(now);
+  if (!mic.hidden) placeBadge();
   mouse();
 }
 
@@ -179,19 +187,50 @@ function speak(now: number): void {
   if (question) place(ask);
 }
 
-/** Above her head, but always on the part of the window that is on a screen (v1). */
-function place(box: HTMLElement): void {
+function onScreen() {
   const {availLeft, availTop, availWidth} = screen as Screen & {availLeft: number; availTop: number};
   const left = Math.max(0, availLeft - screenX);
   const right = Math.min(innerWidth, availLeft + availWidth - screenX);
+  const top = Math.max(0, availTop - screenY);
+  const bottom = Math.min(innerHeight, availTop + screen.availHeight - screenY);
+  return {left, right, top, bottom};
+}
+
+/** Above her head, but always on the part of the window that is on a screen (v1). */
+function place(box: HTMLElement): void {
+  const {left, right, top: edge} = onScreen();
   box.style.maxWidth = `${Math.min(WIDEST_BOX, right - left) - 12}px`;
   const half = box.offsetWidth / 2 + 4;
   const middle = Math.min(right - half, Math.max(left + half, innerWidth / 2));
   const head = innerHeight - scene!.tall * zoom;
-  const top = Math.max(0, availTop - screenY, head - box.offsetHeight - 6);
+  const top = Math.max(edge, head - box.offsetHeight - 6);
   box.style.transform = `translate(${middle - box.offsetWidth / 2}px, ${top}px)`;
   const tail = box.offsetWidth / 2 + innerWidth / 2 - middle;
   box.style.setProperty('--tail', `${Math.min(box.offsetWidth - 18, Math.max(18, tail))}px`);
+}
+
+/** The stream itself turns the badge on and off, even between frames. */
+function badge(level: number | null): void {
+  mic.hidden = level === null;
+  if (level === null) return;
+  mic.style.setProperty('--level', String(Math.min(1, Math.sqrt(level * 5))));
+  placeBadge();
+}
+
+function placeBadge(): void {
+  const {left, right, top, bottom} = onScreen();
+  const middle = innerWidth / 2, size = mic.offsetWidth;
+  const tall = scene ? scene.tall * zoom : innerHeight;
+  const side = right - middle >= middle - left ? 1 : -1;
+  const beside = middle + side * Math.max(60, tall * 0.21) - size / 2;
+  const x = Math.min(right - size - 4, Math.max(left + 4, beside));
+  let y = Math.max(top + 4, innerHeight - tall * 0.88 - size / 2);
+  for (const box of [bubble, ask]) {
+    if (box.classList.contains('show') || getComputedStyle(box).opacity !== '0') {
+      y = Math.max(y, box.getBoundingClientRect().bottom + 12);
+    }
+  }
+  mic.style.transform = `translate(${x}px, ${Math.min(bottom - size - 4, y)}px)`;
 }
 
 // ── Mouse. Only her body and an open question catch it ──
@@ -208,6 +247,10 @@ function touching(): boolean {
   if (question) {
     const box = ask.getBoundingClientRect();
     if (x >= box.left && x <= box.right && y >= box.top && y <= box.bottom) return true;
+  }
+  if (!mic.hidden) {
+    const box = mic.getBoundingClientRect();
+    if (x >= box.left && x <= box.right && y >= box.top && y <= box.bottom) return false;
   }
   return stage.solid(x * ratio, y * ratio);
 }

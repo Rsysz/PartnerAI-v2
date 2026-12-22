@@ -151,6 +151,90 @@ describe('a turn', () => {
   });
 });
 
+describe('voice chat', () => {
+  const button = () => room.desk.fromChat({type: 'listen'});
+  const stop = () => room.desk.fromChat({type: 'stop'});
+  const hear = () => room.desk.fromPet({
+    type: 'heard', audio: new Uint8Array([0, 0, 1, 0, 255, 255]), problem: null,
+  });
+  const microphone = () => room.pet.filter((m) => m.type === 'listen').map((m) => m.on);
+
+  test('the button brings her out and his words go to the chat and to Python', () => {
+    room.ready();
+    button();
+    expect(room.calls).toEqual(['appear']);
+    expect(room.status).toMatchObject({listening: true, busy: false, text: '在聽…停一下就會送出'});
+    expect(room.desk.microphone).toBe(true);
+    hear();
+    expect(room.sent.at(-1)).toEqual({
+      schema_version: 1, type: 'Recording', recording_id: 't-1', audio: 'AAABAP//',
+    });
+    expect(room.status).toMatchObject({listening: true, text: '聽寫中…'});
+    expect(room.desk.microphone).toBe(false);
+    room.python({type: 'Transcript', recording_id: 't-1', text: ' 嗨 ', problem: null});
+    expect(room.sent.at(-1)).toMatchObject({type: 'UserInput', turn_id: 't-2', text: '嗨', spoken: true});
+    room.reply('t-2', 0, '哈囉', true);
+    room.python({type: 'Activity', state: 'speaking'});
+    expect(room.chat.filter((m) => m.type === 'line').map((m) => m.line.text)).toEqual(['嗨', '哈囉']);
+    expect(room.status).toMatchObject({listening: true, busy: true, text: '正在說話…'});
+    expect(room.timers).toHaveLength(0);
+    room.python({type: 'Activity', state: 'idle'});
+    expect(microphone()).toEqual([true]);
+    room.timers.shift()!();
+    expect(microphone()).toEqual([true, true]);
+    expect(room.status?.text).toBe('在聽…停一下就會送出');
+  });
+
+  test('typing closes the microphone and Esc stops her first, then ends the conversation', () => {
+    room.ready();
+    button();
+    room.say('說個故事');
+    expect(microphone()).toEqual([true, false]);
+    expect(room.sent.at(-1)).toMatchObject({type: 'UserInput', spoken: false});
+    stop();
+    expect([room.types.at(-1), room.status?.listening]).toEqual(['Cancel', true]);
+    room.timers.shift()!();
+    stop();
+    expect([microphone(), room.status?.listening]).toEqual([[true, false, true, false], false]);
+  });
+
+  test('her reminder interrupts the microphone and hiding her prevents it from coming back', () => {
+    room.ready();
+    button();
+    room.python({type: 'TurnOpened', turn_id: 'n-1', source: 'reminder'});
+    expect(microphone()).toEqual([true, false]);
+    room.reply('n-1', 0, '關火！', true);
+    room.desk.listen(false);
+    expect([room.status?.listening, room.timers]).toEqual([false, []]);
+  });
+
+  test('Esc while she transcribes drops the answer even if he begins again', () => {
+    room.ready();
+    button();
+    hear();
+    stop();
+    button();
+    room.python({type: 'Transcript', recording_id: 't-1', text: '上一句', problem: null});
+    expect([room.types.at(-1), room.desk.microphone]).toEqual(['Recording', true]);
+  });
+
+  test('Python must be ready and a restart never opens the microphone', () => {
+    button();
+    expect(room.pet.at(-1)).toMatchObject({type: 'note', text: expect.stringContaining('等')});
+    room.ready();
+    expect(microphone()).toEqual([]);
+    button();
+    room.on.exit(1);
+    expect(room.status?.listening).toBe(false);
+    room.timers.shift()!();
+    room.ready();
+    expect(microphone()).toEqual([true, false]);
+    room.on.exit(2);
+    button();
+    expect(room.desk.microphone).toBe(false);
+  });
+});
+
 describe('the character', () => {
   const answer = (ok: boolean, version: string) => {
     room.desk.fromPet(ok ? {type: 'loaded', abilities: {...RIG, version}} : {type: 'broken', version, problem: 'bad atlas'});
@@ -211,6 +295,17 @@ describe('the character', () => {
 });
 
 describe('the menu', () => {
+  test('voice chat sits just below the chat and stays checked while she answers', () => {
+    room.ready();
+    expect(menu(room.desk, SHELL)[1]).toMatchObject({
+      type: 'checkbox', checked: false, label: expect.stringContaining('Ctrl+Alt+K'),
+    });
+    room.click('語音聊天');
+    room.say('在嗎');
+    expect(room.click('語音聊天')?.checked).toBe(true);
+    expect(room.status).toMatchObject({busy: true, listening: false});
+  });
+
   test('grants and takes back a source', () => {
     room.ready();
     room.click('她可以看什麼', '正在用的程式');
