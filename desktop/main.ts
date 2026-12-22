@@ -42,6 +42,7 @@ async function start(): Promise<void> {
     chat: (message) => chat.send(message),
     appear: () => pet.appear(),
     aside: (on) => pet.aside(on),
+    wander: (attention, box) => pet.wander(attention, box && screen.screenToDipRect(null, box)),
     capture: (source) => eye.capture(source),
     versions: () => published(LIBRARY),
     read: (version) => read(LIBRARY, version),
