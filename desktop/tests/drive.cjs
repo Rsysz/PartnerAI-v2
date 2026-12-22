@@ -2,7 +2,8 @@
  * Runs the real program for tests/test_desktop.py: `electron drive.cjs <scenario> <data folder>`.
  *
  * Its windows are really open, because hidden ones are drawn late. But they are transparent, never
- * take the focus and let the mouse through, so they disturb nobody at this computer.
+ * take the focus and let the mouse through, so they disturb nobody at this computer. Its sound is
+ * muted, and its microphone is the file said.wav.
  */
 const childProcess = require('node:child_process');
 const {EventEmitter} = require('node:events');
@@ -24,6 +25,10 @@ if (scenario === 'window') {
   }));
   return;
 }
+
+app.commandLine.appendSwitch('mute-audio');
+app.commandLine.appendSwitch('use-fake-device-for-media-stream');
+app.commandLine.appendSwitch('use-file-for-fake-audio-capture', join(data, 'said.wav'));
 
 const wait = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds));
 

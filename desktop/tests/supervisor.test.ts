@@ -14,7 +14,7 @@ class World implements Host {
   }[] = [];
   told: string[] = [];
   readonly it = new Supervisor(this, {
-    hello: () => [{schema_version: 1, type: 'Settings', observe: true, speak_first: true}],
+    hello: () => [{schema_version: 1, type: 'Settings', observe: true, speak_first: true, speak_aloud: true}],
     message: (message) => this.told.push(message.type),
     lost: (kept) => this.told.push(kept ? 'lost, kept' : 'lost'),
     problem: (text) => this.told.push(text.slice(0, 7)),
@@ -91,7 +91,7 @@ test('a crash during a reply restarts once and the sentence is answered once', (
   expect([world.runs.length, world.told]).toEqual([2, ['Ready', 'lost, kept']]);
   world.ready();
   expect(world.heard).toEqual(['嗨']);
-  world.last.message({schema_version: 1, type: 'Reply', turn_id: '嗨', seq: 1, text: '嗨', final: true});
+  world.last.message({schema_version: 1, type: 'Reply', turn_id: '嗨', seq: 1, text: '嗨', final: true, caption: null});
   world.crash();
   world.ready();
   expect(world.heard).toEqual([]);

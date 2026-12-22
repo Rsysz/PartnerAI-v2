@@ -21,6 +21,7 @@ await Promise.all([
     ...common,
     entryPoints: {
       pet: 'desktop/pet/pet.ts',
+      tap: 'desktop/pet/tap.ts',
       chat: 'desktop/chat/chat.ts',
       poses: 'desktop/review/poses.ts',
     },

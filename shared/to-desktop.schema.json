@@ -19,6 +19,7 @@
             "idle",
             "thinking",
             "loading",
+            "speaking",
             "yielding"
           ],
           "type": "string"
@@ -115,6 +116,50 @@
         "target",
         "digest",
         "expires_at"
+      ],
+      "type": "object"
+    },
+    "AudioChunk": {
+      "additionalProperties": false,
+      "description": "One piece of her voice. The desktop plays the pieces of a turn once and in order, and\nanswers each with a PlaybackStatus.",
+      "properties": {
+        "schema_version": {
+          "const": 1,
+          "default": 1,
+          "type": "integer"
+        },
+        "type": {
+          "const": "AudioChunk",
+          "default": "AudioChunk",
+          "type": "string"
+        },
+        "turn_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$",
+          "type": "string"
+        },
+        "seq": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "audio": {
+          "type": "string"
+        },
+        "rate": {
+          "exclusiveMinimum": 0,
+          "type": "integer"
+        },
+        "caption": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema_version",
+        "type",
+        "turn_id",
+        "seq",
+        "audio",
+        "rate",
+        "caption"
       ],
       "type": "object"
     },
@@ -270,7 +315,7 @@
     },
     "Reply": {
       "additionalProperties": false,
-      "description": "The whole text so far. `final` marks the last one of a turn.",
+      "description": "The whole text so far. With `final` it is complete.",
       "properties": {
         "schema_version": {
           "const": 1,
@@ -295,6 +340,17 @@
         },
         "final": {
           "type": "boolean"
+        },
+        "caption": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         }
       },
       "required": [
@@ -303,7 +359,8 @@
         "turn_id",
         "seq",
         "text",
-        "final"
+        "final",
+        "caption"
       ],
       "type": "object"
     },
@@ -423,6 +480,52 @@
       ],
       "type": "object"
     },
+    "Transcript": {
+      "additionalProperties": false,
+      "description": "The words of a Recording. The desktop sends them back as an ordinary UserInput.",
+      "properties": {
+        "schema_version": {
+          "const": 1,
+          "default": 1,
+          "type": "integer"
+        },
+        "type": {
+          "const": "Transcript",
+          "default": "Transcript",
+          "type": "string"
+        },
+        "recording_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$",
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        },
+        "problem": {
+          "anyOf": [
+            {
+              "enum": [
+                "unavailable",
+                "failed"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "schema_version",
+        "type",
+        "recording_id",
+        "text",
+        "problem"
+      ],
+      "type": "object"
+    },
     "TurnOpened": {
       "additionalProperties": false,
       "description": "Python opened this turn itself. Without the notice the desktop would drop its cues.",
@@ -446,7 +549,8 @@
             "observation",
             "reminder",
             "remark",
-            "answer"
+            "answer",
+            "touch"
           ],
           "type": "string"
         }
@@ -465,12 +569,14 @@
       "Activity": "#/$defs/Activity",
       "ApprovalClosed": "#/$defs/ApprovalClosed",
       "ApprovalRequest": "#/$defs/ApprovalRequest",
+      "AudioChunk": "#/$defs/AudioChunk",
       "CharacterCue": "#/$defs/CharacterCue",
       "Notice": "#/$defs/Notice",
       "Ready": "#/$defs/Ready",
       "Reply": "#/$defs/Reply",
       "SampleRequest": "#/$defs/SampleRequest",
       "Tasks": "#/$defs/Tasks",
+      "Transcript": "#/$defs/Transcript",
       "TurnOpened": "#/$defs/TurnOpened"
     },
     "propertyName": "type"
@@ -484,6 +590,12 @@
     },
     {
       "$ref": "#/$defs/Reply"
+    },
+    {
+      "$ref": "#/$defs/AudioChunk"
+    },
+    {
+      "$ref": "#/$defs/Transcript"
     },
     {
       "$ref": "#/$defs/CharacterCue"

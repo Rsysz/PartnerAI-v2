@@ -2,8 +2,10 @@ import {createHash} from 'node:crypto';
 import {mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
+import type {Session, WebContents} from 'electron';
 import {afterEach, beforeEach, describe, expect, test, vi} from 'vitest';
 import {follow, published, read} from '../shell/library';
+import {permissions} from '../shell/permissions';
 import {aside, boundsAt, leaping, onScreen} from '../shell/place';
 import {restore, Store} from '../shell/store';
 
@@ -12,6 +14,41 @@ beforeEach(() => {
   folder = mkdtempSync(join(tmpdir(), 'partnerai-'));
 });
 afterEach(() => rmSync(folder, {recursive: true, force: true}));
+
+test('only her page can ask for the microphone alone, and only during a recording', () => {
+  const checks = vi.fn<Session['setPermissionCheckHandler']>();
+  const requests = vi.fn<Session['setPermissionRequestHandler']>();
+  const session = {setPermissionCheckHandler: checks, setPermissionRequestHandler: requests};
+  const page = {session} as unknown as WebContents, chat = {} as WebContents;
+  let looking = false, microphone = false;
+  permissions(page, () => looking, () => microphone);
+  const check = checks.mock.calls[0]![0]!, request = requests.mock.calls[0]![0]!;
+  const frame = {isMainFrame: true, requestingUrl: 'file:///pet.html'};
+  const ask = (from: WebContents, permission: Parameters<typeof request>[1],
+    mediaTypes?: ('audio' | 'video')[], isMainFrame = true) => {
+    const answer = vi.fn();
+    request(from, permission, answer, {...frame, isMainFrame, mediaTypes});
+    return answer.mock.calls[0]![0];
+  };
+  const allowed = () => check(page, 'media', '', {...frame, mediaType: 'audio'});
+  expect([allowed(), ask(page, 'media', ['audio'])]).toEqual([false, false]);
+  microphone = true;
+  expect([allowed(), ask(page, 'media', ['audio'])]).toEqual([true, true]);
+  expect(check(page, 'media', '', {...frame, mediaType: 'video'})).toBe(false);
+  expect(ask(page, 'media', ['audio'], false)).toBe(false);
+  expect(ask(page, 'media', ['audio', 'video'])).toBe(false);
+  expect(ask(page, 'media', ['video'])).toBe(false);
+  expect(ask(page, 'media', [])).toBe(false);
+  expect(ask(page, 'media')).toBe(false);
+  expect(ask(page, 'notifications')).toBe(false);
+  expect(ask(chat, 'media', ['audio'])).toBe(false);
+  expect(ask(page, 'display-capture')).toBe(false);
+  microphone = false;
+  looking = true;
+  expect(ask(page, 'display-capture')).toBe(true);
+  expect(ask(chat, 'display-capture')).toBe(false);
+  expect(ask(page, 'media', ['audio'])).toBe(false);
+});
 
 describe('places', () => {
   const left = {x: 0, y: 0, width: 1000, height: 800};

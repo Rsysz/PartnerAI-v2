@@ -9,15 +9,17 @@ from pydantic import Field
 from partnerai.core.catalog import Fields
 from partnerai.core.commands import Commands, Deed
 from partnerai.core.contracts import OutfitChange, RigAbilities, TaskResult, UserInput
-from partnerai.core.models import Priority, Unavailable
+from partnerai.core.models import Models, Priority, Unavailable
 from partnerai.core.policy import Proposal
 from partnerai.core.records import Records
+from partnerai.core.speech import Sound, Style, Voice
 from partnerai.core.tasks import Refused, Uncertain
 from partnerai.core.timers import Reminders
 from partnerai.core.tools import Tool, Tools
+from partnerai.core.touch import Quip
 from partnerai.core.turns import Clothes, Draft, Said, Turns, mood
 from partnerai.skills import CATALOG
-from tests.support import first_free, pc, settle
+from tests.support import Mouth, Player, first_free, pc, settle
 
 TAIPEI = timezone(timedelta(hours=8))
 RIG = RigAbilities(
@@ -96,9 +98,14 @@ class Shelf:
 
 
 class Room:
+    """Everything around the turns. She is only heard after `aloud` was set."""
+
     def __init__(self, clock, path, choose=first_free, linked=True):
         self.desk = pc(clock, path / "game.json", choose=choose)
-        self.sent, self.busy = [], []
+        self.sent, self.busy, self.speaking = [], [], []
+        self.aloud, self.mouth = False, Mouth()
+        self.models = Models([self.mouth], budget=1000, now=clock)
+        self.player = Player(lambda status: self.turns.played(status))
         self.reminders, self.notes = Shelf(), Shelf()
         self.asked = []
         ids = iter(range(1, 1000))
@@ -130,19 +137,44 @@ class Room:
             new_id=new_id,
         )
         self.speaker, self.history = Speaker(), History()
+        voice = Voice(
+            self.models, self, aloud=lambda: self.aloud, notice=self.sent.append, new_seed=lambda: 7
+        )
         self.turns = Turns(
             self.speaker,
             self.commands,
             self.history,
+            voice,
             records=self.records.live,
             abilities=lambda: RIG,
-            send=self.sent.append,
+            send=self.send,
             changed=self.busy.append,
+            speaking=self.speaking.append,
             now=clock,
             new_id=new_id,
         )
 
+    def send(self, message):
+        """What the desktop gets."""
+        self.sent.append(message)
+        if message.type == "AudioChunk":
+            self.player.play(message)
+        elif message.type == "TurnOpened" or (message.type == "Reply" and not message.caption):
+            self.player.stop()
+
+    # The director of her voice, without a model
+
+    def ready(self):
+        return True
+
+    async def translate(self, lines, before, priority):
+        return ["は" * len(line) for line in lines]
+
+    async def act(self, scene, line, priority):
+        return Style("calm", "")
+
     def say(self, text, turn_id="t-1"):
+        self.player.stop()
         self.turns.hear(UserInput(turn_id=turn_id, text=text))
 
     def types(self):
@@ -249,6 +281,127 @@ async def test_a_reminder_replaces_a_remark_that_has_not_begun(room):
     await asyncio.sleep(0.5)
     assert await room.turns.deliver(Proposal(kind="reminder", topic="r-1", text="關火"))
     assert await offer is False and room.sent[-1].text == "關火"
+
+
+# ── Her voice ──
+
+STORY = ("你回來啦，今天比較早喔。", "要不要先去洗澡？", "我去把飯熱一熱。")
+QUIP = Quip("喂，別鬧。", "おい、よせ。", "shy", Style("shy", ""))
+ANSWER = Proposal(kind="answer", topic="task", about="看明天的行程", text="10:00 看牙醫")
+
+
+@pytest.fixture
+def aloud(room):
+    """She tells the story sentence by sentence, one each second."""
+    room.aloud = True
+    room.speaker.next = [Draft("".join(STORY[:n]), "happy") for n in (1, 2, 3)]
+    return room
+
+
+def last(room):
+    return [m for m in room.sent if m.type == "Reply"][-1]
+
+
+async def test_she_begins_to_speak_while_she_still_writes(aloud):
+    aloud.say("我回來了")
+    await asyncio.sleep(60)
+    kinds = aloud.types()
+    assert kinds.index("AudioChunk") < len(kinds) - 1 - kinds[::-1].index("Reply")
+    assert aloud.player.heard == [STORY[0], STORY[1] + STORY[2]] and aloud.player.most == 1
+    captions = [m.caption for m in aloud.sent if m.type == "Reply"]
+    assert set(captions) == {STORY[0]}, "the bubble waits for her voice"
+    assert last(aloud).final and last(aloud).text == "".join(STORY)
+    numbers = [m.seq for m in aloud.sent]
+    assert numbers == list(range(len(numbers))), "the desktop drops everything out of order"
+    assert aloud.speaking == [True, False] and aloud.busy == [True, False]
+    assert [s.text for s in aloud.history.rows] == ["我回來了", "".join(STORY)]
+
+
+async def test_his_next_sentence_ends_her_voice_for_good(aloud):
+    aloud.say("我回來了")
+    await asyncio.sleep(3.5)
+    assert aloud.speaking == [True] and aloud.player.heard == [STORY[0]]
+    aloud.say("等一下", "t-2")
+    before = len(aloud.sent)
+    await asyncio.sleep(60)
+    assert {m.turn_id for m in aloud.sent[before:]} == {"t-2"}
+    assert aloud.speaking == [True, False, True, False]
+    said = [s.text for s in aloud.history.rows]
+    assert said == ["我回來了", "".join(STORY), "等一下", "".join(STORY)]
+
+
+@pytest.mark.parametrize("why", ["the voice", "the speakers", "the translation"])
+async def test_without_sound_the_whole_text_stays(aloud, why):
+    if why == "the voice":
+        aloud.mouth.fails = OSError("speech worker ended")
+    elif why == "the speakers":
+        aloud.player.broken = True
+    else:
+        aloud.translate = aloud.act = None
+    aloud.say("我回來了")
+    await asyncio.sleep(60)
+    assert (last(aloud).text, last(aloud).final, last(aloud).caption) == (
+        "".join(STORY),
+        True,
+        None,
+    )
+    assert aloud.player.heard == [] and aloud.busy == [True, False]
+    assert [s.text for s in aloud.history.rows] == ["我回來了", "".join(STORY)]
+
+
+async def test_facts_are_shown_but_never_spoken(aloud):
+    assert await aloud.turns.deliver(ANSWER)
+    shown = f"{''.join(STORY)}\n{ANSWER.text}"
+    assert "".join(aloud.player.heard) == "".join(STORY)
+    assert (last(aloud).text, last(aloud).caption) == (shown, None), "to read when she has ended"
+    assert aloud.history.rows[-1].text == shown
+    aloud.sent.clear()
+    aloud.speaker.fails = Unavailable("yielding")
+    assert await aloud.turns.deliver(ANSWER)
+    assert last(aloud).text == ANSWER.text and "AudioChunk" not in aloud.types()
+
+
+async def test_a_reminder_cuts_into_her_voice_but_not_into_her_writing(aloud):
+    reminder = Proposal(kind="reminder", topic="r-1", text="關火，時間到了！")
+    aloud.say("我回來了")
+    await asyncio.sleep(2.5)
+    assert not await aloud.turns.deliver(reminder)
+    await asyncio.sleep(1)
+    assert await aloud.turns.deliver(reminder)
+    assert aloud.player.heard == [STORY[0], reminder.text]
+    assert [s.text for s in aloud.history.rows][1:] == ["".join(STORY), reminder.text]
+
+
+async def test_a_reminder_does_not_wait_for_her_voice_to_load(aloud):
+    assert await aloud.turns.deliver(Proposal(kind="reminder", topic="r-1", text="關火！"))
+    assert last(aloud).caption is None and aloud.mouth.loads == 0
+
+
+async def test_he_can_turn_her_voice_off_in_the_middle(aloud):
+    aloud.say("我回來了")
+    await asyncio.sleep(3.5)
+    aloud.turns.hush()
+    await asyncio.sleep(60)
+    assert aloud.player.heard == [STORY[0]] and last(aloud).caption is None
+    assert aloud.busy == [True, False] and len(aloud.history.rows) == 2
+
+
+async def test_a_click_is_answered_aloud_and_forgotten(aloud):
+    aloud.turns.touched(QUIP, Sound(bytes(4000), 1000))
+    await asyncio.sleep(1)
+    aloud.turns.touched(QUIP, Sound(bytes(4000), 1000))  # she is still speaking
+    await asyncio.sleep(10)
+    assert aloud.types() == ["TurnOpened", "CharacterCue", "Reply", "AudioChunk"]
+    assert aloud.sent[0].source == "touch" and aloud.player.heard == [QUIP.shown]
+    assert aloud.speaking == [True, False]
+    aloud.turns.touched(QUIP, None)
+    await asyncio.sleep(1)
+    assert (last(aloud).text, last(aloud).caption) == (QUIP.shown, None)
+    aloud.turns.touched(QUIP, Sound(bytes(4000), 1000))
+    await asyncio.sleep(1)
+    aloud.say("好啦")
+    await asyncio.sleep(60)
+    assert [s.text for s in aloud.history.rows] == ["好啦", "".join(STORY)]
 
 
 async def test_unknown_gestures_and_clothes_are_left_out(room):

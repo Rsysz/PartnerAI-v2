@@ -1,4 +1,4 @@
-"""B2 · One turn at a time, from the first cue to the last word.
+"""B2 · One turn at a time, from the first cue to the last word, also to the last one heard.
 
 The user always comes first and may cut in. The agent opens a turn of its own only when it really
 has something to show, and announces it to the desktop before anything else.
@@ -19,6 +19,7 @@ from .contracts import (
     Emotion,
     Notice,
     OutfitChange,
+    PlaybackStatus,
     Reply,
     RigAbilities,
     ToDesktop,
@@ -29,6 +30,8 @@ from .contracts import (
 from .models import Priority, Unavailable
 from .policy import Proposal
 from .records import Record
+from .speech import Playback, Scene, Sound, Speech, Voice
+from .touch import Quip
 
 log = logging.getLogger(__name__)
 
@@ -80,6 +83,8 @@ class Talk:
     mood: Emotion | None = None
     text: str | None = None
     """The user's words, or None when the agent starts."""
+    spoken: bool = False
+    """He said them aloud."""
     about: str | None = None
     """What happened, when the agent starts."""
     facts: str | None = None
@@ -123,12 +128,34 @@ class _Turn:
     turn_id: str
     source: TurnSource | None
     """None for a turn that the user started."""
+    send: Callable[[ToDesktop], None]
+    scene: Sequence[tuple[Literal["user", "assistant"], str]] = ()
+    """What was said before her answer."""
+    patient: bool = True
+    """Her voice may load a model first."""
     seq: int = 0
     cued: bool = False
     outfit: OutfitChange | None = None
     shown: str = ""
     emotion: Emotion = "calm"
+    told: bool = False
+    """Everything is written, and the history has what it shall have."""
+    speech: Speech | None = None
     work: asyncio.Task[bool] | None = None
+
+    def __post_init__(self) -> None:
+        self.playback = Playback(self.turn_id, self.number, self.send)
+
+    @property
+    def priority(self) -> Priority:
+        if self.source is None:
+            return Priority.USER
+        return Priority.TASK if self.source in ("reminder", "answer") else Priority.OBSERVATION
+
+    def number(self) -> int:
+        """Every message of the turn has its own, whoever sends it."""
+        self.seq += 1
+        return self.seq - 1
 
 
 PROBLEMS = {
@@ -143,22 +170,27 @@ class Turns:
         speaker: Speaker,
         commands: Commands,
         history: History,
+        voice: Voice,
         *,
         records: Callable[[], Sequence[Record]],
         abilities: Callable[[], RigAbilities | None],
         send: Callable[[ToDesktop], None],
         changed: Callable[[bool], None],
+        speaking: Callable[[bool], None],
         now: Callable[[], datetime],
         new_id: Callable[[], str],
     ) -> None:
-        """`changed` hears when a turn begins and ends."""
+        """`changed` hears when a turn begins and ends, and `speaking` when she has written
+        everything but can still be heard."""
         self._speaker = speaker
         self._commands = commands
         self._history = history
+        self._voice = voice
         self._records = records
         self._abilities = abilities
         self._send = send
         self._changed = changed
+        self._speaking = speaking
         self._now = now
         self._new_id = new_id
         self._turn: _Turn | None = None
@@ -168,12 +200,27 @@ class Turns:
     def hear(self, message: UserInput) -> None:
         """Whatever is being said stops, and this sentence gets its answer."""
         self._stop()
-        turn = _Turn(message.turn_id, None)
-        self._begin(turn, self._answer(turn, message.text))
+        turn = _Turn(message.turn_id, None, self._send)
+        self._begin(turn, self._answer(turn, message))
 
     def cancel(self, turn_id: str) -> None:
         if self._turn and self._turn.turn_id == turn_id:
             self._stop()
+
+    def played(self, message: PlaybackStatus) -> None:
+        if self._turn and self._turn.turn_id == message.turn_id:
+            self._turn.playback.heard(message.seq, message.state)
+
+    def touched(self, quip: Quip, sound: Sound | None) -> None:
+        """A click gets its answer when nothing else is going on."""
+        if self._turn is None:
+            turn = _Turn(self._new_id(), "touch", self._send, told=True)
+            self._begin(turn, self._react(turn, quip, sound))
+
+    def hush(self) -> None:
+        """He does not want to hear her any more. What she writes goes on."""
+        if self._turn and self._turn.speech:
+            self._turn.speech.hush()
 
     # ── The agent ──
 
@@ -181,10 +228,12 @@ class Turns:
         """Say what P4 let through. False when the user speaks or there is nothing to show."""
         if self._turn:
             silent = self._turn.source is not None and not self._turn.cued
-            if proposal.kind != "reminder" or not silent:
+            if proposal.kind != "reminder" or not (silent or self._turn.told):
                 return False
-            self._stop()  # a remark that has not begun yet can wait for the reminder
-        turn = _Turn(self._new_id(), proposal.kind)
+            self._stop()  # a remark that has not begun yet can wait, and so can her voice
+        # Words that are ready are shown at once, and heard only if her voice is ready too.
+        patient = proposal.about is not None
+        turn = _Turn(self._new_id(), proposal.kind, self._send, patient=patient)
         work = self._begin(turn, self._volunteer(turn, proposal))
         try:
             return await asyncio.shield(work)
@@ -216,9 +265,11 @@ class Turns:
             if turn.source is None:
                 self._apologize(turn, "這句沒有回成，再說一次試試")
             elif turn.cued and self._turn is turn:
-                self._reply(turn, final=True)
+                self._reply(turn, final=True, caption=None)
             return turn.cued
         finally:
+            if turn.speech:
+                await turn.speech.close()
             if self._turn is turn:
                 self._turn = None
                 self._changed(False)
@@ -229,12 +280,13 @@ class Turns:
             return
         if turn.work:
             turn.work.cancel()
-        if turn.shown:  # the user read this much
+        if turn.shown and not turn.told:  # the user read this much
             self._history.add(Said("assistant", turn.shown, self._now(), turn.emotion))
         self._changed(False)
 
-    async def _answer(self, turn: _Turn, text: str) -> bool:
-        before = self._recent()
+    async def _answer(self, turn: _Turn, message: UserInput) -> bool:
+        text, before = message.text, self._recent()
+        turn.scene = [*((s.role, s.text) for s in before), ("user", text)]
         self._history.add(Said("user", text, self._now()))
         try:
             deed = self._commands.direct(text) or await self._skill(text)
@@ -251,6 +303,7 @@ class Turns:
                 records=self._records(),
                 mood=mood(before),
                 text=text,
+                spoken=message.spoken,
                 deed=deed,
                 clothes=clothes,
                 animations=rig.animations if rig else (),
@@ -262,7 +315,7 @@ class Turns:
             self._apologize(turn, PROBLEMS.get(code, "聊天模型現在不能用"))
             return False
         self._show(turn, draft)
-        self._finish(turn, draft)
+        await self._finish(turn, draft)
         return True
 
     async def _skill(self, text: str) -> Deed | None:
@@ -281,12 +334,14 @@ class Turns:
 
     async def _volunteer(self, turn: _Turn, proposal: Proposal) -> bool:
         draft = Draft(proposal.text or "", proposal.emotion, proposal.animation)
+        before, facts = self._recent(), ""
+        turn.scene = [(s.role, s.text) for s in before]
         if proposal.about:
-            before, rig = self._recent(), self._abilities()
-            answer = proposal.kind == "answer"
+            draft, facts = replace(draft, text=""), draft.text
+            rig = self._abilities()
             talk = Talk(
                 now=self._now(),
-                priority=Priority.TASK if answer else Priority.OBSERVATION,
+                priority=turn.priority,
                 history=before,
                 records=self._records(),
                 mood=mood(before),
@@ -295,14 +350,31 @@ class Turns:
                 animations=rig.animations if rig else (),
             )
             try:
-                said = await self._speaker.speak(talk, lambda draft: self._show(turn, draft))
-                draft = replace(said, text=f"{said.text}\n{draft.text}".strip())
+                draft = await self._speaker.speak(talk, lambda draft: self._show(turn, draft))
             except Unavailable as err:
                 log.info("no model for an own remark: %s", err)
-        if not draft.text and not draft.animation:
+        if not (draft.text or facts or draft.animation):
             return turn.cued
         self._show(turn, draft)
-        self._finish(turn, draft)
+        await self._finish(turn, draft, facts)
+        return True
+
+    async def _react(self, turn: _Turn, quip: Quip, sound: Sound | None) -> bool:
+        self._open(turn, Draft(quip.shown, quip.emotion))
+        turn.shown = quip.shown
+        if sound is None:
+            self._reply(turn, final=True, caption=None)
+            return True
+        self._speaking(True)
+        self._reply(turn, final=True, caption=quip.shown)
+        try:
+            await turn.playback.play(sound, quip.shown)
+            await turn.playback.end()
+        except OSError as problem:
+            self._voice.failed(problem)
+            self._reply(turn, final=True, caption=None)
+        finally:
+            self._speaking(False)
         return True
 
     # ── Output. Nothing leaves for a turn that is over ──
@@ -311,15 +383,18 @@ class Turns:
         if self._turn is not turn:
             return
         if not turn.cued:
-            turn.cued, turn.emotion = True, draft.emotion
-            if turn.source:
-                self._send(TurnOpened(turn_id=turn.turn_id, source=turn.source))
-            self._cue(turn, draft)
+            self._open(turn, draft)
+            scene = Scene(turn.scene, draft.emotion)
+            turn.speech = self._voice.begin(turn.playback, scene, turn.priority, wait=turn.patient)
         if draft.text != turn.shown:
             turn.shown = draft.text
-            self._reply(turn, final=False)
+            caption = turn.speech.write(draft.text, final=False) if turn.speech else None
+            self._reply(turn, final=False, caption=caption)
 
-    def _cue(self, turn: _Turn, draft: Draft) -> None:
+    def _open(self, turn: _Turn, draft: Draft) -> None:
+        turn.cued, turn.emotion = True, draft.emotion
+        if turn.source:
+            self._send(TurnOpened(turn_id=turn.turn_id, source=turn.source))
         rig = self._abilities()
         known = draft.animation if rig and draft.animation in rig.animations else None
         change = turn.outfit
@@ -327,7 +402,7 @@ class Turns:
         self._send(
             CharacterCue(
                 turn_id=turn.turn_id,
-                seq=self._next(turn),
+                seq=turn.number(),
                 intent=turn.source or "reply",
                 emotion=draft.emotion,
                 animation=known,
@@ -335,26 +410,43 @@ class Turns:
             )
         )
 
-    def _finish(self, turn: _Turn, draft: Draft) -> None:
+    async def _finish(self, turn: _Turn, draft: Draft, facts: str = "") -> None:
+        """The text is complete, and the turn lasts until she has said it. The program adds
+        `facts` behind her words. They are only shown, because a translation could change them."""
         if self._turn is not turn:
             return
-        self._reply(turn, final=True)
-        if draft.text:
-            self._history.add(Said("assistant", draft.text, self._now(), draft.emotion))
+        caption = turn.speech.write(draft.text, final=True) if turn.speech else None
+        turn.shown = f"{draft.text}\n{facts}".strip()
+        if caption is not None:
+            self._speaking(True)
+        self._reply(turn, final=True, caption=caption)
+        if turn.shown:
+            self._history.add(Said("assistant", turn.shown, self._now(), draft.emotion))
+        turn.told = True
+        if turn.speech and caption is not None:
+            try:
+                heard = await turn.speech.end()
+            finally:
+                self._speaking(False)
+            if facts or not heard:
+                self._reply(turn, final=True, caption=None)
 
     def _apologize(self, turn: _Turn, problem: str) -> None:
         if self._turn is not turn:
             return
         self._send(Notice(text=problem, level="problem"))
-        self._reply(turn, final=True)
+        self._reply(turn, final=True, caption=None)
 
-    def _reply(self, turn: _Turn, *, final: bool) -> None:
-        self._send(Reply(turn_id=turn.turn_id, seq=self._next(turn), text=turn.shown, final=final))
-
-    @staticmethod
-    def _next(turn: _Turn) -> int:
-        turn.seq += 1
-        return turn.seq - 1
+    def _reply(self, turn: _Turn, *, final: bool, caption: str | None) -> None:
+        self._send(
+            Reply(
+                turn_id=turn.turn_id,
+                seq=turn.number(),
+                text=turn.shown,
+                final=final,
+                caption=caption,
+            )
+        )
 
     def _recent(self) -> list[Said]:
         extra = self._history.count() % STEP

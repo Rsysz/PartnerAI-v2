@@ -41,6 +41,7 @@ export function menu(desk: Desk, shell: Shell): Item[] {
     ({label, type: 'checkbox', checked, click});
   return [
     {label: `和${shell.name}聊天…`, click: shell.openChat},
+    check('語音聊天（Ctrl+Alt+K）', desk.listening, () => desk.listen()),
     LINE,
     focus(desk, shell.now),
     {label: '任務', submenu: tasks(desk)},
@@ -51,6 +52,7 @@ export function menu(desk: Desk, shell: Shell): Item[] {
       label: '設定',
       submenu: [
         check('主動跟我說話', saved.speakFirst, () => desk.set({speakFirst: !saved.speakFirst})),
+        check('用聲音說話', saved.speakAloud, () => desk.set({speakAloud: !saved.speakAloud})),
         check('可以替我操作遊戲', saved.permissions.includes(GAME), () =>
           desk.set({permissions: saved.permissions.includes(GAME) ? [] : [GAME]})),
         check('保持在最上層', saved.onTop, () => shell.setOnTop(!saved.onTop)),

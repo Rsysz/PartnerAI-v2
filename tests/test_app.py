@@ -11,8 +11,10 @@ from pathlib import Path
 
 import pytest
 
+from partnerai.adapters.acting import Script
 from partnerai.adapters.database import Database
 from partnerai.adapters.dialogue import Character
+from partnerai.adapters.shelf import Shelf
 from partnerai.adapters.tictactoe import TicTacToe
 from partnerai.app import BROKEN_SETTINGS, Agent, Config
 from partnerai.core.approvals import seal
@@ -21,6 +23,7 @@ from partnerai.core.contracts import (
     ApprovalRequest,
     MemoryEvent,
     Presence,
+    Recording,
     RigAbilities,
     Sample,
     Settings,
@@ -33,9 +36,10 @@ from partnerai.core.contracts import (
 )
 from partnerai.core.observing import Seen
 from partnerai.skills import CATALOG
-from tests.support import Brain
+from tests.support import Brain, Ears, Mouth, Player
 
-CHARACTER = Character.read(Path(__file__).parent.parent / "character")
+HOME = Path(__file__).parent.parent / "character"
+CHARACTER, SCRIPT = Character.read(HOME), Script.read(HOME)
 BUILD = Source(source_id="window:7", kind="window", label="build")
 
 
@@ -45,10 +49,13 @@ class Screen:
     def __init__(self):
         self.shown = []
         self.inbox: asyncio.Queue = asyncio.Queue()
+        self.player = Player(self.inbox.put_nowait)
         self.pictures = False
 
     def send(self, message):
         self.shown.append(message)
+        if message.type == "AudioChunk":
+            self.player.play(message)
         if message.type == "SampleRequest" and self.pictures:
             ids = {"observation_id": message.observation_id, "source_id": message.source_id}
             self.inbox.put_nowait(Sample(image="QUJD", **ids))
@@ -68,10 +75,12 @@ class Screen:
 class Desk:
     def __init__(self, clock, folder):
         self.clock, self.folder = clock, folder
-        self.brain, self.phoned = Brain(), []
+        self.brain, self.mouth, self.ears = Brain(), Mouth(), Ears()
+        self.phoned = []
         self.seen = Seen("code.exe", "home.py", timedelta(0), False)
         self.numbers = iter(range(1, 10_000))
         self.linked = True
+        self.aloud = False
 
     def look(self):
         if isinstance(self.seen, Exception):
@@ -95,12 +104,14 @@ class Desk:
 
         self.screen, self.database = Screen(), Database(self.folder / "agent.db")
         self.agent = Agent(
-            self.screen, self.database, CHARACTER, [self.brain], self,
+            self.screen, self.database, CHARACTER, SCRIPT, Shelf(self.folder / "lines", "v1"),
+            [self.brain, self.mouth, self.ears], self,
             gpu_memory=1000, connect_game=game, phone=phone, polish=lambda text: text,
             linked=self.linked, now=self.clock, new_id=lambda: f"n-{next(self.numbers)}",
         )  # fmt: skip
         work = asyncio.create_task(self.agent.run())
-        self.tell(Settings(observe=True, speak_first=True, permissions=["game.control"]))
+        allowed = {"observe": True, "speak_first": True, "speak_aloud": self.aloud}
+        self.tell(Settings(**allowed, permissions=["game.control"]))
         rig = {"animations": ["wave", "nod"], "emotions": [], "outfits": ["coat"], "worn": []}
         self.tell(RigAbilities(version="v1", **rig))
         await asyncio.sleep(1)
@@ -344,6 +355,111 @@ async def test_a_task_can_be_stopped_from_the_tray(desk):
 # ── The real program ──
 
 
+# ── Her voice and the microphone ──
+
+
+async def test_she_is_heard_and_the_desktop_knows_until_when(desk):
+    desk.aloud, desk.brain.words = True, "我在這裡等你很久了。" * 4
+    async with desk.running() as screen:
+        desk.say("我回來了")
+        await asyncio.sleep(3)
+        assert screen.of("Activity")[-1].state == "speaking"
+        await asyncio.sleep(20)
+        assert "".join(screen.player.heard) == desk.brain.words
+        assert screen.player.most == 1, "one piece waits while another is heard"
+        states = [m.state for m in screen.of("Activity")]
+        assert states[-1] == "idle" and states.count("speaking") == 1
+        numbers = [m.seq for m in screen.shown if getattr(m, "turn_id", "") == "t-1"]
+        assert numbers == sorted(set(numbers))
+
+
+async def test_no_old_sound_follows_when_he_cuts_in(desk):
+    desk.aloud, desk.brain.words = True, "這件事說來話長，你先坐好。" * 6
+    async with desk.running() as screen:
+        desk.say("說個故事")
+        await asyncio.sleep(4)
+        assert screen.player.heard and screen.of("Activity")[-1].state == "speaking"
+        before = len(screen.shown)
+        desk.say("等一下", "t-2")
+        screen.player.stop()
+        await asyncio.sleep(40)
+        later = [m.turn_id for m in screen.shown[before:] if hasattr(m, "turn_id")]
+        assert set(later) == {"t-2"} and screen.player.heard[-1]
+        told = [s.text for s in desk.database.said.recent(9) if s.role == "assistant"]
+        assert told == [desk.brain.words] * 2, "he can still read all of it"
+
+
+async def test_the_voice_can_be_switched_off_in_the_middle(desk):
+    desk.aloud, desk.brain.words = True, "這件事說來話長，你先坐好。" * 6
+    async with desk.running() as screen:
+        desk.say("說個故事")
+        await asyncio.sleep(4)
+        sounds = len(screen.of("AudioChunk"))
+        desk.tell(Settings(observe=False, speak_first=False, speak_aloud=False))
+        await asyncio.sleep(1)
+        last = screen.of("Reply")[-1]
+        assert last.final and last.caption is None and last.text == desk.brain.words
+        assert screen.of("Activity")[-1].state == "idle"
+        desk.say("繼續", "t-2")
+        await asyncio.sleep(20)
+        assert len(screen.of("AudioChunk")) == sounds
+        assert screen.of("Reply")[-1].turn_id == "t-2"
+
+
+async def test_without_her_voice_he_reads_everything_and_hears_of_it_once(desk):
+    async def broken():
+        raise OSError("no such file")
+
+    desk.aloud, desk.mouth.load = True, broken
+    async with desk.running() as screen:
+        for number in (1, 2):
+            desk.say("嗨", f"t-{number}")
+            await asyncio.sleep(10)
+            last = screen.of("Reply")[-1]
+            assert (last.turn_id, last.text, last.caption) == (f"t-{number}", "嗯", None)
+        assert [m.level for m in screen.of("Notice")] == ["problem"]
+
+
+async def test_what_he_says_aloud_takes_the_way_of_typed_text(desk):
+    async with desk.running() as screen:
+        desk.ears.heard = "幫我記一下，二十分鐘後叫我關火"
+        desk.tell(Recording(recording_id="r-1", audio="AAAA" * 4000))
+        await asyncio.sleep(1)
+        words = screen.of("Transcript")[-1]
+        assert (words.recording_id, words.text, words.problem) == ("r-1", desk.ears.heard, None)
+        assert not screen.of("Reply"), "the desktop decides what to do with the words"
+        desk.tell(UserInput(turn_id="t-1", text=words.text, spoken=True))
+        await asyncio.sleep(5)
+        assert [m.text for m in screen.of("Notice")] == ["已設提醒：10:20 關火"]
+        assert [s.text for s in desk.database.said.recent(9)] == [desk.ears.heard, "嗯"]
+
+
+async def test_a_click_is_answered_aloud_after_the_first_conversation(desk):
+    desk.aloud = True
+    async with desk.running() as screen:
+        desk.tell(Touched(animation="wave"))
+        await asyncio.sleep(1)
+        assert not screen.of("AudioChunk") and desk.mouth.loads == 0, "nothing is loaded for it"
+        assert screen.of("Reply")[-1].caption is None
+        desk.say("嗨")
+        await asyncio.sleep(120)
+        answer = len(screen.of("AudioChunk"))
+        desk.tell(Touched(animation="wave"))
+        await asyncio.sleep(0.1)
+        assert len(screen.of("AudioChunk")) == answer + 1, "the sound was already made"
+        await asyncio.sleep(10)
+        assert screen.of("Activity")[-1].state == "idle"
+        assert [s.text for s in desk.database.said.recent(9)] == ["嗨", "嗯"]
+    asked = len(desk.mouth.said)
+    async with desk.running() as screen:
+        desk.tell(Touched(animation="wave"))
+        await asyncio.sleep(1)
+        assert screen.of("AudioChunk") and len(desk.mouth.said) == asked, "kept for the next start"
+
+
+# ── The program itself ──
+
+
 def start(folder, text=b""):
     env = {**os.environ, "PARTNERAI_DATA": str(folder)}
     command = [sys.executable, "-m", "partnerai.app"]
@@ -369,6 +485,6 @@ def test_broken_settings_are_explained(tmp_path):
 def test_the_routes_stay_closed_until_they_are_set_up(tmp_path):
     config = Config.read(tmp_path)
     assert (config.muse_device, config.relay) == (None, None)
-    assert [(e.name, e.memory <= config.gpu_memory) for e in config.engines()] == [
-        ("chat", True), ("vision", True),
-    ]  # fmt: skip
+    memory = {engine.name: engine.memory for engine in config.engines(tmp_path)}
+    assert list(memory) == ["chat", "vision", "voice", "ears"]
+    assert memory["vision"] + memory["voice"] <= config.gpu_memory, "both at the same time"

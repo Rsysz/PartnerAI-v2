@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from partnerai.adapters.dialogue import Character, Dialogue
+from partnerai.adapters.dialogue import ALOUD, Character, Dialogue
 from partnerai.core.commands import Deed
 from partnerai.core.contracts import OutfitChange, Source
 from partnerai.core.models import Models, Priority, Unavailable
@@ -125,6 +125,13 @@ async def test_she_knows_what_she_wears(room, worn, change, expected):
     await room.speak({}, clothes=Clothes({"coat": worn}, change))
     assert expected in room.read[2]
     await room.models.close()
+
+
+async def test_a_spoken_sentence_gets_a_short_answer(room):
+    await room.speak({}, spoken=True)
+    assert ALOUD in room.read[2]
+    await room.speak({})
+    assert ALOUD not in room.read[2]
 
 
 async def test_what_stays_the_same_comes_first(room):

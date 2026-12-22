@@ -20,6 +20,13 @@
   .words i { font-style: normal; color: #a89cc8; font-size: .94em; margin: 0 .2em; }
   .note .words { color: #c6bbe2; font-size: .94em; }
 
+  #mic { position: absolute; width: 36px; height: 36px; border-radius: 50%; pointer-events: none;
+    background: rgba(30, 23, 44, .94); border: 1px solid rgba(205, 188, 255, .6); box-shadow: 0 3px 10px rgba(8, 4, 16, .45); }
+  #mic::before { content: ""; position: absolute; inset: 2px; border-radius: 50%; background: #6f58c9;
+    opacity: calc(.3 + .7 * var(--level)); scale: calc(.5 + .5 * var(--level)); transition: scale .08s, opacity .08s; }
+  #mic svg { position: absolute; inset: 7px; fill: none; stroke: #efe9fb; stroke-width: 1.8; stroke-linecap: round; }
+  @media (prefers-reduced-motion: reduce) { #mic::before { scale: none; transition: none; } }
+
   #ask.show { pointer-events: auto; }
   #ask b { display: block; margin-bottom: 4px; font-weight: 600; color: #d8c9ff; }
   #ask .words { max-height: 140px; overflow-y: auto; scrollbar-width: thin; }
@@ -33,6 +40,12 @@
   @media (prefers-reduced-motion: reduce) { .box { translate: none; } }
 </style>
 <canvas></canvas>
+<div id="mic" role="img" aria-label="麥克風已開啟" hidden>
+  <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+    <rect x="9" y="3" width="6" height="11" rx="3"/>
+    <path d="M5 11a7 7 0 0 0 14 0M12 18v3M9 21h6"/>
+  </svg>
+</div>
 <div id="bubble" class="box"><div class="words"></div></div>
 <div id="ask" class="box" role="alertdialog" aria-labelledby="title">
   <b id="title"></b>

@@ -10,6 +10,8 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+from tests.support import JAPANESE
+
 
 def command(folder: Path) -> Path:
     """A program that takes the arguments of llama-server."""
@@ -20,9 +22,13 @@ def command(folder: Path) -> Path:
 
 def fill(name: str, field: dict, said: str):
     if name == "text":
-        return f"收到「{said}」"
+        return f"收到：{said}" if "。" in said else f"收到「{said}」"
     if name == "data":
         return {key: value["enum"][0] for key, value in field.get("properties", {}).items()}
+    if name.isdigit():
+        return JAPANESE
+    if field.get("type") == "array":
+        return [field["items"]["enum"][0]]
     if "enum" in field:
         return next((o for o in field["enum"] if str(o) in said), field["enum"][0])
     return field.get("const", field.get("minimum", ""))

@@ -8,6 +8,7 @@ import type {
   Activity, FromDesktop, Settings, Source, TaskControl, TaskView, ToDesktop,
 } from './contracts';
 import {Conversation} from './input/conversation';
+import {Listening} from './input/listening';
 import {Questions} from './input/questions';
 import {Sources} from './input/sources';
 import type {Saved} from './shell/store';
@@ -17,6 +18,7 @@ const STATUS: Record<Activity['state'], string> = {
   idle: '',
   thinking: '想一下…',
   loading: '正在載入模型…',
+  speaking: '正在說話…',
   yielding: '顯示卡先讓給全螢幕的程式',
 };
 
@@ -44,6 +46,8 @@ export class Desk {
   private readonly agent: Supervisor;
   private readonly casting: Casting;
   private readonly conversation: Conversation;
+  private readonly input: Listening;
+  private ready = false;
   private readonly questions: Questions;
   private activity: Activity['state'] = 'idle';
   private endFocus: (() => void) | null = null;
@@ -58,6 +62,14 @@ export class Desk {
     });
     this.conversation = new Conversation({
       newId, now: host.now, show: (line) => chat({type: 'line', line}),
+    });
+    this.input = new Listening({
+      newId, now: host.now, after: host.after,
+      listen: (on) => pet({type: 'listen', on}),
+      send: (recording) => this.agent.send(recording),
+      say: (text) => this.say(text, true),
+      tell: (text) => this.tell(text, true),
+      changed: () => this.status(),
     });
     this.questions = new Questions({
       show: (question) => {
@@ -94,11 +106,35 @@ export class Desk {
   }
 
   close(): Promise<void> {
+    this.ready = false;
+    this.input.end();
     this.endFocus?.();
     return this.agent.close();
   }
 
   // ── What the user does ──
+
+  get listening(): boolean {
+    return this.input.active;
+  }
+
+  get microphone(): boolean {
+    return this.input.microphone;
+  }
+
+  listen(on = !this.listening): void {
+    if (on === this.listening) return;
+    if (on) {
+      this.parts.appear();
+      if (!this.ready) {
+        return this.tell(this.agent.starting ? '等我一下，啟動好再按一次' : '先打字跟我說一句，讓我重新啟動');
+      }
+      this.input.start();
+    } else {
+      this.input.end();
+    }
+    this.status();
+  }
 
   fromChat(message: FromChat): void {
     switch (message.type) {
@@ -107,6 +143,8 @@ export class Desk {
         return this.status();
       case 'say':
         return this.say(message.text);
+      case 'listen':
+        return this.listen();
       case 'stop':
         return this.stop();
     }
@@ -126,12 +164,19 @@ export class Desk {
         return this.casting.broken(message.problem);
       case 'touched':
         return this.agent.send({schema_version: 1, type: 'Touched', animation: message.animation});
+      case 'played': {
+        const {turn_id, seq, state} = message;
+        if (turn_id !== this.conversation.current) return;
+        return this.agent.send({schema_version: 1, type: 'PlaybackStatus', turn_id, seq, state});
+      }
       case 'worn':
         this.parts.store.saved.worn = message.outfits;
         this.parts.store.save();
         return this.knows({...this.abilities!, worn: message.outfits});
       case 'answer':
         return this.questions.reply(message.id, message.approved);
+      case 'heard':
+        return this.input.heard(message);
     }
   }
 
@@ -140,7 +185,7 @@ export class Desk {
     void this.casting.refresh();
   }
 
-  set(change: Partial<Pick<Saved, 'observe' | 'speakFirst' | 'permissions' | 'onTop'>>): void {
+  set(change: Partial<Pick<Saved, 'observe' | 'speakFirst' | 'speakAloud' | 'permissions' | 'onTop'>>): void {
     Object.assign(this.parts.store.saved, change);
     this.parts.store.save();
     this.agent.send(this.settings);
@@ -172,17 +217,20 @@ export class Desk {
 
   // ── Turns ──
 
-  private say(text: string): void {
-    const input = this.conversation.say(text);
+  private say(text: string, spoken = false): void {
+    const input = this.conversation.say(text, spoken);
     if (!input) return;
+    if (this.activity === 'speaking') this.activity = 'idle';
     this.parts.pet({type: 'begin'});
     this.agent.say(input);
     this.status();
   }
 
   private stop(): void {
+    if (this.listening && !this.busy) return this.listen(false);
     const cancel = this.conversation.stop();
     if (cancel) this.agent.cancel(cancel);
+    if (this.activity === 'speaking') this.activity = 'idle';
     this.parts.pet({type: 'quiet'});
     this.status();
   }
@@ -192,15 +240,23 @@ export class Desk {
     this.parts.pet({type: 'note', text});
   }
 
+  /** She answers, or her voice can still be heard. */
+  private get busy(): boolean {
+    return this.conversation.busy || this.activity === 'speaking';
+  }
+
   private status(): void {
-    const text = this.agent.starting ? '正在啟動…' : STATUS[this.activity];
-    this.parts.chat({type: 'status', text, busy: this.conversation.busy});
+    this.input.setBusy(this.busy);
+    const text = this.agent.starting ? '正在啟動…' : this.input.status ?? STATUS[this.activity];
+    this.parts.chat({type: 'status', text, busy: this.busy, listening: this.listening});
   }
 
   // ── What Python says ──
 
   private take(message: ToDesktop): void {
     switch (message.type) {
+      case 'Transcript':
+        return this.input.transcript(message);
       case 'TurnOpened':
         if (!this.conversation.receive(message)) return;
         this.parts.appear();
@@ -208,8 +264,14 @@ export class Desk {
         return this.status();
       case 'Reply':
         if (!this.conversation.receive(message)) return;
-        this.parts.pet({type: 'say', text: message.text, final: message.final});
+        this.parts.pet({type: 'say', text: message.text, final: message.final, caption: message.caption});
         return this.status();
+      case 'AudioChunk': {
+        if (!this.conversation.receive(message)) return;
+        const {turn_id, seq, rate, caption} = message;
+        const audio = new Uint8Array(Buffer.from(message.audio, 'base64'));
+        return this.parts.pet({type: 'voice', piece: {turn_id, seq, rate, caption, audio}});
+      }
       case 'CharacterCue':
         if (this.conversation.receive(message)) this.parts.pet({type: 'cue', cue: message});
         return;
@@ -222,17 +284,21 @@ export class Desk {
       case 'Notice':
         return this.tell(message.text, message.level === 'problem');
       case 'Activity':
+        if (message.state === 'speaking' && !this.conversation.current) return;
         this.activity = message.state;
         return this.status();
       case 'Tasks':
         this.tasks = message.tasks;
         return;
       case 'Ready':
+        this.ready = true;
         return this.status();
     }
   }
 
   private lost(kept: boolean): void {
+    this.ready = false;
+    this.input.end();
     if (kept) this.conversation.restarted();
     else this.conversation.giveUp();
     this.parts.pet({type: 'quiet'});
@@ -257,10 +323,11 @@ export class Desk {
   }
 
   private get settings(): Settings {
-    const {observe, speakFirst, permissions} = this.saved;
+    const {observe, speakFirst, speakAloud, permissions} = this.saved;
     const focus_until = this.focusUntil === null ? null : new Date(this.focusUntil).toISOString();
     return {
-      schema_version: 1, type: 'Settings', observe, speak_first: speakFirst, focus_until, permissions,
+      schema_version: 1, type: 'Settings',
+      observe, speak_first: speakFirst, speak_aloud: speakAloud, focus_until, permissions,
     };
   }
 }

@@ -59,6 +59,76 @@
       ],
       "type": "object"
     },
+    "PlaybackStatus": {
+      "additionalProperties": false,
+      "description": "What became of an AudioChunk. Pieces of a turn that was stopped are dropped in silence.",
+      "properties": {
+        "schema_version": {
+          "const": 1,
+          "default": 1,
+          "type": "integer"
+        },
+        "type": {
+          "const": "PlaybackStatus",
+          "default": "PlaybackStatus",
+          "type": "string"
+        },
+        "turn_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$",
+          "type": "string"
+        },
+        "seq": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "state": {
+          "enum": [
+            "started",
+            "finished",
+            "failed"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema_version",
+        "type",
+        "turn_id",
+        "seq",
+        "state"
+      ],
+      "type": "object"
+    },
+    "Recording": {
+      "additionalProperties": false,
+      "description": "Something the user said into the microphone. The answer is a Transcript.",
+      "properties": {
+        "schema_version": {
+          "const": 1,
+          "default": 1,
+          "type": "integer"
+        },
+        "type": {
+          "const": "Recording",
+          "default": "Recording",
+          "type": "string"
+        },
+        "recording_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$",
+          "type": "string"
+        },
+        "audio": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema_version",
+        "type",
+        "recording_id",
+        "audio"
+      ],
+      "type": "object"
+    },
     "RigAbilities": {
       "additionalProperties": false,
       "description": "What the loaded character can really do. Comes again whenever she changes her clothes.",
@@ -195,6 +265,9 @@
         "speak_first": {
           "type": "boolean"
         },
+        "speak_aloud": {
+          "type": "boolean"
+        },
         "focus_until": {
           "anyOf": [
             {
@@ -220,7 +293,8 @@
         "schema_version",
         "type",
         "observe",
-        "speak_first"
+        "speak_first",
+        "speak_aloud"
       ],
       "type": "object"
     },
@@ -377,6 +451,10 @@
           "maxLength": 4000,
           "minLength": 1,
           "type": "string"
+        },
+        "spoken": {
+          "default": false,
+          "type": "boolean"
         }
       },
       "required": [
@@ -392,6 +470,8 @@
     "mapping": {
       "ApprovalAnswer": "#/$defs/ApprovalAnswer",
       "Cancel": "#/$defs/Cancel",
+      "PlaybackStatus": "#/$defs/PlaybackStatus",
+      "Recording": "#/$defs/Recording",
       "RigAbilities": "#/$defs/RigAbilities",
       "Sample": "#/$defs/Sample",
       "Settings": "#/$defs/Settings",
@@ -423,6 +503,12 @@
     },
     {
       "$ref": "#/$defs/Touched"
+    },
+    {
+      "$ref": "#/$defs/Recording"
+    },
+    {
+      "$ref": "#/$defs/PlaybackStatus"
     },
     {
       "$ref": "#/$defs/ApprovalAnswer"

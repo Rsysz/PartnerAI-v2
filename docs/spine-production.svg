@@ -105,7 +105,7 @@ text{font-family:Arial,"Segoe UI",sans-serif;fill:#f0f5fd}
 <text class="label" x="1239" y="321" style="font-size:19px">Official outfits</text>
 <text class="body" x="1239" y="348">Outside v2 for now. Use Spine 4.2.</text>
 </g>
-<g id="A3" data-node="A3" data-status="partly">
+<g id="A3" data-node="A3" data-status="built">
 <rect x="1220" y="488" width="328" height="140" rx="14" fill="#151f2e" stroke="#40546c" stroke-width="1.4"/>
 <rect x="1238" y="498.5" width="45" height="27" rx="7" fill="#85bbff" stroke="none" stroke-width="1"/>
 <text class="en" x="1261.2" y="517.4" text-anchor="middle" style="fill:#091320;font-size:15px">A3</text>

@@ -102,7 +102,7 @@ text{font-family:Arial,"Segoe UI",sans-serif;fill:#f0f5fd}
 <rect x="600" y="296.5" width="45" height="27" rx="7" fill="#85bbff" stroke="none" stroke-width="1"/>
 <text class="en" x="623.2" y="315.4" text-anchor="middle" style="fill:#091320;font-size:15px">A1</text>
 <text class="label" x="658" y="317" style="font-size:21px">Desktop input</text>
-<text class="body" x="601" y="342" style="font-size:17px">Takes text and approvals. Later: voice.</text>
+<text class="body" x="601" y="342" style="font-size:17px">Takes text, voice and approvals.</text>
 <text class="body" x="601" y="364" style="font-size:17px">Owns source grants. Cancels at once.</text>
 <text class="example" x="601" y="389" style="fill:#85bbff;font-size:16px">Electron  ·  desktopCapturer</text>
 </g>
@@ -115,14 +115,14 @@ text{font-family:Arial,"Segoe UI",sans-serif;fill:#f0f5fd}
 <text class="body" x="1000" y="364" style="font-size:17px">Clicks first, then replies, then idle.</text>
 <text class="example" x="1000" y="389" style="fill:#85bbff;font-size:16px">CharacterCue → wave</text>
 </g>
-<g id="A3" data-node="A3" data-status="partly">
+<g id="A3" data-node="A3" data-status="built">
 <rect x="1380" y="286" width="366" height="118" rx="14" fill="#151f2e" stroke="#40546c" stroke-width="1.4"/>
 <rect x="1398" y="296.5" width="45" height="27" rx="7" fill="#85bbff" stroke="none" stroke-width="1"/>
 <text class="en" x="1421.2" y="315.4" text-anchor="middle" style="fill:#091320;font-size:15px">A3</text>
 <text class="label" x="1456" y="317" style="font-size:21px">Player &amp; audio</text>
 <rect x="1694" y="299" width="36" height="23" rx="6" fill="none" stroke="#c9abff" stroke-width="1.5" data-pill=""/>
 <text class="cap" x="1712" y="315.5" text-anchor="middle" style="fill:#c9abff;font-size:14px">D1</text>
-<text class="body" x="1399" y="342" style="font-size:17px">Shows motion and captions. Later: speech.</text>
+<text class="body" x="1399" y="342" style="font-size:17px">Shows motion and captions. Plays speech.</text>
 <text class="body" x="1399" y="364" style="font-size:17px">Keeps the last working rig loaded.</text>
 <text class="example" x="1399" y="389" style="fill:#85bbff;font-size:16px">Spine 4.3  ·  WebGL</text>
 </g>
@@ -134,7 +134,7 @@ text{font-family:Arial,"Segoe UI",sans-serif;fill:#f0f5fd}
 <rect x="896" y="587" width="36" height="23" rx="6" fill="none" stroke="#54dfc5" stroke-width="1.5" data-pill=""/>
 <text class="cap" x="914" y="603.5" text-anchor="middle" style="fill:#54dfc5;font-size:14px">B5</text>
 <text class="body" x="601" y="630" style="font-size:17px">Separates user input from proposals.</text>
-<text class="body" x="601" y="652" style="font-size:17px">Later: turns speech into text on the CPU.</text>
+<text class="body" x="601" y="652" style="font-size:17px">Turns speech into text on the CPU.</text>
 <text class="example" x="601" y="677" style="fill:#54dfc5;font-size:16px">qwen3-asr-0.6b  ·  CPU</text>
 </g>
 <g id="B2" data-node="B2" data-status="built">
@@ -148,7 +148,7 @@ text{font-family:Arial,"Segoe UI",sans-serif;fill:#f0f5fd}
 <text class="body" x="1000" y="652" style="font-size:17px">Sends cues to A2 and replies to B3.</text>
 <text class="example" x="1000" y="677" style="fill:#54dfc5;font-size:16px">Qwen3.5-9B</text>
 </g>
-<g id="B3" data-node="B3" data-status="partly">
+<g id="B3" data-node="B3" data-status="built">
 <rect x="1380" y="574" width="366" height="118" rx="14" fill="#151f2e" stroke="#40546c" stroke-width="1.4"/>
 <rect x="1398" y="584.5" width="45" height="27" rx="7" fill="#54dfc5" stroke="none" stroke-width="1"/>
 <text class="en" x="1421.2" y="603.4" text-anchor="middle" style="fill:#091320;font-size:15px">B3</text>
@@ -156,7 +156,7 @@ text{font-family:Arial,"Segoe UI",sans-serif;fill:#f0f5fd}
 <rect x="1694" y="587" width="36" height="23" rx="6" fill="none" stroke="#54dfc5" stroke-width="1.5" data-pill=""/>
 <text class="cap" x="1712" y="603.5" text-anchor="middle" style="fill:#54dfc5;font-size:14px">B5</text>
 <text class="body" x="1399" y="630" style="font-size:17px">Shows the text while it is written.</text>
-<text class="body" x="1399" y="652" style="font-size:17px">Later: speaks the sentences in order.</text>
+<text class="body" x="1399" y="652" style="font-size:17px">Speaks the sentences in order.</text>
 <text class="example" x="1399" y="677" style="fill:#54dfc5;font-size:16px">irodori-tts-v5-mf</text>
 </g>
 <g id="B5" data-node="B5" data-status="built">

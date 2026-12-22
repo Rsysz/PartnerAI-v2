@@ -207,3 +207,9 @@ def end_with_us(process_id: int) -> object:
     finally:
         kernel.CloseHandle(process)
     return job
+
+
+def end_all(job: object) -> None:
+    """Whatever still runs in there ends when its handle closes."""
+    if job is not None:
+        ctypes.WinDLL("kernel32").CloseHandle(wintypes.HANDLE(job))  # type: ignore[arg-type]
