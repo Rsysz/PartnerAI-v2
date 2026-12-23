@@ -192,7 +192,7 @@ def tracks_of(
                     add(bone, "scalex", short)
         elif part.startswith("toe"):
             for side in OUTWARD if part == "toes" else part[-1]:
-                add(f"foot_{side}", "scalex", curve)
+                add(f"foot_{side}", "scaley", curve)
         elif part.startswith("shoulder"):
             for side in OUTWARD if part == "shoulders" else part[-1]:
                 add(f"shoulder_{side}_aim", "translatey", curve.times(AIM_DISTANCE))

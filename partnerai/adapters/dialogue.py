@@ -35,7 +35,6 @@ EMOTIONS: dict[str, str] = {
 }
 assert set(EMOTIONS) == set(get_args(Emotion))
 GESTURES = {
-    "hello": "打招呼",
     "wave": "揮手",
     "bow": "鞠躬",
     "nod": "點頭",

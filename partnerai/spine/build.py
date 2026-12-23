@@ -1,7 +1,6 @@
 import hashlib
 import json
 import shutil
-from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -11,7 +10,6 @@ from PIL import Image
 from . import closeup, extras
 from .covering import cover_thighs_with_long_skirts
 from .gestures import enliven, split_long_curves
-from .motion import largest_within_limits
 from .validation import Document, regions, validate
 from .weights import move_with_chest
 
@@ -20,9 +18,8 @@ COMPILED = Path("out/check/build")
 PACKED = Path("out/packed")
 COMPILER = COMPILED / "run.json"
 CLOTHES = Path("out/rig/sets.json")
-MADE_BY_HAND = Path("motion-overrides.json")
 MEASURED_CHEST = Path("bust_measure.json")
-SOURCES = (Path("painting.png"), Path("config.json"), MADE_BY_HAND, MEASURED_CHEST, CLOTHES)
+SOURCES = (Path("painting.png"), Path("config.json"), MEASURED_CHEST, CLOTHES)
 
 
 @dataclass(frozen=True)
@@ -57,21 +54,19 @@ def rig_folder(project: Path) -> Path:
     return packed if (packed / "skeleton.json").is_file() else project / COMPILED
 
 
-def _sources(project: Path) -> tuple[Path, ...]:
+def sources(project: Path) -> tuple[Path, ...]:
     folder = rig_folder(project).relative_to(project)
-    return (*SOURCES, *(folder / name for name in FILES[:3]), *closeup.files(project),
-            *extras.files(project))  # fmt: skip
+    return (
+        *SOURCES,
+        *(folder / name for name in FILES[:3]),
+        *closeup.files(project),
+        *extras.files(project),
+    )
 
 
-def rebuild(project: Path, stage: Path, gestures: Sequence[str] = ()) -> Built:
+def rebuild(project: Path, stage: Path) -> Built:
     compiled = rig_folder(project)
     skeleton, sets = read(compiled / "skeleton.json"), read(project / CLOTHES, otherwise={})
-    clips = skeleton.setdefault("animations", {})
-    clips.update(read(project / MADE_BY_HAND, otherwise={}))
-    bones = {bone["name"] for bone in skeleton.get("bones", [])}
-    scales = {}
-    for name in gestures:
-        clips[name], scales[name] = largest_within_limits(name, bones)
     sets.setdefault("sets", {})
     if (project / MEASURED_CHEST).exists():
         sets["bust"] = read(project / MEASURED_CHEST)
@@ -86,7 +81,7 @@ def rebuild(project: Path, stage: Path, gestures: Sequence[str] = ()) -> Built:
     sets["gestures"] = enliven(
         skeleton, atlas, stage / "skeleton.png", sets.get("bust"), sets["sets"]
     )
-    split_long_curves(skeleton.get("animations", {}))
+    split_long_curves(skeleton.setdefault("animations", {}))
     pictures = regions((stage / "skeleton.atlas").read_text(encoding="utf-8"))
     with Image.open(stage / "skeleton.png", formats=["PNG"]) as image:
         size = image.size
@@ -95,12 +90,11 @@ def rebuild(project: Path, stage: Path, gestures: Sequence[str] = ()) -> Built:
     write(stage / "skeleton.json", skeleton)
     write(stage / "sets.json", sets)
     checks = {
-        "bones": len(bones),
+        "bones": len(skeleton["bones"]),
         "slots": len(skeleton.get("slots", [])),
         "pictures": len(pictures),
         "texture": list(size),
         "follow_the_chest": softened,
-        "calculated_gestures": scales,
     }
     return Built(skeleton, sets, checks)
 
@@ -116,7 +110,7 @@ def source(project: Path) -> Document:
         "compiler": " ".join(filter(None, (compiler.get("name"), compiler.get("version")))) or None,
         "files": {
             path.as_posix(): digest(project / path)
-            for path in _sources(project)
+            for path in sources(project)
             if (project / path).exists()
         },
     }

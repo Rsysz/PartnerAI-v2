@@ -27,7 +27,7 @@ const GESTURES_FOR_A_FEELING: Partial<Record<Cue['emotion'], readonly string[]>>
   horny: ['dance'],
 };
 const PASTIMES = [
-  'wave', 'nod', 'bounce', 'stretch', 'tilt', 'dance', 'bow', 'look', 'shrug', 'swaystep', 'hello',
+  'wave', 'nod', 'bounce', 'stretch', 'tilt', 'dance', 'bow', 'look', 'shrug', 'swaystep',
   'think', 'giggle', 'peace', 'idea',
 ];
 const CALM_AFTER_S = 8;

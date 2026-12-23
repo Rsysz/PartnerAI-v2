@@ -1,6 +1,5 @@
 import re
 import tempfile
-from collections.abc import Sequence
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Literal, get_args
@@ -52,12 +51,12 @@ class Library:
     def __init__(self, folder: Path) -> None:
         self.folder = folder
 
-    def add(self, project: Path, gestures: Sequence[str] = ()) -> str:
+    def add(self, project: Path) -> str:
         self.folder.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(dir=self.folder, prefix=".building-") as temporary:
             stage = Path(temporary) / "files"
             stage.mkdir()
-            built = rebuild(project, stage, gestures)
+            built = rebuild(project, stage)
             faces = set(get_args(Emotion))
             manifest = Manifest(
                 spine=built.skeleton["skeleton"]["spine"],

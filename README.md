@@ -49,13 +49,13 @@ npm start
 
 ```powershell
 npm run build
-npm run character -- new 毛衣短裙 "ivory turtleneck sweater, black pleated skirt, black tights, black ankle boots"
+npm run character -- new 毛衣短裙新版 "ivory turtleneck sweater, black pleated skirt, black tights, black ankle boots"
 npm run character -- run
 npm run character -- approve <版本>
 npm run character -- publish <版本>
 ```
 
-她在桌面上時，把第二行換成對她說「開始做角色」就好，不必先結束她。顯示卡一次只裝得下一邊的模型，所以你跟她說話時，製作會先停下，談完再接著做。這段時間她不看畫面。要你挑圖或核准時，她會說出要執行的指令。沒有開著她的時候，才需要自己執行 `run`。
+她在桌面上時，排好工作後可以跟她說「開始做角色」，省去執行 `run` 這一步。顯示卡一次只裝得下一邊的模型，所以你跟她說話時，製作會先停下，談完再接著做。這段時間她不看畫面。要你挑圖或核准時，她會說出要執行的指令。沒有開著她的時候，才需要自己執行 `run`。
 
 `run` 會一路做完：畫圖、拆層、量頭的深度、畫表情、綁骨和編譯，最後建出一個版本，並畫出所有姿勢。中途按 `Ctrl+C` 會停在那一步，再執行一次就接著做。看過圖片才能 `approve`，或用 `reject <版本> --note 原因` 退回。`publish` 之後，執行中的她會自己換上。版本編號打前六個字以上即可。
 
@@ -81,7 +81,7 @@ npm run character -- dress 毛衣短裙新版 紅色長裙 skirt "ivory turtlene
 頭飾和耳環也一樣，把 `coat` 換成 `accessories`，只描述要戴的東西：
 
 ```powershell
-npm run character -- dress 毛衣短裙 聖誕配件 accessories "red antlers headband, red ball earrings" --as 鹿角
+npm run character -- dress 毛衣短裙新版 聖誕配件 accessories "red antlers headband, red ball earrings" --as 鹿角
 ```
 
 `--as` 是她和選單使用的名稱，三種都能用。沒寫的時候，新的外套會取代舊的外套。同一個部位有好幾件時，穿上一件就會換下另一件。整套服裝寫在角色資料夾的 `extras/extras.json`，例如 `"costumes": {"聖誕裝": ["聖誕外套", "聖誕裙", "鹿角"]}`，再執行 `build`。
@@ -89,20 +89,20 @@ npm run character -- dress 毛衣短裙 聖誕配件 accessories "red antlers he
 表情和手勢也能單獨加，或只重畫一個。流程一樣，工作的名稱是角色加上表情或手勢：
 
 ```powershell
-npm run character -- face 毛衣短裙 happy
-npm run character -- hand 毛衣短裙 peace
+npm run character -- face 毛衣短裙新版 happy
+npm run character -- hand 毛衣短裙新版 peace
 npm run character -- run
-npm run character -- pick "毛衣短裙 happy" 3
-npm run character -- pick "毛衣短裙 peace" 1
+npm run character -- pick "毛衣短裙新版 happy" 3
+npm run character -- pick "毛衣短裙新版 peace" 1
 npm run character -- run
 ```
 
 描述可以寫在最後面，用英文。沒寫的時候，表情用她原本的描述，手勢用內建的。手只畫右手，左手是鏡像。
 
-同一個人換了身體或衣服，手勢不用重畫，直接沿用另一個角色的：
+新角色可以沿用「毛衣短裙新版」的手勢圖。程式會把手接到新角色的手腕上。
 
 ```powershell
-npm run character -- hands 新角色 毛衣短裙
+npm run character -- hands 新角色 毛衣短裙新版
 npm run character -- run
 ```
 
@@ -123,12 +123,12 @@ npm run character -- run
 
 `try <版本>` 開一個視窗，每個動作、表情和穿搭都有按鈕，也可以全部輪流、一直重複、放慢或張嘴說話。還沒核准的版本也能試，不會影響使用中的她。
 
-動作寫在 [book.py](partnerai/spine/book.py)，每個部位一行，用秒數和幅度描述，同一份套用在每個角色上。加一個動作的順序：
+動作寫在 [book.py](partnerai/spine/book.py)。每個部位一行，寫下秒數和幅度。建置時會把動作寫進骨架，桌面直接播放。新增動作時，照以下步驟做。
 
 1. 在 `BOOK` 加一段，各部位的意思寫在[交接文件](docs/handoff/spine-production.md#動作書)。
-2. 執行 `npm run character -- try 毛衣短裙`。寫角色的名稱時，會用現在的程式臨時建一份來看，不留下版本。改一次、看一次，約 5 秒。
+2. 執行 `npm run character -- try 毛衣短裙新版`。寫角色的名稱時，會用現在的程式臨時建一份來看，不留下版本。改一次、看一次，約 5 秒。
 3. 在 [dialogue.py](partnerai/adapters/dialogue.py) 的 `GESTURES` 寫它的中文名稱，她聊天時才會用。
-4. 用 `build 毛衣短裙` 建出版本，看過再核准。
+4. 用 `build 毛衣短裙新版` 建出版本，看過再核准。
 
 | 其他指令 | 用途 |
 |---|---|
@@ -364,7 +364,7 @@ C1 保存描述、種子和每一步的結果，所以製作可以隨時停下�
 
 | 內容 | 現在的做法 |
 |---|---|
-| 「發情」這個表情的臉，它在 `character/drawing.json` 的描述和性有關 | 沒有畫，「毛衣短裙」遇到這個情緒時用原本的臉。其他九種都有自己的臉 |
+| 「發情」這個表情的臉，它在 `character/drawing.json` 的描述和性有關 | 「毛衣短裙新版」遇到這個情緒時用原本的臉。其他九種都有自己的臉 |
 | 參考圖裡聖誕裝敞開的胸口和抹胸 | 改成包起來的版本：外套扣上，裡面是高領毛衣 |
 | 疊合換裝要用的內衣底層 | 沒有畫。使用者會交給 codex 做，接口和驗收寫在[交接文件](docs/handoff/base-layer.md) |
 
