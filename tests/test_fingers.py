@@ -92,3 +92,23 @@ def test_a_closed_hand_gets_no_bones() -> None:
 
 def _middle(pixel: tuple[int, int]) -> tuple[float, float]:
     return pixel[0] - SIZE / 2, SIZE / 2 - pixel[1]
+
+
+def test_the_back_of_the_hand_has_fingers_of_its_own() -> None:
+    skeleton = rig("hand_r")
+    back = {"width": SIZE, "height": SIZE, "x": 70, "rotation": -90}
+    skeleton["slots"].append({"name": "hand_r_shape", "bone": "sleeve_r2"})
+    skins = skeleton["skins"][0]["attachments"]
+    skins["hand_r_shape"] = {"back_hand_r": back, "fist_hand_r": dict(back)}
+    fist = np.zeros_like(drawn())
+    fist[60:140, 60:140] = 255
+    art = {"hand_r": drawn(), "back_hand_r": drawn()[:, ::-1], "fist_hand_r": fist}
+    fingers(skeleton, art)
+    names = [bone["name"] for bone in skeleton["bones"][2:]]
+    assert names == [f"{kind}_r{i}" for kind in ("finger", "knuckle") for i in range(4)]
+    palm, other = (
+        _place(skeleton["bones"])[names.index(n) + 2] for n in ("finger_r0", "knuckle_r0")
+    )
+    assert palm.x == pytest.approx(-other.x, abs=2)  # the thumb is on the other side
+    assert skins["hand_r_shape"]["back_hand_r"]["type"] == "mesh"
+    assert "type" not in skins["hand_r_shape"]["fist_hand_r"]

@@ -14,6 +14,8 @@ import numpy as np
 from .relief import Array, Mask, Mesh, Sheet, Weights
 from .weights import Document, _place
 
+FINGERS = ("finger", "knuckle")
+"""Bones of the open hand, seen from the palm and from the back."""
 BRUSH = 0.52
 """Of the radius of the palm. Half a finger is about a third of it."""
 SMALLEST = 0.25
@@ -24,16 +26,25 @@ ALIKE = 0.85
 
 
 def fingers(skeleton: Document, art: dict[str, Mask]) -> None:
-    """Adds the bones finger_r0, finger_r1 … in place, the thumb first."""
+    """Adds the bones finger_r0, finger_r1 … in place, the thumb first. The back of the hand is
+    another picture with fingers of its own, knuckle_r0, knuckle_r1 …"""
     skin = next(s for s in skeleton["skins"] if s["name"] == "default")["attachments"]
     for side in "rl":
         slot = next((s for s in skeleton["slots"] if s["name"] == f"hand_{side}"), None)
         if slot and slot.get("attachment") in skin.get(slot["name"], {}):
-            _hand(skeleton, side, slot["attachment"], skin[slot["name"]], art)
+            _hand(skeleton, side, FINGERS[0], slot["attachment"], skin[slot["name"]], art)
+        back = f"back_hand_{side}"
+        if back in (shapes := skin.get(f"hand_{side}_shape", {})):
+            _hand(skeleton, side, FINGERS[1], back, shapes, art)
 
 
 def _hand(
-    skeleton: Document, side: str, usual: str, items: dict[str, Document], art: dict[str, Mask]
+    skeleton: Document,
+    side: str,
+    kind: str,
+    usual: str,
+    items: dict[str, Document],
+    art: dict[str, Mask],
 ) -> None:
     names = [bone["name"] for bone in skeleton["bones"]]
     places = _place(skeleton["bones"])
@@ -57,7 +68,7 @@ def _hand(
         turn = math.degrees(math.atan2(*(tip - start)[::-1])) - places[holder].degrees
         skeleton["bones"].append(
             {
-                "name": f"finger_{side}{i}",
+                "name": f"{kind}_{side}{i}",
                 "parent": names[holder],
                 "x": round(x, 3),
                 "y": round(y, 3),

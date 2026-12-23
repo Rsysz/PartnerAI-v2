@@ -32,7 +32,16 @@ class Artist(Protocol):
     def accessories(
         self, painting: Path, mask: Mask, box: Box, costume: str, words: str, avoid: str, seed: int
     ) -> bytes: ...
-    def hand(self, base: Image.Image, mask: Image.Image, words: str, seed: int) -> Image.Image: ...
+    def hand(
+        self,
+        base: Image.Image,
+        mask: Image.Image,
+        words: str,
+        avoid: str,
+        seed: int,
+        *,
+        strength: float,
+    ) -> Image.Image: ...
     def garment(
         self, painting: Path, mask: Mask, part: str, costume: str, avoid: str, seed: int
     ) -> bytes: ...

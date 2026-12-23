@@ -63,12 +63,12 @@ class Artist:
 
     words = ""
 
-    def hand(self, base, mask, words, seed):
+    def hand(self, base, mask, words, avoid, seed, *, strength):
         self.words = words
         made = base.copy()
         pen = ImageDraw.Draw(made)
         pen.rectangle(mask.getbbox(), "white")
-        if self.words != "nothing":
+        if "nothing" not in self.words:
             pen.rectangle((512 - 80, 500, 512 + 80, 760), PALE)
             pen.ellipse((512 - 160, 260 + seed % 4, 512 + 160, 580), PALE)
         return made
@@ -120,12 +120,34 @@ def test_a_hand_painted_on_a_leaning_arm_stands_upright_again(person):
     assert wrist - top == pytest.approx(300, abs=20)
 
 
+def test_the_back_of_the_hand_is_painted_over_a_guide(person):
+    back = hands.SHAPES["back"]
+    assert back.strength < 1 == FIST.strength
+    base, mask = hands.scene(person, back)
+    hand = (np.asarray(base).min(2) < 230) & (np.asarray(mask) > 0)
+    assert 30_000 < hand.sum() < 90_000
+    # It hangs from the wrist. Painted as it is, it comes out upright on her wrist.
+    made = np.asarray(hands.join(person, back, base))
+    wrist = hands.view(person).wrist
+    solid = made[..., 3] > 200
+    assert 220 < wrist - np.flatnonzero(solid.any(1))[0] < 440  # her wrist is a thin one
+    assert solid[wrist].sum() == pytest.approx(24 * hands.view(person).zoom, abs=12)
+
+
+@pytest.mark.parametrize(("ground", "open_"), [(255, True), (244, False)])
+def test_one_sees_through_between_fingers_but_not_through_light_on_the_skin(ground, open_):
+    picture = np.full((200, 200, 3), 255, np.uint8)
+    picture[40:160, 40:160] = SKIN
+    picture[80:120, 90:110] = ground
+    assert (hands._solid(picture)[100, 100] == 0) == open_
+
+
 def test_he_picks_a_fist_and_both_hands_get_it(person, tmp_path):
     queue, artist = Queue(tmp_path), Artist()
     where = queue.hand(person.name, "fist")
     assert where.name == "毛衣 fist"
     assert not make(work(where, artist)) and load(where).choose
-    assert artist.words == FIST.words
+    assert artist.words == f"{FIST.words}, raised hand"
     with Image.open(where / "choices.png") as sheet:
         assert sheet.size == (4 * 840, 900)
         assert sheet.getpixel((10, 100)) == (96, 110, 120)
@@ -165,7 +187,7 @@ def test_the_next_fist_replaces_the_first_and_the_others_stay(person, tmp_path):
     write(person / EXTRAS, {"canvas": SIZE, "pieces": old, "costumes": {"聖誕": ["鹿角"]}})
     order = tmp_path / "order"
     order.mkdir()
-    painted = Artist().hand(*hands.scene(person, FIST), "", 1)
+    painted = Artist().hand(*hands.scene(person, FIST), "", "", 1, strength=1)
     hands.join(person, FIST, painted).save(order / "painting.png")
     hands.wear(person, order, "fist")
     extras = read(person / EXTRAS)
