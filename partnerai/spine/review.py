@@ -3,6 +3,8 @@
 The desktop's own code draws them. So a version that the player cannot load fails here already.
 """
 
+import json
+import os
 import subprocess
 import tempfile
 from collections.abc import Sequence
@@ -64,19 +66,40 @@ def review(library: Library, version: str) -> dict[str, float]:
 
 
 def _draw(library: Library, version: str, folder: Path) -> None:
-    program, package = ROOT / "dist/review.cjs", ROOT / "node_modules/electron"
-    if not program.exists() or not (package / "path.txt").exists():
-        raise ValueError("桌面程式還沒建置，請先執行 npm run build")
     folder.mkdir()
-    electron = package / "dist" / (package / "path.txt").read_text(encoding="utf-8").strip()
-    command: list[str | Path] = [electron, program, library.folder.resolve(), version, folder]
     try:
-        done = subprocess.run(command, capture_output=True, timeout=LIMIT)
+        done = _electron("review", library, version, folder, limit=LIMIT)
     except subprocess.TimeoutExpired:
         raise ValueError(f"播放器畫了 {LIMIT} 秒還沒畫完") from None
     if done.returncode or not any(folder.glob("*.png")):
-        problem = done.stderr.decode("utf-8", "replace").strip().splitlines()
-        raise ValueError(f"播放器畫不出這個版本：{problem[-1] if problem else '沒有說明原因'}")
+        raise ValueError(f"播放器畫不出這個版本：{_problem(done)}")
+
+
+def open_window(library: Library, version: str, names: dict[str, dict[str, str]]) -> None:
+    """Try every gesture, face and piece by hand. Returns when he closes the window."""
+    library.check(version)
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+        done = _electron("window", library, version, folder, json.dumps(names))
+    if done.returncode:
+        raise ValueError(f"播放器打不開這個版本：{_problem(done)}")
+
+
+def _electron(
+    program: str, library: Library, version: str, *words: str | Path, limit: float | None = None
+) -> subprocess.CompletedProcess[bytes]:
+    script, package = ROOT / f"dist/{program}.cjs", ROOT / "node_modules/electron"
+    if not script.exists() or not (package / "path.txt").exists():
+        raise ValueError("桌面程式還沒建置，請先執行 npm run build")
+    electron = package / "dist" / (package / "path.txt").read_text(encoding="utf-8").strip()
+    # VS Code's terminal sets this, and Electron would then be Node.
+    env = {name: value for name, value in os.environ.items() if name != "ELECTRON_RUN_AS_NODE"}
+    command = [electron, script, library.folder.resolve(), version, *words]
+    return subprocess.run(command, capture_output=True, timeout=limit, env=env)
+
+
+def _problem(done: subprocess.CompletedProcess[bytes]) -> str:
+    lines = done.stderr.decode("utf-8", "replace").strip().splitlines()
+    return lines[-1] if lines else "沒有說明原因"
 
 
 def _poses(folder: Path) -> dict[str, Path]:

@@ -174,7 +174,7 @@ function local() {
       g.text('Shows the tray menu and lets her walk and stand on windows.', c1 + 470, 190 + 34);
       g.text('Restarts Python after a crash and sends the open turn again.', c1 + 470, 190 + 60);
     }, example: 'Up to 3 restarts in 5 minutes'});
-  s.card({id: 'A1', x: c1, y: 286, w: W, h: H, title: 'Desktop input', status: 'partly',
+  s.card({id: 'A1', x: c1, y: 286, w: W, h: H, title: 'Desktop input',
     body: ['Takes text, voice, pictures and approvals.', 'Owns source grants. Cancels at once.'], example: 'Electron  ·  desktopCapturer'});
   s.card({id: 'A2', x: c2, y: 286, w: W, h: H, title: 'Character controller',
     body: ['Checks each cue against the loaded rig.', 'Clicks first, then replies, then idle.'], example: 'CharacterCue → wave'});
@@ -183,7 +183,7 @@ function local() {
 
   // Agent rows.
   const b1 = 574, b2 = 756, b3 = 944, H3 = 140;
-  s.card({id: 'B1', x: c1, y: b1, w: W, h: H, title: 'Input routing', status: 'partly', pills: ['B5'],
+  s.card({id: 'B1', x: c1, y: b1, w: W, h: H, title: 'Input routing', pills: ['B5'],
     body: ['Separates user input from proposals.', 'Turns speech into text on the CPU.'], example: 'qwen3-asr-0.6b  ·  CPU'});
   s.card({id: 'B2', x: c2, y: b1, w: W, h: H, title: 'Turn coordinator', pills: ['B5'],
     body: ['Owns each turn, its order and its end.', 'Sends cues to A2 and replies to B3.'], example: 'Qwen3.5-9B'});
@@ -191,10 +191,10 @@ function local() {
     body: ['Shows the text while it is written.', 'Speaks the sentences in order.'], example: 'irodori-tts-v5-mf'});
   s.card({id: 'B5', x: c1, y: b2, w: W, h: H3, title: 'Model scheduler',
     body: ['User first, then tasks, then perception.', 'Loads and unloads models within 12 GB.', 'One queue for GPU work, one for CPU.'], example: 'llama-server  ·  speech  ·  ComfyUI'});
-  s.card({id: 'B4', x: c2, y: b2, w: W, h: H3, title: 'Local memory', status: 'partly', pills: ['B5', 'X2'],
+  s.card({id: 'B4', x: c2, y: b2, w: W, h: H3, title: 'Local memory', pills: ['B5', 'X2'],
     body: ['Keeps private history and mood.', 'Shares by fixed rules or asks first.', 'Finds what he mentions again.'], example: 'SQLite  ·  rare words, then the model'});
   s.card({id: 'B6', x: c3, y: b2, w: W, h: H3, title: 'Tool permissions',
-    body: ['Checks the tool, arguments and expiry.', 'Asks on the device in use.', 'One approval covers one exact action.'], example: 'One move in a game'});
+    body: ['Checks the tool, arguments and expiry.', 'Asks on the device in use.', 'One approval covers one exact action.'], example: 'Open Discord  ·  one move in a game'});
   s.card({id: 'B7', x: c1, y: b3, w: W, h: H3, title: 'Task runner', pills: ['X1'],
     body: ['Runs skills that outlast a chat turn.', 'Saves each step and survives a restart.', 'Never repeats an uncertain action.'], example: 'task-42  ·  SQLite journal'});
   s.card({id: 'S2', x: c2, y: b3, w: c3 + W - c2, h: H3, title: 'Gameplay skill', status: 'partly', pills: ['S0', 'B5'],
@@ -293,7 +293,7 @@ function spine() {
   s.panel(1200, 132, 368, 514, 'blue', 'A  Players');
 
   s.card({id: 'C1', x: x[0], y: y1, w: W, h: H, title: 'Source snapshot', status: 'partly', pills: ['B5'],
-    body: ['Keeps the description, art and seed.', 'Goes on after any interruption.', 'Later: asks B5 for the GPU.'], example: 'WAI-17  ·  OpenPose'});
+    body: ['Keeps the description, art and seed.', 'Goes on after any interruption.', 'Borrows the GPU until he speaks.'], example: 'WAI-17  ·  OpenPose'});
   s.card({id: 'C2', x: x[1], y: y1, w: W, h: H, title: 'Layers & rigging', status: 'partly', pills: ['B5'],
     body: ['Splits the art and binds the bones.', 'Adds depth, gestures and clothes.', 'Stops when a part is missing.'], example: 'See-through  ·  rig-c/parts'});
   s.card({id: 'C3', x: x[2], y: y1, w: W, h: H, title: 'Asset review',

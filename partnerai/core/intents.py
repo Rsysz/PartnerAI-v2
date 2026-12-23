@@ -73,8 +73,12 @@ DONE = re.compile(r"做完|完成|弄好|辦好|處理好|搞定|買好|交了|�
 MOVED = re.compile(r"改[到成在]|延[到後]|提前")
 PAUSE = re.compile(r"暫停|先停|停一下|等一下再[玩下]")
 RESUME = re.compile(r"繼續|接著[玩下]")
+MEDIA = re.compile(r"音樂|影片|歌曲|這首|電影|這部片|播放|放歌|繼續播|YouTube|Spotify", re.I)
 STOP = re.compile(r"不玩了|別玩了|不要玩了|不下了|停止|結束(?:遊戲|這[局盤])")
 UNWATCH = re.compile(r"(?:不用|不必|不要|別)再?(?:幫我|繼續)*(?:[看盯顧]著(?!我)|[盯顧]了)")
+PIECE = r"(?:[那這][個件套])?(?:角色|衣服|外套|裙子)"
+MAKING = re.compile(rf"(?:開始|繼續|接著|幫我)(?:製作|做){PIECE}|排好的?{PIECE}(?:和衣服)?做完")
+STEER_MAKING = re.compile(rf"(別|不要|不用|停止|暫停|繼續|接著)(?:再|幫我|繼續)*(?:製作|做){PIECE}")
 ASKING = re.compile(r"[?？]|嗎")
 
 
@@ -84,10 +88,20 @@ def read(text: str, now: datetime) -> Intent | None:
         return None
     if DROP.search(text):
         return DropReminders()
-    if found := _remind(text, now) or _note(text, now) or _change(text, now):
+    if found := _remind(text, now) or _note(text, now):
         return found
+    if control := STEER_MAKING.search(text):
+        if control[1] in ("繼續", "接著"):
+            return Steer("resume", "character.make")
+        return Steer("pause" if control[1] == "暫停" else "cancel", "character.make")
+    if MAKING.search(text):  # 「把排好的角色做完」 does not close a to-do
+        return None
+    if change := _change(text, now):
+        return change
     if UNWATCH.search(text):
         return Steer("cancel", "program.watch")
+    if MEDIA.search(text):
+        return None
     for pattern, action in ((STOP, "cancel"), (PAUSE, "pause"), (RESUME, "resume")):
         if pattern.search(text):
             return Steer(action)  # type: ignore[arg-type]

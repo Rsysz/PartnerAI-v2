@@ -382,13 +382,24 @@ def test_commands_from_the_rig_to_the_character_in_use(tmp_path, capsys, monkeyp
         folder.mkdir()
         picture(folder, "rest", "#40a0a0")
 
+    opened = []
+
+    def play(library, version, names):
+        assert library.check(version).animations and names["emotions"]["shy"] == "害羞"
+        opened.append((library.folder, version))
+
     monkeypatch.setattr(review, "_draw", draw)
+    monkeypatch.setattr(command, "open_window", play)
     assert run("list") == (0, ("", ""))
     assert run("build", "外套")[1].err.endswith("裡沒有「外套」\n")
     character.copy(tmp_path / "data/characters").rename(tmp_path / "data/characters/外套")
     code, said = run("build", "外套", "--gesture", "nod")
     assert (code, "accessories、coat" in said.out) == (0, True)
     version = said.out[:12]
+    assert run("try", version)[0] == run("try", "外套")[0] == 0
+    kept, once = opened
+    assert kept[0] == tmp_path / "data/library" and kept[1].startswith(version)
+    assert once[1] != kept[1] and not once[0].exists()  # built only to look at
     code, said = run("publish", version)
     assert (code, said.err) == (1, "沒有完成：這個版本還沒有人看過並核准\n")
     assert run("review", version)[0] == run("approve", version, "--note", "好")[0] == 0

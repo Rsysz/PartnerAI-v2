@@ -97,7 +97,7 @@ text{font-family:Arial,"Segoe UI",sans-serif;fill:#f0f5fd}
 <text class="body" x="1052" y="250">Restarts Python after a crash and sends the open turn again.</text>
 <text class="example" x="601" y="258" style="fill:#85bbff;font-size:16px">Up to 3 restarts in 5 minutes</text>
 </g>
-<g id="A1" data-node="A1" data-status="partly">
+<g id="A1" data-node="A1" data-status="built">
 <rect x="582" y="286" width="366" height="118" rx="14" fill="#151f2e" stroke="#40546c" stroke-width="1.4"/>
 <rect x="600" y="296.5" width="45" height="27" rx="7" fill="#85bbff" stroke="none" stroke-width="1"/>
 <text class="en" x="623.2" y="315.4" text-anchor="middle" style="fill:#091320;font-size:15px">A1</text>
@@ -126,7 +126,7 @@ text{font-family:Arial,"Segoe UI",sans-serif;fill:#f0f5fd}
 <text class="body" x="1399" y="364" style="font-size:17px">Keeps the last working rig loaded.</text>
 <text class="example" x="1399" y="389" style="fill:#85bbff;font-size:16px">Spine 4.3  ·  WebGL</text>
 </g>
-<g id="B1" data-node="B1" data-status="partly">
+<g id="B1" data-node="B1" data-status="built">
 <rect x="582" y="574" width="366" height="118" rx="14" fill="#151f2e" stroke="#40546c" stroke-width="1.4"/>
 <rect x="600" y="584.5" width="45" height="27" rx="7" fill="#54dfc5" stroke="none" stroke-width="1"/>
 <text class="en" x="623.2" y="603.4" text-anchor="middle" style="fill:#091320;font-size:15px">B1</text>
@@ -169,7 +169,7 @@ text{font-family:Arial,"Segoe UI",sans-serif;fill:#f0f5fd}
 <text class="body" x="601" y="856" style="font-size:17px">One queue for GPU work, one for CPU.</text>
 <text class="example" x="601" y="881" style="fill:#54dfc5;font-size:16px">llama-server  ·  speech  ·  ComfyUI</text>
 </g>
-<g id="B4" data-node="B4" data-status="partly">
+<g id="B4" data-node="B4" data-status="built">
 <rect x="981" y="756" width="366" height="140" rx="14" fill="#151f2e" stroke="#40546c" stroke-width="1.4"/>
 <rect x="999" y="766.5" width="45" height="27" rx="7" fill="#54dfc5" stroke="none" stroke-width="1"/>
 <text class="en" x="1022.2" y="785.4" text-anchor="middle" style="fill:#091320;font-size:15px">B4</text>
@@ -191,7 +191,7 @@ text{font-family:Arial,"Segoe UI",sans-serif;fill:#f0f5fd}
 <text class="body" x="1399" y="812" style="font-size:17px">Checks the tool, arguments and expiry.</text>
 <text class="body" x="1399" y="834" style="font-size:17px">Asks on the device in use.</text>
 <text class="body" x="1399" y="856" style="font-size:17px">One approval covers one exact action.</text>
-<text class="example" x="1399" y="881" style="fill:#54dfc5;font-size:16px">One move in a game</text>
+<text class="example" x="1399" y="881" style="fill:#54dfc5;font-size:16px">Open Discord  ·  one move in a game</text>
 </g>
 <g id="B7" data-node="B7" data-status="built">
 <rect x="582" y="944" width="366" height="140" rx="14" fill="#151f2e" stroke="#40546c" stroke-width="1.4"/>

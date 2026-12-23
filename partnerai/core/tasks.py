@@ -126,9 +126,11 @@ class Context:
     def __init__(self, runner: "Runner", key: Key, saved: Data | None) -> None:
         self._runner = runner
         self._key = key
+        self.requester = key[0]
         self.saved = saved
         self._go = asyncio.Event()
         self._go.set()
+        self._pause = asyncio.Event()
         self._acting = False
         self._cancelled = False
         self._limit: asyncio.Timeout | None = None
@@ -136,10 +138,19 @@ class Context:
     def progress(self, note: str) -> None:
         self._runner.step(self._key, "running", note)
 
+    @property
+    def key(self) -> Key:
+        """The same work after a restart."""
+        return self._key
+
     def save(self, data: Data) -> None:
         """Durable before it returns. Call it before and after an outside action."""
         self.saved = data
         self._runner.save(self._key, data)
+
+    async def wait_paused(self) -> None:
+        """Wake a worker that has to release the PC before its next checkpoint."""
+        await self._pause.wait()
 
     async def checkpoint(self) -> None:
         """A safe place to stop. Waits here while the task is paused."""
@@ -253,6 +264,14 @@ class Runner:
             )
         )
 
+    async def wait(self, key: Key) -> Task:
+        """An interrupted conversation stops waiting, but the task still runs to its end."""
+        if running := self._running.get(key):
+            await asyncio.wait({running[0]})
+        task = self._journal.get(key)
+        assert task is not None
+        return task
+
     def _admit(self, request: TaskRequest) -> Task:
         skill = self._check(request)
         now = self._now()
@@ -295,7 +314,9 @@ class Runner:
         work, context = running
         if isinstance(message, TaskPause):
             context._go.clear()
+            context._pause.set()
         elif isinstance(message, TaskResume):
+            context._pause.clear()
             context._go.set()
         elif context._acting:
             context._cancelled = True

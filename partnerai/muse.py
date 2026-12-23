@@ -48,7 +48,10 @@ from .core.tasks import Postponed, Refused, Task, Verdict
 from .skills import CATALOG
 from .skills.calendar import CalendarWorker, Denied, Event
 from .skills.companion import SayInputs
+from .skills.condition import StatusInputs
 from .skills.game import GameInputs
+from .skills.opening import OpenInputs
+from .skills.sound import ACTIONS, STEP, MediaInputs, VolumeInputs
 
 log = logging.getLogger(__name__)
 
@@ -360,6 +363,16 @@ def arguments() -> argparse.ArgumentParser:
     commands.add_parser("sync", help="only bring messages across")
     play = commands.add_parser("play", help="let the PC play a game")
     play.add_argument("--rounds", type=int, default=1)
+    launch = commands.add_parser("open", help="open a program, folder or site on the PC")
+    launch.add_argument("name")
+    search = commands.add_parser("search", help="search the web on the PC")
+    search.add_argument("words")
+    search.add_argument("--on", choices=["google", "youtube"], default="google")
+    volume = commands.add_parser("volume", help="adjust the PC's volume")
+    volume.add_argument("level", metavar="N|up|down|mute|unmute")
+    media = commands.add_parser("media", help="ask or control the PC's player")
+    media.add_argument("action", choices=list(ACTIONS))
+    commands.add_parser("status", help="ask about the PC's current state")
     say = commands.add_parser("say", help="the character on the PC says this line")
     say.add_argument("text")
     say.add_argument("--topic", default="muse")
@@ -389,6 +402,22 @@ async def carry_out(muse: Muse, args: argparse.Namespace) -> None:
     match args.command:
         case "play":
             muse.end.requests.start("game.play", GameInputs(rounds=args.rounds))
+        case "open":
+            muse.end.requests.start("pc.open", OpenInputs(name=args.name))
+        case "search":
+            muse.end.requests.start("pc.open", OpenInputs(name=args.words, on=args.on))
+        case "volume":
+            if args.level in ("up", "down"):
+                volume = VolumeInputs(action=args.level, amount=STEP)
+            elif args.level in ("mute", "unmute"):
+                volume = VolumeInputs(action=args.level)
+            else:
+                volume = VolumeInputs(action="set", amount=int(args.level))
+            muse.end.requests.start("pc.volume", volume)
+        case "media":
+            muse.end.requests.start("pc.media", MediaInputs(action=args.action))
+        case "status":
+            muse.end.requests.start("pc.status", StatusInputs())
         case "say":
             muse.end.requests.start("companion.say", SayInputs(text=args.text, topic=args.topic))
         case "note":

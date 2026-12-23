@@ -42,7 +42,7 @@ text{font-family:Arial,"Segoe UI",sans-serif;fill:#f0f5fd}
 <text class="cap" x="350" y="219.5" text-anchor="middle" style="fill:#54dfc5;font-size:14px">B5</text>
 <text class="body" x="73" y="246" style="font-size:17px">Keeps the description, art and seed.</text>
 <text class="body" x="73" y="268" style="font-size:17px">Goes on after any interruption.</text>
-<text class="body" x="73" y="290" style="font-size:17px">Later: asks B5 for the GPU.</text>
+<text class="body" x="73" y="290" style="font-size:17px">Borrows the GPU until he speaks.</text>
 <text class="example" x="73" y="315" style="fill:#ffc278;font-size:16px">WAI-17  ·  OpenPose</text>
 </g>
 <g id="C2" data-node="C2" data-status="partly">

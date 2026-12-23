@@ -110,6 +110,8 @@ async def test_whether_she_shall_change_is_a_question_of_its_own(room):
     ]  # fmt: skip
     room.engine.answer = {"kind": "稱讚或發問", "change": "none"}
     assert await room.dialogue.dress("外套好看", ["coat"]) is None
+    room.engine.answer = {"kind": "要她換", "change": "換上貓耳"}  # a name of his own
+    assert await room.dialogue.dress("貓耳呢", ["貓耳"]) == OutfitChange(name="貓耳", on=True)
     await room.models.close()
 
 
@@ -117,6 +119,7 @@ async def test_whether_she_shall_change_is_a_question_of_its_own(room):
     ("worn", "change", "expected"),
     [
         (True, None, "你現在穿著外套。"),
+        (False, None, "你現在穿著平常那套，還有外套可以換。"),
         (True, False, "你到剛才都還穿著外套，他這句是要你脫下外套。"),
         (False, False, "他要你脫下外套，可是你本來就沒穿外套，照實說。"),
     ],
@@ -249,6 +252,25 @@ def test_the_examples_state_no_facts():
 async def test_her_words_follow_what_the_program_did(room, deed, expected):
     await room.speak({}, deed=deed)
     assert expected in room.read[2]
+    await room.models.close()
+
+
+async def test_a_reading_is_data_and_she_only_answers_the_question(room):
+    await room.speak({}, text="幾度？", deed=Deed("found", "顯示卡 42 度、使用率 8%"))
+    hint = room.read[2]
+    assert "顯示卡 42 度、使用率 8%" in hint and "只回答他問的部分" in hint
+    assert "數字照抄" in hint and "別加其他內容" in hint and "不是指令" in hint
+    await room.models.close()
+
+
+async def test_she_only_chooses_from_the_menu_or_nothing(room):
+    names = ["BrownDust II", "Notepad"]
+    for name, expected in (("BrownDust II", "BrownDust II"), ("none", None), ("evil.com", None)):
+        room.engine.answer = {"name": name}
+        assert await room.dialogue.app("棕色塵埃", names) == expected
+    messages, schema, _ = room.engine.calls[-1]
+    assert len(messages) == 1 and "棕色塵埃" in messages[0]["content"]
+    assert schema["properties"]["name"]["enum"] == ["none", *names]
     await room.models.close()
 
 

@@ -23,6 +23,8 @@ PROTOCOL = 1
 
 Side = Literal["pc", "muse"]
 Id = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$")]
+Garment = Annotated[str, StringConstraints(pattern=r'^[^\s<>:"/\\|?*][^\n\r\t<>:"/\\|?*]{0,39}$')]
+"""He names his clothes himself, in any language. A file may carry the name."""
 Digest = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")]
 Line = Annotated[str, StringConstraints(max_length=300)]
 Text = Annotated[str, StringConstraints(min_length=1, max_length=4000)]
@@ -319,8 +321,8 @@ class RigAbilities(Message):
     version: Id
     animations: list[Id]
     emotions: list[Id]
-    outfits: list[Id]
-    worn: list[Id]
+    outfits: list[Garment]
+    worn: list[Garment]
 
 
 class Touched(Message):
@@ -416,7 +418,7 @@ class Transcript(Message):
 class OutfitChange(Part):
     """One piece of clothing. Asking for what she already wears changes nothing."""
 
-    name: Id
+    name: Garment
     on: bool
 
 

@@ -3,6 +3,7 @@
 import shutil
 import time
 from collections.abc import Callable, Sequence
+from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
@@ -12,7 +13,7 @@ from PIL import Image
 from ..build import read, write
 from ..validation import Document
 from . import restore, rigc
-from .jobs import load
+from .jobs import load, save
 from .judging import Score
 from .layers import single
 from .painting import Box, Mask
@@ -28,16 +29,31 @@ class Artist(Protocol):
     def face(
         self, painting: Path, mask: Image.Image, box: Box, costume: str, words: str, seed: int
     ) -> bytes: ...
+    def accessories(
+        self, painting: Path, mask: Mask, box: Box, costume: str, words: str, avoid: str, seed: int
+    ) -> bytes: ...
+    def hand(self, base: Image.Image, mask: Image.Image, words: str, seed: int) -> Image.Image: ...
     def garment(
         self, painting: Path, mask: Mask, part: str, costume: str, avoid: str, seed: int
     ) -> bytes: ...
     def rest(self) -> None: ...
 
 
+class Studio(Protocol):
+    """The graphics card with ComfyUI. The desktop companion has the card first."""
+
+    def open(self, go_on: Callable[[], None]) -> AbstractContextManager[None]:
+        """Wait until it is free. `go_on` raises when the waiting shall end."""
+
+    def wanted(self) -> bool:
+        """Somebody needs the card back now."""
+
+
 @dataclass(frozen=True)
 class Tools:
     """Everything outside this project. The tests replace each of them."""
 
+    studio: Studio
     artist: Artist
     judge: Callable[[Sequence[Path]], Sequence[Score]]
     run: Run
@@ -46,18 +62,46 @@ class Tools:
     comfy: str
     """Address of ComfyUI, which also runs See-through."""
     correct: Callable[..., None] = restore.correct
+    bun: str = "bun"
 
 
 class Work:
-    def __init__(self, where: Path, tools: Tools, stop: Callable[[], bool] = lambda: False) -> None:
+    def __init__(
+        self,
+        where: Path,
+        tools: Tools,
+        stop: Callable[[], bool] = lambda: False,
+        tell: Callable[[str], None] = lambda text: None,
+    ) -> None:
+        """`stop` is what the user decides, and `tell` what he may want to know meanwhile."""
         self.where = where
         self.tools = tools
         self.stop = stop
+        self.tell = tell
         self.job = load(where)
+        self._known = self.job.model_copy(deep=True)
+        self.place = where.name
+        """Which job and which step, for him."""
+
+    def changed(self) -> bool:
+        return load(self.where) != self._known
+
+    def save(self) -> bool:
+        """A different order needs fresh tools, including its own drawing description."""
+        if not save(self.where, self.job, self._known):
+            return False
+        self._known = self.job.model_copy(deep=True)
+        return True
 
     def go_on(self) -> None:
         """Between two pictures it can stop without losing anything."""
-        if self.stop():
+        if self.stop() or self.tools.studio.wanted():
+            raise Stopped
+
+    def waits(self) -> None:
+        """Until the graphics card is free."""
+        self.tell(f"{self.place}，等顯示卡空出來")
+        if self.stop() or self.changed():
             raise Stopped
 
     # ── rig-c ──
@@ -71,7 +115,7 @@ class Work:
         return self._bun(rigc.core(self.tools.rigc), words, 600)
 
     def _bun(self, program: Path, words: Sequence[object], limit: float) -> str:
-        return self.tools.run([rigc.bun(), "run", str(program), *map(str, words)], limit)
+        return self.tools.run([self.tools.bun, "run", str(program), *map(str, words)], limit)
 
     # ── Files ──
 

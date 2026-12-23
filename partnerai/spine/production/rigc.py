@@ -85,10 +85,12 @@ class Runner:
         )
         reader.start()
         while proc.poll() is None:
-            if self.stop() or time.time() - start > wait:
+            stopped = self.stop()
+            if stopped or time.time() - start > wait:
                 proc.kill()
+                proc.wait()
                 self.cancel("".join(lines))
-                raise Stopped if self.stop() else TimeoutError(" ".join(cmd[3:5]))
+                raise Stopped if stopped else TimeoutError(" ".join(cmd[3:5]))
             with suppress(subprocess.TimeoutExpired):
                 proc.wait(1)
         reader.join(5)

@@ -20,7 +20,9 @@ from partnerai.core.tools import Tool, Tools
 from partnerai.core.touch import Quip
 from partnerai.core.turns import Clothes, Draft, Said, Turns, mood
 from partnerai.skills import CATALOG
-from tests.support import Mouth, Player, first_free, pc, settle
+from partnerai.skills.sound import MEDIA, MediaOutput, SoundWorker
+from partnerai.skills.sound import Player as Music
+from tests.support import Desk, Mouth, Player, first_free, pc, settle
 
 TAIPEI = timezone(timedelta(hours=8))
 RIG = RigAbilities(
@@ -116,8 +118,8 @@ class Shelf:
 class Room:
     """Everything around the turns. She is only heard after `aloud` was set."""
 
-    def __init__(self, clock, path, choose=first_free, linked=True):
-        self.desk = pc(clock, path / "game.json", choose=choose)
+    def __init__(self, clock, path, choose=first_free, linked=True, *, desk=None):
+        self.desk = desk or pc(clock, path / "game.json", choose=choose)
         self.sent, self.busy, self.speaking = [], [], []
         self.aloud, self.mouth = False, Mouth()
         self.models = Models([self.mouth], budget=1000, now=clock)
@@ -137,6 +139,7 @@ class Room:
         async def ring(reminder):
             raise AssertionError("nothing rings here")
 
+        self.abilities = RIG
         self.records = Records(
             "pc", self.notes, send=self.desk.sent.append, ask=ask, now=clock, new_id=new_id
         )
@@ -162,7 +165,7 @@ class Room:
             self.history,
             voice,
             records=self.records.live,
-            abilities=lambda: RIG,
+            abilities=lambda: self.abilities,
             send=self.send,
             changed=self.busy.append,
             speaking=self.speaking.append,
@@ -480,6 +483,15 @@ async def test_clothes_change_with_the_first_word_and_only_when_he_asks(room):
     assert [cue.outfit for cue in cues] == [None, off]
 
 
+async def test_the_name_that_he_gave_to_clothes_is_enough(room):
+    room.abilities = RIG.model_copy(update={"outfits": ["貓耳"], "worn": []})
+    on = room.speaker.change = OutfitChange(name="貓耳", on=True)
+    for text in ("今天好冷", "貓耳呢"):
+        room.say(text)
+        await asyncio.sleep(3)
+    assert [talk.clothes for talk in room.speaker.talks] == [None, Clothes({"貓耳": False}, on)]
+
+
 async def test_a_missing_model_is_said_out_loud(room):
     room.speaker.fails = Unavailable("load_failed:chat")
     room.say("嗨")
@@ -603,6 +615,34 @@ async def test_only_a_cue_word_costs_a_question(room):
     assert [t.deed for t in room.speaker.talks] == [None, None], "mentioning it starts nothing"
 
 
+@pytest.mark.parametrize("interrupt", [True, False])
+async def test_she_waits_for_the_player_but_he_can_interrupt_her(clock, tmp_path, interrupt):
+    async def player(inputs):
+        await asyncio.sleep(2)
+        return MediaOutput(player=Music(state="Playing", title="海", artist="某人"))
+
+    tool = Tool("pc.media", MEDIA.inputs, player, MEDIA.describe)
+    tools = Tools([tool], ask=None, permissions=frozenset)
+    desk = Desk("pc", clock, workers={"pc.media": SoundWorker(MEDIA, tools)})
+    room = Room(clock, tmp_path, desk=desk)
+    room.speaker.skill = "pc.media"
+    room.say("現在在放什麼" if not interrupt else "下一首")
+    await asyncio.sleep(1)
+    (task,) = desk.journal.open()
+    assert not room.speaker.talks and not room.notices()
+    if interrupt:
+        room.say("嗨", "t-2")
+    await asyncio.sleep(5)
+    ended = desk.journal.get(task.key)
+    assert ended.state == "completed" and room.commands.outcome(ended) is None
+    (talk,) = room.speaker.talks
+    if interrupt:
+        assert talk.text == "嗨" and not room.notices()
+    else:
+        assert talk.deed == Deed("found", "正在播放「海」（某人）")
+        assert room.notices() == [talk.deed.what] and room.sent[0].level == "info"
+
+
 async def test_a_game_starts_here_and_words_control_it(clock, tmp_path):
     async def slow(position, trouble):
         await asyncio.sleep(2)
@@ -637,7 +677,7 @@ async def test_a_missing_permission_is_explained(room):
 
 
 async def test_failures_are_explained_and_cancelled_tasks_stay_quiet(room):
-    room.commands.start("calendar.lookup", "明天的會議")
+    await room.commands.start("calendar.lookup", "明天的會議")
     (task,) = room.desk.journal.open()
     room.desk.requests.undelivered(room.desk.requests.message(task))
     text = room.commands.outcome(room.desk.journal.get(task.key)).text

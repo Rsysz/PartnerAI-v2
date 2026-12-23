@@ -2,7 +2,10 @@
 for less when it refuses something."""
 
 import copy
+import hashlib
+import json
 import re
+import shutil
 import sys
 
 from ..build import CHEST, COMPILED, FILES, PACKED
@@ -15,6 +18,8 @@ RIG = "work/rig"
 PAINTING = ("--source", "painting.png")
 LAYERS = (*PAINTING, "--full", "layers/clean")
 MADE_BY_RIGC = FILES[:3]
+PAGE = 4096
+"""Every graphics card takes a texture of this size. rig-c alone begins a second page at 2048."""
 
 
 def assemble(work: Work) -> None:
@@ -96,6 +101,9 @@ def build(work: Work) -> None:
     compiled = work.where / COMPILED
     for name in MADE_BY_RIGC:  # the last round must not look like this one
         (compiled / name).unlink(missing_ok=True)
+    work.corrected()
+    if work.job.checked == _body(work) and _only_changes(work):
+        return
     while True:
         work.corrected()
         said = work.rig("build", *LAYERS, "--config", MADE, "--out", "out", "--loop")
@@ -118,6 +126,37 @@ def build(work: Work) -> None:
     if missing := [name for name in MADE_BY_RIGC if not (compiled / name).exists()]:
         # Another painting would not help, because the check that stopped rig-c stays the same.
         raise Blocked(f"rig-c 停在檢查，沒寫出 {'、'.join(missing)}，要先把那一項改成 warning")
+    work.job.checked = _body(work)
+
+
+def _body(work: Work) -> str:
+    """All that the check of rig-c looks at. It wears nothing but what she was painted in."""
+    made = work.read(MADE)
+    made["assemble"].pop("alternates", None)
+    digest = hashlib.sha256(json.dumps(made, sort_keys=True).encode())
+    layers = (path for path in (work.where / "layers/clean").rglob("*") if path.is_file())
+    for path in (work.where / "painting.png", *sorted(layers)):
+        digest.update(path.name.encode() + hashlib.sha256(path.read_bytes()).digest())
+    return digest.hexdigest()
+
+
+def _only_changes(work: Work) -> bool:
+    """The same skeleton as below, without eight minutes of measuring her joints once more.
+    False when anything is missing. The long way then says why."""
+    assembled = work.rig("assemble", *LAYERS, "--config", MADE, "--out", "work/final")
+    if "FAIL" in assembled:
+        return False
+    shutil.rmtree(work.where / "out/rig", ignore_errors=True)
+    rigged = work.rig(
+        "rig", "--config", MADE, "--parts", "work/final/rig", "--out", "out/rig"
+    )  # fmt: skip
+    packed = work.pack(
+        "build", "--rig", "out/rig/rig.json", "--motion", "out/rig/motion.json",
+        "--out", COMPILED.as_posix(), "--profile", "rig-play", "--pack",
+        "--page-edges", "free", "--pack-shape", "polygon",
+    )  # fmt: skip
+    (work.where / "build.log").write_text(assembled + rigged + packed, encoding="utf-8")
+    return all((work.where / COMPILED / name).exists() for name in MADE_BY_RIGC)
 
 
 def pack(work: Work) -> None:
@@ -126,7 +165,10 @@ def pack(work: Work) -> None:
     work.fresh(PACKED.as_posix())
     said = work.pack(
         "repack", COMPILED.as_posix(), "--out", PACKED.as_posix(), "--padding", 8,
-        "--page-edges", "free", "--pack-shape", "polygon",
+        "--page-edges", "free", "--pack-shape", "polygon", "--page-size", PAGE,
     )  # fmt: skip
-    if not (work.where / PACKED / "skeleton.png").exists():
+    pages = list((work.where / PACKED).glob("*.png"))
+    if not pages:
         raise Blocked(f"貼圖重排失敗：{tail(said)}")
+    if len(pages) > 1:
+        raise Blocked("衣服和表情太多，一張貼圖放不下。要先從 config.json 的 alternates 拿掉幾套")

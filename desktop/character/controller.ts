@@ -21,20 +21,24 @@ export interface Player {
   wear(name: string, on: boolean): void;
 }
 
-/** A feeling moves the character even if the model named no gesture (v1's Rig.ACTS). */
-const FELT: Partial<Record<Cue['emotion'], string>> = {
-  happy: 'bounce',
-  smug: 'tilt',
-  shy: 'tilt',
-  angry: 'shake',
-  surprised: 'jump',
-  tired: 'stretch',
-  jealous: 'shake',
-  miss: 'nod',
-  horny: 'dance',
+/**
+ * A feeling moves the character even if the model named no gesture (v1's Rig.ACTS). It takes one of
+ * those that the rig has.
+ */
+const FELT: Partial<Record<Cue['emotion'], readonly string[]>> = {
+  happy: ['bounce', 'giggle', 'clap', 'cheer'],
+  smug: ['tilt', 'peace', 'okay'],
+  shy: ['tilt', 'shy'],
+  angry: ['shake', 'sulk'],
+  surprised: ['jump'],
+  tired: ['stretch'],
+  jealous: ['shake', 'sulk'],
+  miss: ['nod', 'heart'],
+  horny: ['dance'],
 };
 const PASTIMES = [
   'wave', 'nod', 'bounce', 'stretch', 'tilt', 'dance', 'bow', 'look', 'shrug', 'swaystep', 'hello',
+  'think', 'giggle', 'peace', 'idea',
 ];
 const CALM_AFTER = 8;
 /** Seconds without a pastime after a gesture or the last word. */
@@ -65,7 +69,7 @@ export class Controller {
   }
 
   cue({emotion, animation, outfit}: Cue): void {
-    const felt = emotion === this.emotion ? undefined : FELT[emotion];
+    const felt = emotion === this.emotion ? undefined : this.oneOf(FELT[emotion] ?? []);
     this.feel(emotion);
     if (outfit) this.wear(outfit.name, outfit.on);
     const gesture = animation ?? felt;
@@ -139,10 +143,14 @@ export class Controller {
     if (this.player.busy()) return;
     this.direct = false;
     if (this.still || this.walking || this.now < this.nextPastime) return;
-    const known = PASTIMES.filter((name) => this.player.abilities.animations.includes(name));
-    const pick = known[Math.floor(this.random() * known.length)];
+    const pick = this.oneOf(PASTIMES);
     if (pick) this.play(pick);
     this.nextPastime = this.pause();
+  }
+
+  private oneOf(names: readonly string[]): string | undefined {
+    const known = names.filter((name) => this.player.abilities.animations.includes(name));
+    return known[Math.floor(this.random() * known.length)];
   }
 
   private clicked(): boolean {

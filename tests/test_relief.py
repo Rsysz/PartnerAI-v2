@@ -7,6 +7,7 @@ import numpy as np
 import pytest
 from PIL import Image
 
+from partnerai.spine.book import BOOK
 from partnerai.spine.gestures import enliven
 from partnerai.spine.relief import Body, Face, Mesh, height
 from partnerai.spine.weights import Document, _place
@@ -102,7 +103,9 @@ def test_enliven_adds_controls_in_place_and_leaves_the_picture_alone() -> None:
         picture = Path(folder) / "skeleton.png"
         Image.new("RGBA", (48, 96), "white").save(picture)
         before = picture.read_bytes()
-        assert enliven(rig, atlas, picture, None) == ["alive", "nod", "jump"]
+        assert enliven(rig, atlas, picture, None) == [
+            name for name in BOOK if name not in ("bow", "peace", "idea", "praise", "okay")
+        ]
         assert list(Path(folder).iterdir()) == [picture] and picture.read_bytes() == before
     assert height(rig) == pytest.approx(96)
     assert rig["animations"]["bow"] == {"bones": {}}

@@ -218,6 +218,70 @@ describe('gestures', () => {
     expect(same).toEqual(rest);
   });
 
+  test('a hand that became a fist opens again, also when the gesture is cut short', () => {
+    const skin = Object.fromEntries(['hand_r', 'fist'].map((name) => [
+      name === 'fist' ? 'hand_r_shape' : name, {[name]: {type: 'point'}},
+    ]));
+    const rig = new Rig(body({
+      slots: [{name: 'hand_r', bone: 'sleeve_r1', attachment: 'hand_r'}, {name: 'hand_r_shape', bone: 'sleeve_r1'}],
+      skins: [{name: 'default', attachments: skin}],
+      animations: {idle: {}, cheer: {
+        slots: {
+          hand_r: {alpha: [{value: 1, curve: 'stepped'}, {time: 0.2, value: 0, curve: 'stepped'}, {time: 1.8, value: 1}]},
+          hand_r_shape: {attachment: [{name: null}, {time: 0.2, name: 'fist'}, {time: 1.8, name: null}]},
+        },
+        bones: {chest: {rotate: [{}, {time: 2, value: 1}]}},
+      }},
+    }));
+    const hand = () => rig.skeleton.slots.map(({appliedPose: {color, attachment}}) => [color.a, attachment?.name]);
+    const open = [[1, 'hand_r'], [1, undefined]], fist = [[0, 'hand_r'], [1, 'fist']];
+    const run = (seconds: number) => {
+      for (let time = 0; time < seconds; time += 1 / 30) rig.update(1 / 30);
+    };
+    for (const end of [() => rig.stop(), () => rig.play('nod'), () => run(1.5)]) {
+      rig.play('cheer');
+      run(1);
+      expect(hand()).toEqual(fist);
+      end();
+      run(0.5);
+      expect(hand()).toEqual(open);
+    }
+  });
+
+  test('a new face comes while the lids are closed', () => {
+    const make = (lids: string[]) => new Rig(body({
+      bones: [{name: 'root'}, ...[...BONES, ...lids].map((name) => ({name, parent: 'root'}))],
+      slots: [{name: 'mouth', bone: 'head', attachment: 'mouth'}],
+      skins: [{name: 'default', attachments: {mouth: {
+        mouth: {type: 'point'}, smile: {type: 'point'}, pout: {type: 'point'},
+      }}}],
+    }), {frame: FRAME, sets: {happy: {slots: {mouth: 'smile'}}, angry: {slots: {mouth: 'pout'}}}});
+    const mouth = (rig: Rig) => rig.skeleton.findSlot('mouth')!.pose.attachment?.name;
+    const rig = make(['lids_aim']), lids = () => rig.skeleton.findBone('lids_aim')!.pose.y;
+    const watch = () => Array.from({length: 40}, () => {
+      const before = mouth(rig);
+      rig.update(0.01);
+      return {changed: mouth(rig) !== before, closed: 0 - lids()};
+    });
+    rig.face('happy');
+    const seen = watch();
+    expect(mouth(rig)).toBe('smile');
+    expect(seen.filter(({changed}) => changed)).toEqual([{changed: true, closed: 100}]);
+    expect([seen[0]!.closed < 20, seen.at(-1)!.closed]).toEqual([true, 0]);
+    rig.face('happy'); // nothing new
+    expect(watch().every(({closed}) => !closed)).toBe(true);
+    rig.face('angry');
+    rig.update(0.03);
+    rig.face('calm'); // he said something else before her eyes were closed
+    expect(watch().filter(({changed}) => changed)).toHaveLength(1);
+    expect(mouth(rig)).toBe('mouth');
+    rig.face('angry', true);
+    expect(mouth(rig)).toBe('pout');
+    const old = make([]);
+    old.face('happy');
+    expect(mouth(old)).toBe('smile');
+  });
+
   test('a rig without the bones does not offer the gesture', () => {
     const rig = new Rig(read(fixture), {frame: FRAME});
     expect(rig.abilities.animations.sort()).toEqual(['bow', 'look', 'nod', 'shake', 'tilt', 'wave']);
@@ -236,7 +300,7 @@ describe.skipIf(missing)('the real character', () => {
   const perform = (rig: Rig, name: string, each: () => void) => {
     rig.play(name);
     for (let time = 0; rig.busy(); time += FRAME) {
-      expect(time, name).toBeLessThan(4);
+      expect(time, name).toBeLessThan(12);
       rig.update(FRAME);
       each();
     }
@@ -402,9 +466,11 @@ describe('clothes', () => {
       happy: {slots: {eye: 'smile'}},
       coat: {slots: {body: 'coat_body'}},
       ribbon: {hides: ['neck']},
-      overlap: {hides: ['body']},
+      robe: {hides: ['body']},
+      santa: {pieces: ['robe', 'ribbon']},
       broken: {slots: {neck: 'lost'}},
       strange: {slots: {tail: 'tail'}},
+      mask: {slots: {eye: 'mask'}},
     });
     return {it, now};
   }
@@ -421,7 +487,29 @@ describe('clothes', () => {
     expect([now, it.worn]).toEqual([{body: 'coat_body', neck: 'neck', eye: 'eye'}, ['coat']]);
   });
 
-  test.each(['overlap', 'broken', 'strange', 'constructor'])('%s keeps what she wears', (name) => {
+  test('what covers the same part takes its place', () => {
+    const {it, now} = wardrobe();
+    it.wear('coat', true);
+    it.wear('ribbon', true);
+    it.wear('robe', true);
+    expect([now.body, it.worn]).toEqual([null, ['ribbon', 'robe', 'santa']]);
+    it.wear('coat', true);
+    expect([now.body, it.worn]).toEqual(['coat_body', ['ribbon', 'coat']]);
+  });
+
+  test('a costume goes on as a whole, and each piece of it comes off alone', () => {
+    const {it, now} = wardrobe();
+    it.wear('coat', true);
+    it.wear('santa', true);
+    expect([now, it.worn]).toEqual([{body: null, neck: null, eye: 'eye'}, ['robe', 'ribbon', 'santa']]);
+    it.wear('ribbon', false);
+    expect([now, it.worn]).toEqual([{body: null, neck: 'neck', eye: 'eye'}, ['robe']]);
+    it.wear('santa', true);
+    it.wear('santa', false);
+    expect([now, it.worn]).toEqual([{body: 'body', neck: 'neck', eye: 'eye'}, []]);
+  });
+
+  test.each(['mask', 'broken', 'strange', 'constructor'])('%s keeps what she wears', (name) => {
     const {it, now} = wardrobe();
     it.wear('coat', true);
     it.show('happy');
@@ -474,6 +562,20 @@ describe('who decides', () => {
     it.cue(cue({emotion: 'surprised'})); // the feeling stays, so nothing new happens
     it.cue(cue({emotion: 'miss', animation: 'backflip'}));
     expect(actor.orders).toEqual([':happy', 'wave', ':surprised', 'jump', ':surprised', ':miss']);
+  });
+
+  test('a feeling takes one of the gestures that this rig has', () => {
+    const played = (random: number, more: string[]) => {
+      const {actor, it} = stage(() => random);
+      actor.abilities.animations.push(...more);
+      it.cue(cue({emotion: 'happy'}));
+      it.cue(cue({emotion: 'angry'}));
+      return actor.orders.filter((order) => !order.startsWith(':'));
+    };
+    expect(played(0.99, [])).toEqual(['bounce']); // nothing for anger yet
+    expect(played(0, ['giggle', 'cheer', 'sulk'])).toEqual(['bounce', 'sulk']);
+    expect(played(0.5, ['giggle', 'cheer', 'sulk'])).toEqual(['giggle', 'sulk']);
+    expect(played(0.99, ['giggle', 'cheer', 'sulk'])).toEqual(['cheer', 'sulk']);
   });
 
   test('a click plays through a cue, a new cue plays through the last one', () => {

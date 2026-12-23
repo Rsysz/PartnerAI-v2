@@ -40,7 +40,7 @@ REMEMBER = 24  # messages, as in v1
 STEP = 8
 """Old messages leave eight at a time. The model can then reuse its cache for most turns (v1)."""
 MOOD_OF = 8
-CLOTHES = re.compile(r"穿|脫|換裝|衣服|換衣|外套|配件|飾品|戴上|拿掉")
+CLOTHES = re.compile(r"穿|脫|換上|換裝|衣服|換衣|外套|裙子|聖誕裝|配件|飾品|鹿角|耳環|戴上|拿掉")
 
 
 @dataclass(frozen=True)
@@ -312,8 +312,8 @@ class Turns:
         try:
             deed = self._commands.direct(text) or await self._skill(text)
             if deed and deed.state != "started":
-                level: Literal["info", "problem"] = "info" if deed.state == "done" else "problem"
-                self._send(Notice(text=deed.what, level=level))
+                level: Literal["info", "problem"] = "problem" if deed.state == "failed" else "info"
+                self._send(Notice(text=deed.what[:300], level=level))
             clothes = await self._dress(text)
             turn.outfit = clothes.change if clothes else None
             rig = self._abilities()
@@ -349,12 +349,14 @@ class Turns:
         """Decide first and act, then speak. The words can then never promise something else."""
         maybe = self._commands.cues(text)
         wanted = await self._speaker.wanted(text, maybe) if maybe else None
-        return self._commands.start(wanted, text) if wanted else None
+        return await self._commands.start(wanted, text) if wanted else None
 
     async def _dress(self, text: str) -> Clothes | None:
         """The same for clothes. None when the sentence has nothing to do with them."""
         rig = self._abilities()
-        if rig is None or not rig.outfits or not CLOTHES.search(text):
+        if rig is None or not rig.outfits:
+            return None
+        if not CLOTHES.search(text) and not any(name in text for name in rig.outfits):
             return None
         change = await self._speaker.dress(text, rig.outfits)
         return Clothes({name: name in rig.worn for name in rig.outfits}, change)

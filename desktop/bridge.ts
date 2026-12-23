@@ -6,6 +6,8 @@ import type {Question} from './input/questions';
 export interface SlotSet {
   slots?: Record<string, string>;
   hides?: string[];
+  /** A whole costume: these other sets together. */
+  pieces?: string[];
 }
 
 /** The files of one published character. */

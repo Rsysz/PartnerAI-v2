@@ -82,6 +82,8 @@ def _attachments(
 
 def _sets(sets: Document, slots: dict[str, Document], worn: dict[str, dict[str, Document]]) -> None:
     for name, group in sets.get("sets", {}).items():
+        for piece in group.get("pieces", []):
+            _known(piece, sets["sets"], f"替換組 {name} 裡的一件")
         changes, hides = group.get("slots", {}), group.get("hides", [])
         if set(changes) & set(hides):
             raise ValueError(f"替換組 {name} 對同一個插槽又換又藏")

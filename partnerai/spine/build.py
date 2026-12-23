@@ -14,6 +14,7 @@ from typing import Any
 
 from PIL import Image
 
+from . import extras
 from .gestures import enliven
 from .motion import fit
 from .validation import Document, regions, validate
@@ -67,7 +68,7 @@ def rig_folder(project: Path) -> Path:
 
 def _sources(project: Path) -> tuple[Path, ...]:
     folder = rig_folder(project).relative_to(project)
-    return (*SOURCES, *(folder / name for name in FILES[:3]))
+    return (*SOURCES, *(folder / name for name in FILES[:3]), *extras.files(project))
 
 
 def rebuild(project: Path, stage: Path, gestures: Sequence[str] = ()) -> Built:
@@ -84,11 +85,11 @@ def rebuild(project: Path, stage: Path, gestures: Sequence[str] = ()) -> Built:
     if (project / CHEST).exists():
         sets["bust"] = read(project / CHEST)
 
-    atlas = (compiled / "skeleton.atlas").read_text(encoding="utf-8")
-    pictures = regions(atlas)
-    validate(skeleton, sets, pictures)
     for name in ("skeleton.atlas", "skeleton.png"):
         shutil.copyfile(compiled / name, stage / name)
+    atlas = extras.add(project, skeleton, sets, stage)
+    pictures = regions(atlas)
+    validate(skeleton, sets, pictures)
     with Image.open(stage / "skeleton.png", formats=["PNG"]) as image:
         size = image.size
         image.verify()

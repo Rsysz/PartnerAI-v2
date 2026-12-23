@@ -49,7 +49,10 @@ TINY = 5  # Eye grid.
 FAR = 8000  # Camera distance. The head grows a little as a bow brings it closer.
 SKULL = 0.8
 """Head offset in front of the neck in half face widths. It drops well below the shoulders."""
-HEAD = ("hair_back", "ear", "face", "eyewhite", "mouth", "iris", "lash", "brow", "hair_front")
+HEAD = (
+    "hair_back", "ear", "face", "eyewhite", "mouth", "iris", "lash", "brow", "hair_front",
+    "headwear", "earwear",
+)  # fmt: skip
 TORSO = ("neck", "topwear", "bottomwear", "upperarm")
 """Includes layers such as coat_topwear. Only the shoulder follows the torso on an upper arm."""
 EYES = ("eyewhite", "iris", "lash")
@@ -231,7 +234,7 @@ class Sheet:
         return pixels @ self.back
 
 
-def _pictures(atlas: str, picture: Path) -> dict[str, Mask]:
+def pictures(atlas: str, picture: Path) -> dict[str, Mask]:
     """Alpha channel of each region. The atlas has one page."""
     with Image.open(picture) as image:
         page = np.asarray(image.convert("RGBA").getchannel("A"))
@@ -477,16 +480,19 @@ def _meshes(
     return meshes, sheets
 
 
-def relief(skeleton: Document, atlas: str, picture: Path, bust: Document | None = None) -> None:
-    """Add depth controls and replace head regions in place. Skip rigs without a face."""
+def has_face(skeleton: Document) -> bool:
+    """Depth and gestures need a head, eyes and a body to work with."""
+    names = {bone["name"] for bone in skeleton["bones"]}
+    slots = {slot["name"] for slot in skeleton.get("slots", [])}
+    return {"head", "chest", "hip", "eye_r", "eye_l"} <= names and {"face", "topwear"} <= slots
+
+
+def relief(skeleton: Document, art: dict[str, Mask], bust: Document | None = None) -> None:
+    """Add depth controls and replace head regions in place, on a rig with a face."""
     names = [bone["name"] for bone in skeleton["bones"]]
     index = {name: i for i, name in enumerate(names)}
     slots = {slot["name"]: slot for slot in skeleton.get("slots", [])}
-    required = {"head", "chest", "hip", "eye_r", "eye_l"}
-    if not required <= set(names) or not {"face", "topwear"} <= set(slots):
-        return
     places = _place(skeleton["bones"])
-    art = _pictures(atlas, picture)
     skin = next(s for s in skeleton["skins"] if s["name"] == "default")["attachments"]
     meshes, sheets = _meshes(skin, slots, index, places, art)
 
@@ -518,9 +524,11 @@ def relief(skeleton: Document, atlas: str, picture: Path, bust: Document | None 
             u, v = face.seat(mesh.at)
             z = (
                 face.dome(u, v)
-                if family.startswith("hair")
+                if family.startswith("hair") or family == "headwear"
                 else face.skin(u, v) + FLOAT.get(family, 0)
             )
+            if family == "earwear":  # it hangs from the ear and keeps its form
+                z = np.full(len(z), z[mesh.at[:, 1].argmax()])
             # The seam follows the front hair. The back of the head moves the opposite way.
             if family == "hair_back":
                 near = np.exp(-edge(mesh.at) / 40) if edge else 0

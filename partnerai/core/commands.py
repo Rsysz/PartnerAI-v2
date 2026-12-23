@@ -23,20 +23,32 @@ from .timers import Reminders
 log = logging.getLogger(__name__)
 
 REASONS = {
+    "already_making": "已經有人在做了，會把排好的角色和衣服都做完",
     "approval_expired": "等不到你同意，所以沒有做",
     "calendar_denied": "手機那邊沒有行事曆的權限",
     "cancelled": "已經取消",
+    "cannot_open": "這個我打不開，試試開始功能表裡的名字或完整網址",
     "catalog_mismatch": "兩邊的 PartnerAI 版本不同，要先更新",
     "declined": "你沒有同意，所以沒有做",
     "game_did_not_answer": "遊戲沒有回應，不確定那一步有沒有算",
     "game_unreachable": "連不上遊戲",
     "interrupted": "做到一半中斷了，不確定結果",
+    "media_unavailable": "我連不上播放器",
     "model_unavailable": "模型現在不能用",
+    "no_app": "我找不到這個程式，可以告訴我開始功能表上的名字嗎？",
     "no_legal_move": "一直選不出能下的步，先停了",
     "no_program": "終端機裡沒看到正在跑的程式，也沒看到正在下載的檔案",
     "not_collected": "手機那邊一直沒有來收，這次沒辦成",
+    "nothing_to_make": "沒有排好的角色或衣服",
     "program_unavailable": "我看不到程式或下載的狀態",
+    "speaker_unavailable": "我讀不到喇叭或耳機的音量",
+    "status_unavailable": "我讀不到電腦現在的狀況",
     "time_limit": "花太久，先停了",
+    "tool_did_not_answer": "電腦沒回應，我沒辦法確定結果",
+    "which_media": "要我暫停、繼續播，還是換一首？",
+    "which_open": "想開哪個程式、資料夾或網站？也可以給我 http 或 https 網址",
+    "which_search": "你想搜尋什麼？",
+    "which_volume": "電腦音量要調到多少？說 0 到 100 就好",
     "wrong_executor": "這件事不能在這裡做",
 }
 PERMISSIONS = {"calendar.read": "查看行事曆", "game.control": "操作遊戲"}
@@ -46,7 +58,7 @@ PERMISSIONS = {"calendar.read": "查看行事曆", "game.control": "操作遊戲
 class Deed:
     """What the program did for a sentence, so that the character says the same."""
 
-    state: Literal["done", "started", "failed"]
+    state: Literal["done", "found", "started", "failed"]
     what: str
 
 
@@ -140,6 +152,8 @@ class Commands:
     def _steer(self, action: str, skill_id: str) -> str | None:
         """Only while something runs here. Otherwise the sentence is plain conversation."""
         mine = [t for t in self._journal.open() if t.executor == self._side]
+        if skill_id == "character.make" and action == "resume":
+            mine = [t for t in mine if t.state == "paused"]
         task = next((t for t in reversed(mine) if t.skill_id == skill_id), None)
         if task is None:
             return None
@@ -147,6 +161,8 @@ class Commands:
         self._runner.control(kind(requester=task.requester, task_id=task.task_id), self._side)
         if skill_id == "program.watch":
             return f"不再{task.note}" if task.note.startswith("看著") else "不看著了"
+        if skill_id == "character.make":
+            return {"pause": "暫停做角色", "resume": "繼續做角色", "cancel": "停止做角色"}[action]
         return {"pause": "遊戲暫停", "resume": "遊戲繼續", "cancel": "遊戲停止"}[action]
 
     # ── What the model decides ──
@@ -156,7 +172,7 @@ class Commands:
         spoken = {s.skill_id: s.spoken for s in self._catalog if s.spoken}
         return {key: how for key, how in spoken.items() if how.cue.search(text)}
 
-    def start(self, skill_id: str, text: str) -> Deed:
+    async def start(self, skill_id: str, text: str) -> Deed:
         """Start the skill with exact inputs, which the program reads from the sentence."""
         skill = self._catalog.get(skill_id)
         if skill is None or skill.spoken is None:
@@ -164,7 +180,12 @@ class Commands:
         try:
             inputs = skill.spoken.inputs(text, self._local())
             if skill.executor == self._side:
-                self._runner.begin(skill_id, inputs, self._new_id())
+                task = self._runner.begin(skill_id, inputs, self._new_id())
+                if quick := skill.spoken.reply(inputs):
+                    ended = await self._runner.wait(task.key)
+                    if ended.state != "completed":
+                        return Deed("failed", explain(ended.reason))
+                    return Deed(quick, self._facts(skill, ended))
             elif self._linked:
                 self._requests.start(skill_id, inputs)
             else:
@@ -182,7 +203,7 @@ class Commands:
         skill = self._catalog.get(task.skill_id)
         if task.requester != self._side or not task.final or not skill or not skill.spoken:
             return None
-        if task.reason == "cancelled":
+        if task.reason == "cancelled" or (task.executor == self._side and skill.spoken.quick):
             return None
         what = skill.describe(skill.inputs.model_validate(task.inputs))
         if task.state == "completed":

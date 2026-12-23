@@ -38,6 +38,12 @@ class Spoken[I: Fields, O: Fields]:
     """The user's sentence and local time to exact inputs."""
     report: Callable[[I, O, tzinfo], str]
     """The result in words, with every fact in place."""
+    quick: Literal["done", "found"] | None = None
+    """Wait for this result before answering the user."""
+
+    def reply(self, inputs: I) -> Literal["done", "found"] | None:
+        """One skill can both change something and answer a question."""
+        return self.quick
 
 
 @dataclass(frozen=True)

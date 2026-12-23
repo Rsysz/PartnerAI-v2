@@ -37,6 +37,8 @@ description: 希亞（盧班希亞），Jack 的夥伴兼秘書。Jack 找希亞
 | 他要 | 指令 |
 |---|---|
 | 在電腦上玩一局 | `pa play --rounds 1`。電腦會先問他，問題可能出現在電腦上，也可能出現在這份報告裡 |
+| 打開程式、常用資料夾或網站，或上網搜尋 | `pa open "Discord"`、`pa search "羽田機場的交通"`（Google）、`pa search "貓咪影片" --on youtube`。名字和網址照他說的填。電腦會先問他，結果在 `ended` |
+| 調音量、控制播放、查電腦狀況 | `pa volume 30`（0 到 100、`up`、`down`、`mute`、`unmute`）、`pa media pause`（也可用 `play`、`next`、`previous`、`what`）、`pa status`。電腦會先問他，結果在 `ended` |
 | 讓電腦上的希亞跟他說一句話 | `pa say "<一句話>"`，他在電腦前時才用 |
 | 記一件待辦 | `pa note todo "交報告" --due 2026-12-25T09:00+08:00`，沒有日期就不寫 `--due` |
 | 記住關於他的事 | 先問他能不能也讓電腦知道。答應就 `pa note fact "不吃香菜" --agreed`，不答應就拿掉 `--agreed`，只留在這裡 |

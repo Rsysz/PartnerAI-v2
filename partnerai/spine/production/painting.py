@@ -10,7 +10,7 @@ import json
 import re
 from collections.abc import Sequence
 from pathlib import Path
-from typing import Any, Protocol
+from typing import Any, Protocol, cast
 
 import cv2
 import numpy as np
@@ -110,20 +110,56 @@ class Painter:
         """The whole painting with another expression. `mask` covers `box`, at any size."""
         base = picture(painting)
         left, top, right, bottom = box
-        side, close = right - left, (1024, 1024)
-        mask = mask.resize((side, side), Image.Resampling.LANCZOS).filter(ImageFilter.MaxFilter(5))
         crop = base.crop((left, top, right, bottom))
+        mask = mask.resize(crop.size, Image.Resampling.LANCZOS).filter(ImageFilter.MaxFilter(5))
+        scene = f"portrait, close-up, face focus, front view, facing viewer, {words}"
+        texts = prompts(self._drawing, scene, costume)
+        face = keep_marks(self._portrait(crop, mask, texts, seed, denoise=0.6, steps=20), crop)
+        base.paste(face, (left, top), mask.filter(ImageFilter.GaussianBlur(1.5)))
+        return png(base)
+
+    def accessories(
+        self, painting: Path, mask: Mask, box: Box, costume: str, words: str, avoid: str, seed: int
+    ) -> bytes:
+        base = picture(painting)
+        left, top, right, bottom = box
+        crop = base.crop((left, top, right, bottom))
+        inside = mask[top:bottom, left:right]
+        area = Image.fromarray(inside.astype(np.uint8) * 255)
+        scene = f"portrait, front view, looking at viewer, ({words}:1.2)"
+        positive, negative = prompts(
+            self._drawing, scene, f"{costume}, simple background, white background"
+        )
+        if avoid:
+            negative += f", {avoid}"
+        made = self._portrait(crop, area, (positive, negative), seed, denoise=1.0, steps=26)
+        base.paste(blend(made, inside, crop), (left, top))
+        return png(base)
+
+    def _portrait(
+        self,
+        crop: Image.Image,
+        mask: Image.Image,
+        texts: tuple[str, str],
+        seed: int,
+        *,
+        denoise: float,
+        steps: int,
+    ) -> Image.Image:
+        """Paint at the size SDXL knows best and return to the pixels of the painting."""
+        close = (1024, 1024)
         self._canvas.upload(png(crop.resize(close, Image.Resampling.LANCZOS)), "partnerai_base.png")
         self._canvas.upload(png(mask.resize(close, Image.Resampling.LANCZOS)), "partnerai_mask.png")
-        scene = f"portrait, close-up, face focus, front view, facing viewer, {words}"
-        flow = workflow(self._drawing, *prompts(self._drawing, scene, costume), seed, close)
-        _inpaint(flow, denoise=0.6)
+        flow = workflow(self._drawing, *texts, seed, close)
+        _inpaint(flow, denoise=denoise, steps=steps)
         with Image.open(io.BytesIO(self._canvas.render(flow))) as made:
-            face = made.convert("RGB").resize((side, side), Image.Resampling.LANCZOS)
-        base.paste(
-            Image.composite(face, crop, mask.filter(ImageFilter.GaussianBlur(1.5))), (left, top)
-        )
-        return png(base)
+            return made.convert("RGB").resize(crop.size, Image.Resampling.LANCZOS)
+
+    def hand(self, base: Image.Image, mask: Image.Image, words: str, seed: int) -> Image.Image:
+        """Without her body in the description, or the model paints all of her."""
+        _adult(words)
+        texts = HAND.format(words), NOT_A_HAND
+        return self._portrait(base, mask, texts, seed, denoise=1.0, steps=24)
 
     def garment(
         self, painting: Path, mask: Mask, part: str, costume: str, avoid: str, seed: int
@@ -148,14 +184,25 @@ class Painter:
             return png(blend(made.convert("RGB"), mask, base))
 
 
+HAND = (
+    "masterpiece, best quality, amazing quality, close-up, hand focus, 1 hand, {}, raised hand, "
+    "wrist, bare hand, five fingers, anime illustration, detailed, soft shading, "
+    "simple background, white background"
+)
+NOT_A_HAND = (
+    "worst quality, low quality, bad hands, bad anatomy, extra digits, fewer digits, "
+    "missing finger, extra hands, multiple hands, face, head, person, text, watermark, sleeve, "
+    "gloves, nail polish, jewelry, middle finger, back of hand, monochrome, sketch"
+)
+
+
 def dressed(costume: str) -> str:
     return f"{costume}, fully clothed, empty hands"
 
 
 def prompts(drawing: Drawing, scene: str, clothes: str) -> tuple[str, str]:
     """What to paint and what to avoid."""
-    if MINOR.search(f"{scene} {clothes} {drawing.who} {drawing.body}"):
-        raise ValueError("描述裡有未成年相關的字，不產生")
+    _adult(f"{scene} {clothes} {drawing.who} {drawing.body}")
     body, negative = drawing.body, NEGATIVE
     if EYES_SHUT.search(scene):  # otherwise the usual "open eyes" would win
         body = body.replace("open eyes, ", "")
@@ -169,12 +216,52 @@ def prompts(drawing: Drawing, scene: str, clothes: str) -> tuple[str, str]:
     return ", ".join(filter(None, parts)), f"{negative}, {AGE_LOCK}"
 
 
+def _adult(words: str) -> None:
+    if MINOR.search(words):
+        raise ValueError("描述裡有未成年相關的字，不產生")
+
+
 def blend(new: Image.Image, mask: Mask, base: Image.Image) -> Image.Image:
     """Soft inside the mask, and not a single pixel changes outside."""
     edge = cv2.erode(mask.astype(np.uint8), np.ones((5, 5), np.uint8))
     weight = cv2.GaussianBlur(edge.astype(np.float32), (0, 0), 3)
     weight[~mask] = 0
     return Image.composite(new, base, Image.fromarray(np.rint(weight * 255).astype(np.uint8)))
+
+
+def keep_marks(face: Image.Image, base: Image.Image) -> Image.Image:
+    """The words for a mole put one on either cheek or on none. Only those of the base stay."""
+    old, new = (np.asarray(image.convert("RGB")) for image in (base, face))
+    extra = cv2.dilate(_moles(new).astype(np.uint8), _disc(5))
+    new = cv2.inpaint(new, extra, 3, cv2.INPAINT_TELEA)
+    area = _moles(old)
+    if area.any():  # as a shade, because she may be blushing now
+        skin = cv2.inpaint(old, cv2.dilate(area.astype(np.uint8), _disc(5)), 3, cv2.INPAINT_TELEA)
+        near = cv2.dilate(area.astype(np.uint8), _disc(7)) > 0
+        shade = np.where(near[..., None], old / np.maximum(skin.astype(np.float32), 1), 1)
+        new = np.clip(new * np.minimum(shade, 1), 0, 255).astype(np.uint8)
+    return Image.fromarray(new)
+
+
+def _moles(face: NDArray[np.uint8]) -> Mask:
+    """Small round dark dots with nothing but bright skin around them."""
+    grey = cv2.cvtColor(face, cv2.COLOR_RGB2GRAY)
+    dark = (cv2.morphologyEx(grey, cv2.MORPH_BLACKHAT, _disc(11)) > 45).astype(np.uint8)
+    count, label, stats, _ = cv2.connectedComponentsWithStats(dark)
+    found = np.zeros(grey.shape, np.bool_)
+    for i in range(1, count):
+        *_, w, h, area = stats[i]
+        if max(w, h) > 7 or area < 5 or max(w, h) >= 2 * min(w, h):
+            continue
+        dot = (label == i).astype(np.uint8)
+        around = (cv2.dilate(dot, _disc(13)) - cv2.dilate(dot, _disc(7))) > 0
+        if grey[around].min() > 150:
+            found |= dot > 0
+    return found
+
+
+def _disc(size: int) -> NDArray[np.uint8]:
+    return cast(NDArray[np.uint8], cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (size, size)))
 
 
 def picture(path: Path) -> Image.Image:
