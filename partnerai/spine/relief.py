@@ -20,7 +20,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from .hair import DRIVE, hang
-from .head import Face
+from .head import Face, ease
 from .mesh import Array, Mask, Mesh, Sheet, Weights, turning, xy
 from .nose import Nose
 from .weights import Document, Placed, _place
@@ -132,11 +132,20 @@ class Body:
 
 
 class Eye:
-    """The upper lashes stop at the lower edge of the white. Tuck the covered iris and white
-    under them. Units follow the rig and v points down.
+    """Both lids meet on one smooth line close to the lower one. The upper lashes come down to it,
+    the lower ones rise a little, and the iris and the white end up behind the lashes. Units follow
+    the rig and v points down.
     """
 
     BAND = 4  # Half the thickness of the lash line.
+    MEET = 0.35
+    """Height of the corners of the closed eye between the ends of both lids."""
+    SAG = 0.92
+    """How far the closed eye hangs towards the lower lid. A straight line would be a squint."""
+    CREASE = 0.35
+    """How far the fold above the lashes comes down, as a share of their longest way. It keeps its
+    own curve, because it lies on the lid and not on its edge."""
+    CORNER = 8  # Beside the white the lids come to rest within this length.
 
     def __init__(self, face: Face, white: Sheet, lash: Sheet) -> None:
         self.face = face
@@ -153,46 +162,58 @@ class Eye:
         keep[keep] = lv[keep] <= middle[at[keep]] + 2
         # Lowest upper lash pixel above the eye's midline.
         np.maximum.at(edge, at[keep], lv[keep])
-        seen, along = np.isfinite(edge), np.arange(size)
-        edge = np.interp(along, along[seen], edge[seen]) if seen.any() else top
-        fall = np.clip(low - edge, 0, None) * np.clip(
-            np.minimum(along, along[::-1]) / 6 + 0.2, 0, 1
-        )
-
-        def soft(line: Array) -> Profile:
-            blurred = cv2.GaussianBlur(
-                line.astype(np.float32)[:, None],
-                (1, 0),
-                2.5,
-                sigmaY=2.5,
-                borderType=cv2.BORDER_REPLICATE,
-            )
-            return cast(Profile, blurred)[:, 0]
-
-        self.edge, self.fall = soft(edge), soft(fall)
+        self.spot = np.arange(size) + self.left
+        self.edge = _curve(np.where(np.isfinite(edge), edge, top))
+        self.low = np.maximum(_curve(low), self.edge)
+        x = np.linspace(-1, 1, size)
+        ends = self.edge[[0, -1]] + self.MEET * (self.low - self.edge)[[0, -1]]
+        level = np.interp(x, [-1, 1], ends)
+        belly = np.abs(x) < 0.6
+        sag = float(np.min(((self.low - level) / (1 - x**2 + 1e-9))[belly]))
+        self.shut = np.clip(level + self.SAG * sag * (1 - x**2), self.edge, self.low)
 
     def seat(self, at: Array) -> tuple[Array, Array]:
         u, v = self.face.seat(at)
         return u * self.face.wide, v * self.face.wide
 
     def close(self, at: Array, much: float, lash: bool) -> Array:
-        """World displacement as the upper lid closes from zero to one."""
+        """World displacement as the lids close from zero to one."""
         x, v = self.seat(at)
-        spot = np.arange(len(self.edge)) + self.left
-        edge = np.interp(x, spot, self.edge)
-        fall = np.interp(x, spot, self.fall, left=0, right=0)
-        # Move the upper lashes fully, higher creases less and lower lashes not at all.
+        edge, low, shut = (
+            np.interp(x, self.spot, line) for line in (self.edge, self.low, self.shut)
+        )
+        beside = np.maximum(self.spot[0] - x, x - self.spot[-1])
+        still = 1 - ease(beside / self.CORNER)
+        fall, rise = (shut - edge) * still * much, (low - shut) * still * much
         down: Array
         if lash:
-            part = np.where(
-                v <= edge,
-                np.clip(1 - (edge - v - 3 * self.BAND) / 14, 0, 1),
-                np.clip(1 - (v - edge) / np.maximum(fall, 1), 0, 1),
+            lid = ease((edge - v - 2.5 * self.BAND) / 12)
+            most = float((self.shut - self.edge).max())
+            fold = self.CREASE * most * much * (1 - ease(beside / (3 * self.CORNER)))
+            lower = np.clip((v - edge) / np.maximum(low - edge, 1), 0, 1)
+            down = np.where(
+                v <= edge, fall + (fold - fall) * lid, fall * (1 - lower) - rise * lower
             )
-            down = fall * much * part
         else:
-            down = np.maximum(v, edge - self.BAND + fall * much) - np.maximum(v, edge - self.BAND)
+            roof = edge - self.BAND
+            floor = low + (shut - 0.6 * self.BAND - low) * much
+            seen = np.minimum(v, floor) if much else v
+            down = np.maximum(seen, roof + fall) - v
+            down = np.where(v < roof, fall, down)
         return down[:, None] * self.face.down
+
+
+def _curve(line: Array) -> Array:
+    """The simple curve that a lid follows. Single lashes stick out of it."""
+    x = np.linspace(-1, 1, len(line))
+    known = np.isfinite(line)
+    if known.sum() < 8:
+        return np.full(len(line), line[known].mean() if known.any() else 0.0)
+    for _ in range(3):
+        fit = np.polyval(np.polyfit(x[known], line[known], 3), x)
+        off = np.abs(line - fit, where=np.isfinite(line), out=np.full(len(line), np.inf))
+        known = off <= max(1.5, 2 * float(np.median(off[np.isfinite(off)])))
+    return np.asarray(fit)
 
 
 def _angles(name: str) -> list[tuple[float, float]]:

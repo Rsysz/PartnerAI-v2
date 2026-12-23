@@ -11,8 +11,8 @@ from PIL import Image
 from partnerai.spine.book import BOOK
 from partnerai.spine.gestures import LONGEST, Curve, enliven, finer, gestures
 from partnerai.spine.head import Face
-from partnerai.spine.mesh import Mesh
-from partnerai.spine.relief import Body, height
+from partnerai.spine.mesh import Array, Mesh, Sheet
+from partnerai.spine.relief import Body, Eye, height
 from partnerai.spine.weights import Document, _place
 
 
@@ -76,6 +76,53 @@ def test_zero_turn_leaves_face_and_torso_in_place() -> None:
     move, scale = body.bend(points, depth, 0)
     np.testing.assert_array_equal(np.round(move, 3), np.zeros_like(points))
     np.testing.assert_array_equal(np.round(scale, 4), np.ones(len(points)))
+
+
+class Painted(Sheet):
+    """Stands in for a picture whose opaque pixels are known."""
+
+    def __init__(self, x: Array, v: Array) -> None:
+        self.at = np.stack([x, -v], 1)
+
+    def points(self) -> Array:
+        return self.at
+
+
+def eye() -> tuple[Eye, Array, Array]:
+    """An almond of 60 by 36 with lashes 8 thick above it, a fold 14 higher and lashes below."""
+    rim = np.array([[-120.0, 0], [120, 0], [0, -130]])
+    face = Face([np.array([-60.0, 0]), np.array([60.0, 0])], rim)
+    x, v = (some.ravel().astype(float) for some in np.meshgrid(range(-90, -29), range(-50, 40)))
+    t = (x + 60) / 30
+    top, low = -20 * (1 - t**2), 16 * (1 - t**2)
+    white = (v >= top) & (v <= low)
+    lash = ((v > top - 8) & (v <= top)) | (abs(v - top + 22) < 1.5) | ((v > low) & (v < low + 3))
+    pictures = [Painted(x[some], v[some]) for some in (white, lash)]
+    return Eye(face, *pictures), pictures[0].at, pictures[1].at
+
+
+def test_a_closed_eye_hides_the_white_behind_one_smooth_hanging_line() -> None:
+    lids, white, _ = eye()
+    line = lids.shut
+    assert line[len(line) // 2] - max(line[0], line[-1]) > 8
+    assert np.abs(np.diff(line, 2)).max() < 0.1
+    shut = -(white + lids.close(white, 1, False))[:, 1]
+    assert (shut <= np.interp(white[:, 0], lids.spot, line) + 0.5).all()
+    half = -(white + lids.close(white, 0.5, False))[:, 1]
+    assert np.ptp(half) > 0.35 * np.ptp(white[:, 1])
+
+
+def test_the_lids_come_down_without_folding_and_the_crease_keeps_its_curve() -> None:
+    lids, _, lash = eye()
+    for much in (0.25, 0.5, 0.75, 1):
+        gone = lash + lids.close(lash, much, True)
+        for x in (-80, -60, -40):
+            column = lash[:, 0] == x
+            assert (np.diff(gone[column, 1][np.argsort(lash[column, 1])]) > -1e-6).all()
+    t = (lash[:, 0] + 60) / 30
+    crease = (np.abs(t) < 0.9) & (-lash[:, 1] < -20 * (1 - t**2) - 15)
+    fell, lashes = (-lids.close(lash[some], 1, True)[:, 1] for some in (crease, ~crease))
+    assert fell.min() > 2 and np.ptp(fell) < 0.1 * np.ptp(lashes)
 
 
 def test_enliven_adds_controls_in_place_and_leaves_the_picture_alone() -> None:
