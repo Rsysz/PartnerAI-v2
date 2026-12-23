@@ -13,7 +13,7 @@ from PIL import Image
 from partnerai.spine.__main__ import main
 from partnerai.spine.build import COMPILED, PACKED, read, write
 from partnerai.spine.extras import EXTRAS, Extras
-from partnerai.spine.production import accessories, dressing
+from partnerai.spine.production import accessories, dressing, portrait
 from partnerai.spine.production.jobs import BUSY, Queue, load
 from partnerai.spine.production.judging import Score
 from partnerai.spine.production.painting import AGE_LOCK, Drawing, Painter, picture, png
@@ -25,6 +25,13 @@ SIZE = (120, 200)
 HEAD = (30, 0, 90, 60)
 PLAN = [["bottomwear", "full", "skirt"], ["topwear", "full", "top"], ["face", "head", "face"]]
 DRAWING = Drawing(checkpoint="paper", who="a woman", body="standing")
+
+
+@pytest.fixture(autouse=True)
+def small_heads(monkeypatch):
+    """The pretend person is far too small to stand in the real pose."""
+    head = portrait.Head(middle=60, eyes=20, line=40, box=HEAD)
+    monkeypatch.setattr(portrait, "find", lambda figure, pose: head)
 
 
 def test_a_redirected_list_keeps_the_names_in_utf8(tmp_path):
@@ -48,6 +55,8 @@ class Studio:
     def __init__(self, where):
         self.where = where
         self.seeds = []
+        self.finished = []
+        """Seeds of the chosen draft: once for all of her and once for her head."""
         self.freed = 0
         self.holding = False
         self.recall = False
@@ -91,12 +100,15 @@ class Studio:
     def render(self, workflow):
         assert self.holding
         seed = workflow["paint"]["inputs"]["seed"]
-        self.seeds.append(seed)
+        inside = "noise" in workflow
+        close = inside and workflow["save"]["inputs"]["images"] == ["image", 0]
+        finishes = close and "fit" in workflow if inside else "base" in workflow
+        (self.finished if finishes else self.seeds).append(seed)
         painting = Image.new("RGB", SIZE, "white")
         for x, y, part in pieces(seed).values():
             painting.paste(part, (x, y))
         self.after_picture()
-        return png(painting if "fit" in workflow else painting.crop(HEAD))
+        return png(painting.crop(HEAD) if close else painting)
 
     def free(self):
         assert self.holding
@@ -402,7 +414,7 @@ def test_she_makes_the_person_again_with_the_skirt_he_picked(tmp_path):
     studio = Studio(person)
     assert studio.make() and load(person).done
     assert read(person / "config.json")["generation"]["seed"] == 13
-    assert studio.freed == 4 and queue.waiting() == []
+    assert studio.freed == 5 and queue.waiting() == []
     skirt = queue.dress(person.name, "長裙", "skirt", "purple skirt")
     clothes = Studio(skirt)
     assert run(queue, lambda w: clothes.work(), review) == [{"name": "長裙", "state": "choose"}]
@@ -413,7 +425,7 @@ def test_she_makes_the_person_again_with_the_skirt_he_picked(tmp_path):
     studios = {person: studio, skirt: clothes}
     made = run(queue, lambda w: studios[w].work(), review)
     assert made == [{"name": "毛衣", "state": "made", "version": "a123456"}]
-    assert load(skirt).done and load(person).done and studio.freed == 4
+    assert load(skirt).done and load(person).done and studio.freed == 5
     sets = read(person / PACKED / "skeleton.json")["assemble"]["alternates"]
     assert [(s["name"], s["parts"]) for s in sets] == [
         ("happy", ["face"]),
@@ -504,7 +516,7 @@ def test_a_missing_compiler_output_needs_him_instead_of_another_painting(tmp_pat
     assert studio.make()
     queue.redo(person.name, "full")
     assert load(person).step == "full" and studio.make()
-    assert studio.seeds == [10, 11, 12, 13]
+    assert studio.seeds == [10, 11, 12, 13] and studio.finished == [13, 13]
 
 
 def test_both_a_shutdown_and_a_recall_keep_every_whole_picture(tmp_path):
@@ -524,8 +536,8 @@ def test_both_a_shutdown_and_a_recall_keep_every_whole_picture(tmp_path):
 
     second.after_picture = ask_for_card
     assert second.make() and second.seeds == [11, 12, 13]
-    assert "毛衣：畫圖（1/11），等顯示卡空出來" in second.notes
-    assert second.freed == 4 and not second.holding
+    assert "毛衣：畫圖（1/12），等顯示卡空出來" in second.notes
+    assert second.freed == 5 and not second.holding
 
 
 def test_the_next_order_counts_even_while_the_only_maker_is_working(tmp_path):

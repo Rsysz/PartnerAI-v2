@@ -9,15 +9,16 @@ from functools import partial
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 from PIL import Image
 
 from ..build import read
 from ..validation import Document
-from . import accessories, dressing, hands
+from . import accessories, dressing, hands, portrait
 from .anatomy import arm_points, shoulders
 from .jobs import CANDIDATES, Garment, choose, load, wear
 from .layers import FACE_PARTS, face_mask, has_art
-from .painting import POSE, config, png
+from .painting import POSE, config, picture, png
 from .rigc import plan_from, tail
 from .stops import Blocked
 from .tidy import only_clothes
@@ -25,6 +26,10 @@ from .work import Work
 
 FACE_STEPS = 18
 """See-through takes 30 for a whole figure. In a close face nobody sees a difference."""
+HEAD = "head.png"
+"""Her head as large as See-through splits it. Persons made before 2026-12-23 have none."""
+BELOW = 8
+"""Rows of white that a draft needs under the shoes. Without them the soles are cut off."""
 AT_ONCE = 4
 """Corrections side by side. Each one takes about ten seconds."""
 
@@ -51,10 +56,32 @@ def paint(work: Work) -> None:
     made = _candidates(work, lambda seed: artist.person(job.costume, seed))
     scores = work.tools.judge(made)
     work.write("scores.json", {p.name: vars(s) for p, s in zip(made, scores, strict=True)})
-    good = [i for i, score in enumerate(scores) if score.good]
+    good = [i for i, score in enumerate(scores) if score.good and _stands(made[i])]
     if not good:
-        raise RuntimeError(f"臉都不合格：{'；'.join(score.why for score in scores)}")
+        why = "；".join(s.why if not s.good else "鞋子被畫面切掉" for s in scores)
+        raise RuntimeError(f"沒有一張能用：{why}")
     choose(work.where, job.seed + min(good, key=lambda i: (scores[i].rank, -scores[i].points)))
+
+
+def _stands(painting: Path) -> bool:
+    """Whether her shoes are in the picture down to the soles."""
+    return bool((np.asarray(picture(painting))[-BELOW:].min(2) > 200).all())
+
+
+def finish(work: Work) -> None:
+    """From the chosen draft to the two pictures that get split: her, and her head alone."""
+    settings, job, artist = work.config, work.job, work.tools.artist
+    seed = settings["generation"]["seed"]
+    whole = artist.finish(picture(work.where / f"paint/{seed}.png"), job.costume, seed)
+    work.go_on()
+    head = portrait.find(whole, work.read(POSE.name))
+    whole = portrait.even(whole, head)
+    close = artist.portrait(whole.crop(head.box), portrait.area(head), job.costume, seed)
+    work.keep(work.where / HEAD, png(close))
+    work.keep(work.where / "painting.png", png(portrait.into(whole, close, head.box)))
+    settings["seethrough"]["head_box"] = list(head.box)
+    work.config = settings
+    artist.rest()
 
 
 def _over(
@@ -104,6 +131,8 @@ def full(work: Work) -> None:
 
 def head_box(work: Work) -> None:
     """The head is split once more on its own, because it is too small in the whole figure."""
+    if (work.where / HEAD).exists():  # painted on its own, so the square is known
+        return
     with Image.open(work.where / "painting.png") as painting:
         w, h = painting.size
     said = work.rig("propose", "--head-box", "--full", "layers/full", "--canvas", f"{w}x{h}")
@@ -117,6 +146,31 @@ def head_box(work: Work) -> None:
 
 def head(work: Work) -> None:
     split(work, "head")
+    if work.job.drawing.mole and not work.job.garment:
+        _mole(work, work.job.drawing.mole)
+
+
+def _mole(work: Work, side: str) -> None:
+    """Drawn on the skin and on both paintings, because the layers have to add up to them."""
+    run = work.read("layers/head/layers.json")
+    eye = next(one for one in run["layers"] if one["name"] == f"irides-{side[0]}")
+    path = work.where / "layers/head/parts/face.png"
+    skin = next(one for one in run["layers"] if one["name"] == "face")
+    with Image.open(work.where / f"layers/head/parts/irides-{side[0]}.png") as image:
+        rows, columns = np.nonzero(np.asarray(image.getchannel("A")) > 128)
+    at = eye["left"] + float(np.median(columns)), eye["top"] + float(np.median(rows))
+    size, box = run["width"], work.config["seethrough"]["head_box"]
+    scale = (box[2] - box[0]) / size
+    for file, left, top, k in (
+        (path, -skin["left"], -skin["top"], 1.0),
+        (work.where / HEAD, 0, 0, 1.0),
+        (work.where / "painting.png", box[0], box[1], scale),
+    ):
+        if file.exists():
+            with Image.open(file) as image:
+                image.load()
+            spot = (at[0] * k + left, at[1] * k + top)
+            work.keep(file, png(portrait.mole(image, spot, side, size * k)))
 
 
 def split(work: Work, part: str, within: str = "") -> None:
@@ -128,8 +182,11 @@ def split(work: Work, part: str, within: str = "") -> None:
         "inputs", "--source", f"{within}painting.png", "--config", "config.json",
         "--out", f"{within}inputs",
     )  # fmt: skip
+    image = f"{within}inputs/st_input_{part}.png"
+    if part == "head" and (work.where / f"{within}{HEAD}").exists():
+        image = f"{within}{HEAD}"
     said = work.rig(
-        "comfy", "seethrough", "--image", f"{within}inputs/st_input_{part}.png", "--out", out,
+        "comfy", "seethrough", "--image", image, "--out", out,
         "--host", work.tools.comfy, "--resolution", 1280, "--offload", "--lama",
         "--wait", 3600, "--timeout", 7200, *(["--steps", FACE_STEPS] if quick else []),
     )  # fmt: skip

@@ -10,7 +10,7 @@ import json
 import re
 from collections.abc import Sequence
 from pathlib import Path
-from typing import Any, Protocol, cast
+from typing import Any, Literal, Protocol, cast
 
 import cv2
 import numpy as np
@@ -26,7 +26,8 @@ Box = Sequence[int]
 
 HERE = Path(__file__).parent
 POSE = HERE / "pose.json"
-"""The joints of the A pose, from the example "wind" of rig-c/parts (MIT)."""
+"""The joints of the A pose, from the example "wind" of rig-c/parts (MIT), at 95 %. At the full
+size the lower edge of the picture cut off the shoes in 6 of 8 paintings."""
 POSE_PICTURE = HERE / "pose.png"
 """The same joints as an OpenPose picture, drawn by rig-c."""
 
@@ -36,11 +37,15 @@ FULL = (1664, 2432)
 APOSE = (
     "full body, head to toe, front view, facing viewer, standing, legs apart, "
     "arms spread away from body, hands apart away from skirt, open hands, looking at viewer, "
-    "gentle smile, feet visible, simple background, white background"
+    "gentle smile, feet visible, simple background, white background, "
+    # What makes her easy to split and to turn: nothing hides behind a shadow or on one side.
+    "head upright, straight-on, symmetrical, hair over ears, whole shoes visible, "
+    "even soft lighting, anime illustration, detailed, soft shading"
 )
+"""Without weights like `(…:1.3)`. With them the collar turned to metal and ears grew fins."""
 NOT_APOSE = (
     ", legs together, crossed legs, hands on skirt, holding, cropped, out of frame, from side, "
-    "sitting, multiple views"
+    "sitting, multiple views, cast shadow, sidelighting, shadow on face, head tilt, cropped feet"
 )
 NEGATIVE = (
     "closed eyes, half-closed eyes, black background, worst quality, low quality, bad anatomy, "
@@ -60,6 +65,21 @@ EYES_SHUT = re.compile(
 )
 CONTROL = "controlnet-openpose-sdxl-1.0.safetensors"
 ENLARGER = "4x-AnimeSharp.pth"
+TILES = {"tile_size": 768, "overlap": 64, "temporal_size": 64, "temporal_overlap": 8}
+"""Large pictures go through the decoder in pieces, or the graphics card runs out of memory."""
+
+
+PORTRAIT = (
+    "portrait, front view, straight-on, facing viewer, looking at viewer, gentle smile, "
+    "closed mouth, symmetrical face, (hair over ears, covered ears, sidelocks:1.2), "
+    "visible eyebrows, anime illustration, detailed, soft shading, even soft lighting, "
+    "simple background, white background"
+)
+NOT_A_PORTRAIT = (
+    ", (ears, earrings, hair behind ear:1.3), "
+    "(cast shadow, sidelighting, shadow on neck, shadow on face:1.2), heterochromia, head tilt, "
+    "hair over eyes, stray hair on face, open mouth, teeth, mole"
+)
 
 
 class Drawing(BaseModel):
@@ -74,6 +94,8 @@ class Drawing(BaseModel):
     trigger: str = ""
     """What wakes the LoRA of the character."""
     body: str
+    mole: Literal["", "left", "right"] = ""
+    """Under which of her eyes. It is drawn afterwards, so `body` must not name it."""
     faces: dict[str, str] = {}
     """Words for each feeling. Each one gets a face of its own."""
 
@@ -101,8 +123,41 @@ class Painter:
         flow = workflow(self._drawing, positive, negative + NOT_APOSE, seed, SMALL)
         _pose(flow, 0.8, 0.7)
         _refine(flow, seed)
-        _enlarge(flow, FULL)
         return self._canvas.render(flow)
+
+    def finish(self, draft: Image.Image, costume: str, seed: int) -> Image.Image:
+        """The chosen draft at its full size, painted over once more. Only enlarged, cloth and
+        lines would keep the smears of the small picture."""
+        self._canvas.upload(png(draft), "partnerai_base.png")
+        positive, negative = prompts(self._drawing, APOSE, dressed(costume))
+        flow = workflow(self._drawing, positive, negative + NOT_APOSE, seed, SMALL)
+        flow["base"] = _node("LoadImage", image="partnerai_base.png")
+        flow["save"]["inputs"]["images"] = ["base", 0]
+        _enlarge(flow, FULL)
+        del flow["latent"], flow["image"]
+        flow["encode"] = _node("VAEEncodeTiled", pixels=_shown(flow), vae=["ckpt", 2], **TILES)
+        flow["paint"]["inputs"].update(latent_image=["encode", 0], denoise=0.35)
+        flow["final"] = _node("VAEDecodeTiled", samples=["paint", 0], vae=["ckpt", 2], **TILES)
+        flow["save"]["inputs"]["images"] = ["final", 0]
+        return _image(self._canvas.render(flow))
+
+    def portrait(
+        self, head: Image.Image, mask: Image.Image, costume: str, seed: int
+    ) -> Image.Image:
+        """Her head alone, repainted inside `mask`, which is as large as the picture to make."""
+        self._canvas.upload(png(head), "partnerai_base.png")
+        self._canvas.upload(png(mask), "partnerai_mask.png")
+        positive, negative = prompts(self._drawing, PORTRAIT, costume)
+        flow = workflow(self._drawing, positive, negative + NOT_A_PORTRAIT, seed, mask.size)
+        _inpaint(flow, denoise=0.55, steps=28)
+        flow["sharp"] = _node("UpscaleModelLoader", model_name=ENLARGER)
+        flow["x4"] = _node("ImageUpscaleWithModel", upscale_model=["sharp", 0], image=["base", 0])
+        flow["fit"] = _node(
+            "ImageScale", image=["x4", 0], upscale_method="lanczos", width=mask.width,
+            height=mask.height, crop="disabled",
+        )  # fmt: skip
+        flow["encode"]["inputs"]["pixels"] = ["fit", 0]
+        return _image(self._canvas.render(flow))
 
     def face(
         self, painting: Path, mask: Image.Image, box: Box, costume: str, words: str, seed: int
@@ -153,8 +208,8 @@ class Painter:
         self._canvas.upload(png(mask.resize(close, Image.Resampling.LANCZOS)), "partnerai_mask.png")
         flow = workflow(self._drawing, *texts, seed, close)
         _inpaint(flow, denoise=denoise, steps=steps)
-        with Image.open(io.BytesIO(self._canvas.render(flow))) as made:
-            return made.convert("RGB").resize(crop.size, Image.Resampling.LANCZOS)
+        made = _image(self._canvas.render(flow))
+        return made.resize(crop.size, Image.Resampling.LANCZOS)
 
     def hand(
         self,
@@ -175,6 +230,7 @@ class Painter:
         self, painting: Path, mask: Mask, part: str, costume: str, avoid: str, seed: int
     ) -> bytes:
         """The whole painting with other clothes inside the mask."""
+        stands = json.loads((painting.parent / POSE.name).read_text(encoding="utf-8"))
         base = picture(painting)
         width, height = (max(1, round(n * 0.625 / 8)) * 8 for n in base.size)
         small = (width, height)
@@ -183,15 +239,14 @@ class Painter:
         self._canvas.upload(
             png(area.resize(small, Image.Resampling.BILINEAR)), "partnerai_mask.png"
         )
-        self._canvas.upload(POSE_PICTURE.read_bytes(), "partnerai_pose.png")
+        self._canvas.upload(png(pose_picture(stands)), "partnerai_pose.png")
         positive, negative = prompts(self._drawing, APOSE, dressed(costume))
         negative += NOT_APOSE + (f", {avoid}" if avoid else "")
         flow = workflow(self._drawing, positive, negative, seed, small)
         _pose(flow, *((0.7, 0.6) if part == "coat" else (0.8, 0.7)))  # sleeves need more freedom
         _inpaint(flow, denoise=1.0, steps=28)
         _enlarge(flow, base.size)
-        with Image.open(io.BytesIO(self._canvas.render(flow))) as made:
-            return png(blend(made.convert("RGB"), mask, base))
+        return png(blend(_image(self._canvas.render(flow)), mask, base))
 
 
 HAND = (
@@ -281,6 +336,11 @@ def picture(path: Path) -> Image.Image:
         return image.convert("RGB")
 
 
+def _image(data: bytes) -> Image.Image:
+    with Image.open(io.BytesIO(data)) as image:
+        return image.convert("RGB")
+
+
 def png(image: Image.Image) -> bytes:
     data = io.BytesIO()
     image.save(data, "PNG")
@@ -347,10 +407,7 @@ def _refine(flow: Workflow, seed: int) -> None:
         **{**first, "positive": ["pos", 0], "negative": ["neg", 0], "latent_image": ["encode", 0],
            "seed": seed, "steps": 10, "denoise": 0.38},
     )  # fmt: skip
-    flow["final"] = _node(
-        "VAEDecodeTiled", samples=["touch", 0], vae=["ckpt", 2], tile_size=768, overlap=64,
-        temporal_size=64, temporal_overlap=8,
-    )  # fmt: skip
+    flow["final"] = _node("VAEDecodeTiled", samples=["touch", 0], vae=["ckpt", 2], **TILES)
     flow["save"]["inputs"]["images"] = ["final", 0]
 
 
@@ -408,3 +465,12 @@ def pose() -> Document:
     document = json.loads(POSE.read_text(encoding="utf-8"))
     assert isinstance(document, dict)
     return document
+
+
+def pose_picture(stands: Document) -> Image.Image:
+    """The pose she was painted in. Earlier characters stand 5 % larger than `POSE_PICTURE`."""
+    drawn, ends = picture(POSE_PICTURE), ("nose", "r_ankle", "l_wrist")
+    here, there = (np.array([p["points"][e] for e in ends], np.float32) for p in (pose(), stands))
+    size = (stands["width"], stands["height"])
+    moved = cv2.warpAffine(np.asarray(drawn), cv2.getAffineTransform(here, there), size)
+    return Image.fromarray(moved)
