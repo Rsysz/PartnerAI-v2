@@ -49,7 +49,7 @@ const near = (seen, wanted) =>
 
 /** Only her body catches the mouse. She answers it, and is moved by it, without Python. */
 exports.mouse = async (t) => {
-  const {pet} = t, middle = 200;
+  const {pet} = t, middle = Math.round(pet.getBounds().width / 2);
   /** From the soles (0) to the top of her head (1). */
   const at = (part, zoom = 1) => pet.getBounds().height - TALL * zoom * part;
   const touch = async (x, part) => {
@@ -289,7 +289,7 @@ exports.voice = async (t) => {
   // A click is answered with a sound that was made in advance.
   await t.until('the lines to be stored', () => stored(t).length >= 18);
   const before = t.sent.length;
-  await t.click(200, t.pet.getBounds().height - TALL * 0.9);
+  await t.click(t.pet.getBounds().width / 2, t.pet.getBounds().height - TALL * 0.9);
   await t.until('her answer to the click', () => pieces(before).length, 1000);
   await t.until('her last word', () =>
     played('finished').some((message) => message.turn_id === pieces(before)[0].piece.turn_id));
