@@ -90,14 +90,17 @@ def rebuild(project: Path, stage: Path, gestures: Sequence[str] = ()) -> Built:
         shutil.copyfile(compiled / name, stage / name)
     closeup.add(project, skeleton, stage)
     atlas = extras.add(project, skeleton, sets, stage)
-    pictures = regions(atlas)
-    validate(skeleton, sets, pictures)
+    validate(skeleton, sets, regions(atlas))
+    softened = soften(skeleton)
+    sets["gestures"] = enliven(
+        skeleton, atlas, stage / "skeleton.png", sets.get("bust"), sets["sets"]
+    )
+    finer(skeleton.get("animations", {}))
+    # The mouth may have added a picture.
+    pictures = regions((stage / "skeleton.atlas").read_text(encoding="utf-8"))
     with Image.open(stage / "skeleton.png", formats=["PNG"]) as image:
         size = image.size
         image.verify()
-    softened = soften(skeleton)
-    sets["gestures"] = enliven(skeleton, atlas, stage / "skeleton.png", sets.get("bust"))
-    finer(skeleton.get("animations", {}))
     validate(skeleton, sets, pictures)
     write(stage / "skeleton.json", skeleton)
     write(stage / "sets.json", sets)

@@ -20,6 +20,7 @@ from pathlib import Path
 from .book import BOOK, BREATH, PALMS, REACH, Gesture, Key, Point, Target
 from .fingers import FINGERS, fingers
 from .mesh import pictures
+from .mouth import mouth
 from .relief import AIM, has_face, height, relief
 from .shape import SKIN
 from .weights import Document, Placed, _place
@@ -520,7 +521,11 @@ def _pieces(key: Document, after: Document, usual: float) -> list[Document]:
 
 
 def enliven(
-    skeleton: Document, atlas: str, picture: Path, bust: Document | None = None
+    skeleton: Document,
+    atlas: str,
+    picture: Path,
+    bust: Document | None = None,
+    sets: Document | None = None,
 ) -> list[str]:
     """Add depth and gestures once to a freshly compiled skeleton and return the new gestures."""
     if not has_face(skeleton):
@@ -528,5 +533,6 @@ def enliven(
     art = pictures(atlas, picture)
     charts = pictures(atlas, picture, "B") if SKIN in art else None
     relief(skeleton, art, bust, charts)
+    mouth(skeleton, atlas, picture, sets or {})
     fingers(skeleton, art)
     return gestures(skeleton, height(skeleton))

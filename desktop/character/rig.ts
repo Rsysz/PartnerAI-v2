@@ -10,6 +10,7 @@ import type {Abilities, Bundle, SlotSet} from '../bridge';
 import type {CharacterCue} from '../contracts';
 import type {Player} from './controller';
 import {GESTURES, Motion} from './motion';
+import {Mouth} from './mouth';
 import {Outfits} from './outfits';
 
 const EMOTIONS: readonly CharacterCue['emotion'][] = [
@@ -56,6 +57,7 @@ export class Rig implements Player {
   private readonly motion: Motion;
   private readonly outfits: Outfits<Attachment>;
   private readonly mouth;
+  private readonly lips;
   private readonly added: ReadonlySet<string>;
   private open = 0;
   private shown = 0;
@@ -76,6 +78,8 @@ export class Rig implements Player {
     this.motion = new Motion(this.skeleton, this.frame.figure, bust, alive);
     this.outfits = new Outfits(this.skeleton, sets);
     this.mouth = this.skeleton.findBone('mouth');
+    const aim = this.skeleton.findBone('mouth_aim');
+    this.lips = aim && new Mouth(aim);
     // The sliders that turn her head and body are animations too, but no gestures.
     const parts = data.constraints.flatMap((it) => (it instanceof SliderData ? [it.animation.name] : []));
     const inner = new Set([...IDLE, ALIVE.name, ...parts]);
@@ -135,8 +139,9 @@ export class Rig implements Player {
     this.outfits.wear(name, on);
   }
 
-  /** `open` goes from 0 to 1. The mouth is a single picture, so it is only stretched. */
+  /** Loudness from 0 to 1. Older rigs stretch a single picture in four steps. */
   speak(open: number): void {
+    if (this.lips) return this.lips.speak(open);
     const level = open <= 0 ? 0 : (1 + Math.min(2, Math.floor(open * 3))) / 3;
     if (level === this.open || this.held < HOLD) return;
     this.open = level;
@@ -151,8 +156,9 @@ export class Rig implements Player {
     this.state.update(delta);
     this.state.apply(skeleton);
     this.motion.add(delta);
-    this.shown += (this.open - this.shown) * Math.min(1, delta * 30);
-    if (this.mouth) {
+    if (this.lips) this.lips.update(delta);
+    else if (this.mouth) {
+      this.shown += (this.open - this.shown) * Math.min(1, delta * 30);
       this.mouth.pose.scaleY = this.mouth.data.setupPose.scaleY * (1 + WIDEST * this.shown);
     }
     skeleton.update(delta);

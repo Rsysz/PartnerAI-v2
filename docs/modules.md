@@ -63,7 +63,7 @@
 |---|---|---|---|
 | A1 輸入 | [input](../desktop/input)、[chat](../desktop/chat) | 打字、語音聊天、傳圖片、按 Esc 停止、選擇她可以看什麼、回答核准問題。麥克風只在要求時打開，她說話時會關上。圖片在聊天視窗裡縮小並轉成 JPEG，只留最近五張給你看 | |
 | A2 角色控制 | [controller.ts](../desktop/character/controller.ts) | 點擊優先於對話，對話優先於待機。做不到的動作或搭配就不做，換裝後會告訴 Python 現在穿什麼 | |
-| A3 播放 | [character](../desktop/character)、[library.ts](../desktop/shell/library.ts)、[pet](../desktop/pet) | Spine 4.3 動作、表情、換裝、頭髮物理和字幕。照頭的深度即時加上影子和髮光。依序播放她的聲音，嘴型跟著音量，插話就立刻停。自動換上新發布的版本，載入失敗就保留原來的角色 | 官方 Spine 4.2 服裝 |
+| A3 播放 | [character](../desktop/character)、[library.ts](../desktop/shell/library.ts)、[pet](../desktop/pet) | Spine 4.3 動作、表情、換裝、頭髮物理和字幕。照頭的深度即時加上影子和髮光。依序播放她的聲音，嘴唇跟著音量張開，插話就立刻停。自動換上新發布的版本，載入失敗就保留原來的角色 | 官方 Spine 4.2 服裝 |
 | A4 視窗和重啟 | [windows.ts](../desktop/shell/windows.ts)、[menu.ts](../desktop/shell/menu.ts)、[place.ts](../desktop/shell/place.ts)、[wander.ts](../desktop/shell/wander.ts)、[supervisor.ts](../desktop/shell/supervisor.ts)、[python.ts](../desktop/shell/python.ts)、[store.ts](../desktop/shell/store.ts) | 透明視窗、多螢幕、選單。她偶爾走幾步或站上最前面的視窗，腳步和視窗的速度一致，離家最多 240 像素，你一有動作就停。Python 當掉時角色留在畫面上，重開後補送沒回答的那一句 | |
 
 ## 角色製作
