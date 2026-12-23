@@ -59,6 +59,9 @@ export const PACE = 0.095;
 const STRIDE = 1.3;
 export const START = 0.3;
 
+/** Heights per second. A hip that goes to the side faster than this pushes the chest no harder. */
+const SWAY = 0.007;
+
 /** Each key is a turning point, so the motion slows down on both sides of it. */
 function along(t: number, keys: readonly (readonly [number, number])[]): number {
   const next = keys.findIndex(([at]) => at > t);
@@ -396,8 +399,10 @@ export class Motion {
   private spring(hip: Bone | null, delta: number): void {
     const jump = this.skeleton.findBone('root')?.pose.y ?? 0;
     const at = {x: hip?.pose.x ?? 0, y: (hip?.pose.y ?? 0) + this.knees + jump * 0.2};
-    const [dx, dy] = this.hip ? [at.x - this.hip.x, at.y - this.hip.y] : [0, 0];
+    const [way, dy] = this.hip ? [at.x - this.hip.x, at.y - this.hip.y] : [0, 0];
     this.hip = at;
+    // A dance sways about as fast as the springs do. Without a limit they swing higher every time.
+    const most = SWAY * this.height * delta, dx = most && most * Math.tanh(way / most);
     for (const side of this.chest) {
       side.vy += (-side.y * 45 - side.vy * 2.1) * delta - dy * 18 * this.softness;
       side.vx += (-side.x * 45 - side.vx * 2.0) * delta - dx * 36 * this.softness;
