@@ -1,14 +1,11 @@
-/** A3 · How long words stay above her head, and how far a long text has scrolled. */
 import type {PlaybackStatus, Reply} from '../contracts';
 
-/** Seconds per character, and at least this long (v1). */
 const PACE = 0.22;
 const SHORTEST = 3;
 const LINGER = 1.5;
 
 export class Reading {
   text = '';
-  /** From the program, not from her. */
   isNote = false;
   private growing = false;
   private voice: 'waiting' | 'playing' | 'finished' | null = null;
@@ -34,7 +31,7 @@ export class Reading {
       this.text = caption;
       return;
     }
-    if (this.voice) this.begin(); // the whole reply needs a fresh reading time
+    if (this.voice) this.begin();
     this.growing = !final && text !== '';
     if (!text) return;
     if (!this.text || this.isNote) this.since = now;
@@ -44,7 +41,7 @@ export class Reading {
   played(caption: string, state: PlaybackStatus['state'], now: number): void {
     if (state === 'failed') {
       if (this.voice) this.say({text: this.whole, final: !this.growing, caption: null}, now);
-      this.failed = true; // a reply written before Python heard of the failure may still arrive
+      this.failed = true;
     } else if (state === 'started') {
       this.voice = 'playing';
       this.isNote = false;
@@ -56,7 +53,6 @@ export class Reading {
     }
   }
 
-  /** Her own words are more important. The chat keeps the note in any case. */
   note(text: string, now: number): void {
     if (this.talking(now) || (this.voice && this.visible(now))) return;
     this.voice = null;
@@ -81,7 +77,6 @@ export class Reading {
     return this.talking(now) ? 0.3 + 0.3 * Math.sin((now * 1000) / 90) : 0;
   }
 
-  /** With sound the words follow it. On their own they pause at both ends. */
   scrolled(now: number, progress: number): number {
     if (this.voice === 'waiting') return 0;
     if (this.voice === 'playing') return progress;
@@ -93,7 +88,6 @@ export class Reading {
   private show(text: string, isNote: boolean, now: number): void {
     this.text = text;
     this.isNote = isNote;
-    // A growing text was partly read already, so only the rest needs time.
     this.until = Math.max(now + SHORTEST, this.since + text.length * PACE);
   }
 }

@@ -1,4 +1,3 @@
-/** The character's page can use each device only while the desk is asking for it. */
 import type {WebContents} from 'electron';
 
 export function permissions(page: WebContents, looking: () => boolean, microphone: () => boolean): void {

@@ -1,4 +1,3 @@
-/** A4 · The menu of the tray icon and of a right click on the character. */
 import type {MenuItemConstructorOptions as Item} from 'electron';
 import type {Source, TaskView} from '../contracts';
 import type {Desk} from '../desk';
@@ -6,12 +5,10 @@ import type {Desk} from '../desk';
 export interface Shell {
   name: string;
   visible: boolean;
-  /** Every connected screen, as a source that may be granted. */
   screens: Source[];
   now: number;
   openChat(): void;
   toggle(): void;
-  /** Let the user choose one open window. */
   pickWindow(): void;
   setOnTop(on: boolean): void;
   quit(): void;

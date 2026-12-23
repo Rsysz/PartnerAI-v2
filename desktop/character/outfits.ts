@@ -1,9 +1,3 @@
-/**
- * A3 · Face and clothes. A set replaces or hides slots. Clothes for the same part of the body take
- * each other's place. A costume is several of them at once, and each can still come off alone. The
- * whole combination is resolved before the first slot changes, so a broken set never leaves the
- * character half dressed.
- */
 import type {SlotSet} from '../bridge';
 
 interface Slot<T> {
@@ -26,7 +20,6 @@ export class Outfits<T> {
     private readonly sets: Record<string, SlotSet>,
   ) {}
 
-  /** With every costume that is complete. */
   get worn(): readonly string[] {
     const whole = Object.keys(this.sets).filter((name) => {
       const pieces = this.sets[name]!.pieces ?? [];
@@ -39,7 +32,6 @@ export class Outfits<T> {
     return Object.hasOwn(this.sets, name);
   }
 
-  /** A face without its own set shows the original one. */
   show(face: string): void {
     if (!this.shows(face)) this.apply(this.has(face) ? face : null, this.clothes);
   }
@@ -48,7 +40,6 @@ export class Outfits<T> {
     return this.face === (this.has(face) ? face : null);
   }
 
-  /** Throws and changes nothing when a set is broken or changes the face as well. */
   wear(name: string, on: boolean): void {
     if (on === this.worn.includes(name)) return;
     const pieces = (this.has(name) && this.sets[name]!.pieces) || [name];

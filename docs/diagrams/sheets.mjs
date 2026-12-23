@@ -1,6 +1,5 @@
 import {Sheet, INK} from './sheet.mjs';
 
-// ───────────────────────── 01 System overview ─────────────────────────
 function system() {
   const s = new Sheet({
     key: 'system', w: 1600, h: 1360,
@@ -24,7 +23,6 @@ function system() {
   s.card({id: 'L1', x: R, y: r1, w: W, h: H, title: 'Local agent', size: side,
     body: ['Handles chat and autonomous perception.', 'Runs a local skill or asks MUSE.'], example: 'Qwen3.5-9B  ·  authorized windows'});
 
-  // Endpoints: three rows that line up with X1, X2 and X3.
   const rows = [422, 538, 654], bh = 104;
   s.card({id: 'M3', x: L, y: r2, w: W, h: 422, title: 'PartnerAI Skill', status: 'partly', size: {title: 23, first: 57},
     body: ['The MUSE half. A schedule asks the PC for news.'],
@@ -72,10 +70,8 @@ function system() {
   s.card({id: 'T3', x: M, y: t[2], w: W, h: 76, title: 'Wake-up', status: 'partly', size: thin,
     body: ['An always-on Mac wakes the PC for MUSE.'], example: 'gate/gate.py  ·  tested on loopback'});
 
-  // Agents look up the executor.
   s.arrow([[486, 249], [584, 249]], {color: 'purple', dash: true});
   s.arrow([[1114, 249], [1016, 249]], {color: 'teal'});
-  // Down each side: agent, endpoint, skill, tools.
   const down = (x, y1, y2, color, label, dash) => {
     s.arrow([[x, y1], [x, y2]], {color, dash});
     s.cap(label, x + 16, (y1 + y2) / 2 + 5, color);
@@ -86,7 +82,6 @@ function system() {
   down(1330, r1 + H, r2, 'teal', 'Starts or sends a task', false);
   down(1330, 772, r3, 'teal', 'Runs on the PC', false);
   down(1330, r3 + H, r4, 'teal', 'Checks each action', false);
-  // The three exchanges, both ways.
   rows.forEach(y => {
     const c = y + bh / 2;
     s.arrow([[486, c - 13], [584, c - 13]], {color: 'purple'});
@@ -94,7 +89,6 @@ function system() {
     s.arrow([[1016, c - 13], [1114, c - 13]], {color: 'purple'});
     s.arrow([[1114, c + 13], [1016, c + 13]], {color: 'teal'});
   });
-  // Transports: who opens the connection.
   t.forEach((y, i) => {
     const c = y + 38;
     s.arrow([[508, c], [584, c]], {color: 'purple', dash: true});
@@ -102,7 +96,6 @@ function system() {
     else s.arrow([[1016, c], [1092, c]], {color: 'purple', dash: true});
   });
 
-  // Examples and decisions.
   s.rect(32, 1126, 900, 184, {rx: 18, fill: '#111d2d'});
   s.text('DELEGATION EXAMPLES', 56, 1156, {cls: 'en', fill: '#9ddcdc', size: 14.5});
   [['Game', 'MUSE asks', 'T3 wakes the PC, S2 plays each move', 'MUSE gets the score'],
@@ -140,7 +133,6 @@ function system() {
   return s;
 }
 
-// ───────────────────────── 02 Local runtime ─────────────────────────
 function local() {
   const s = new Sheet({
     key: 'local', w: 1800, h: 1160,
@@ -167,7 +159,6 @@ function local() {
   s.card({id: 'P5', x: P, y: p[4], w: PW, h: H, title: 'Events & timers',
     body: ['Notices programs that start or end.', 'Keeps reminders without a loaded model.'], example: '“Your tea is ready” in 3 minutes'});
 
-  // Desktop. The shell is a wide strip above the other three.
   const wide = c3 + W - c1;
   s.card({id: 'A4', x: c1, y: 190, w: wide, h: 82, title: 'Window shell & supervisor',
     inner: g => {
@@ -181,7 +172,6 @@ function local() {
   s.card({id: 'A3', x: c3, y: 286, w: W, h: H, title: 'Player & audio', pills: ['D1'],
     body: ['Shows motion and captions. Plays speech.', 'Keeps the last working rig loaded.'], example: 'Spine 4.3  ·  WebGL'});
 
-  // Agent rows.
   const b1 = 574, b2 = 756, b3 = 944, H3 = 140;
   s.card({id: 'B1', x: c1, y: b1, w: W, h: H, title: 'Input routing', pills: ['B5'],
     body: ['Separates user input from proposals.', 'Turns speech into text on the CPU.'], example: 'qwen3-asr-0.6b  ·  CPU'});
@@ -209,7 +199,6 @@ function local() {
       });
     }, example: '“Good move!” goes to P5 as a remark'});
 
-  // P: planned read, interpretation, proposal.
   const px = P + PW / 2;
   const v = (y1, y2, label) => { s.arrow([[px, y1], [px, y2]], {color: 'rose'}); s.cap(label, px + 16, (y1 + y2) / 2 + 5, 'rose'); };
   v(p[0] + H, p[1], 'Timer fires');
@@ -220,7 +209,6 @@ function local() {
   s.cap('Replan', P + 4, 350, 'rose');
   s.arrow([[P, 1014], [50, 1014], [50, 234], [P, 234]], {color: 'rose'});
   s.cap('Event: check now', P + 4, 934.5, 'rose');
-  // P to the desktop and the agent. Lanes in the gutter never cross.
   const pr = P + PW;
   s.arrow([[pr, 420], [500, 420], [500, 326], [c1, 326]], {color: 'rose'});
   s.arrow([[c1, 366], [526, 366], [526, 462], [pr, 462]], {color: 'blue'});
@@ -232,7 +220,6 @@ function local() {
   s.arrow([[c1, 1046], [pr, 1046]], {color: 'teal'});
   s.cap('Remarks', 519, 1036, 'teal', 'middle');
 
-  // Desktop row and the messages between the two processes.
   s.arrow([[c1 + W, 345], [c2, 345]], {color: 'blue'});
   s.arrow([[c2 + W, 345], [c3, 345]], {color: 'blue'});
   s.arrow([[894, 404], [894, b1]], {color: 'blue'});
@@ -250,7 +237,6 @@ function local() {
   s.arrow([[c3 + W, 231], [1784, 231], [1784, 548], [1768, 548]], {color: 'blue'});
   s.cap('Restart', 1776, 508, 'blue', 'end');
 
-  // Agent rows and the shared call bus.
   s.arrow([[c1 + W, 633], [c2, 633]], {color: 'teal'});
   s.arrow([[c2 + W, 633], [c3, 633]], {color: 'teal'});
   const m1 = c1 + W / 2, m2 = c2 + W / 2, m3 = c3 + W / 2, bus = 724;
@@ -277,7 +263,6 @@ function local() {
   return s;
 }
 
-// ───────────────────────── 03 Spine production ─────────────────────────
 function spine() {
   const s = new Sheet({
     key: 'spine', w: 1600, h: 716,

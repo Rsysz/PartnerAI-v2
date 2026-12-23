@@ -1,22 +1,17 @@
-/** A4 · What the desktop remembers between two starts. Nothing from the conversation is in here. */
 import {mkdirSync, readFileSync, renameSync, writeFileSync} from 'node:fs';
 import {dirname} from 'node:path';
 import type {Source} from '../contracts';
 import type {Spot} from './place';
 
 export interface Saved {
-  /** Where he put her. Null until the first start has found a place. */
   foot: Spot | null;
   zoom: number;
   onTop: boolean;
-  /** False pauses every look, also at granted sources. */
   observe: boolean;
   speakFirst: boolean;
   wander: boolean;
-  /** False: she only writes. */
   speakAloud: boolean;
   permissions: string[];
-  /** Screens and program names. A window is only granted until it closes or the desktop ends. */
   sources: Source[];
   worn: string[];
 }
@@ -57,13 +52,11 @@ function lasting(source: Partial<Source> | null): boolean {
   );
 }
 
-/** A damaged value falls back alone, so one mistake does not reset everything. */
 export function restore(text: string): Saved {
   let found: Record<string, unknown> = {};
   try {
     found = Object(JSON.parse(text));
   } catch {
-    // an empty or broken file is a first start
   }
   const good = Object.entries(FITS).filter(([key, fits]) => key in found && fits(found[key]));
   return {...structuredClone(START), ...Object.fromEntries(good.map(([key]) => [key, found[key]]))};
@@ -78,12 +71,10 @@ export class Store {
     try {
       text = readFileSync(file, 'utf8');
     } catch {
-      // the first start
     }
     this.saved = restore(text);
   }
 
-  /** Soon, because dragging changes the place many times a second. */
   save(): void {
     this.timer ??= setTimeout(() => this.flush(), 500);
   }

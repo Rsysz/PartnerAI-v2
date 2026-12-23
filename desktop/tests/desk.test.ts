@@ -1,4 +1,3 @@
-/** The whole desktop without Electron: a fake Python, fake windows and a clock that stands still. */
 import type {MenuItemConstructorOptions as Item} from 'electron';
 import {beforeEach, describe, expect, test, vi} from 'vitest';
 import type {Abilities, Bundle, ToChat, ToPet} from '../bridge';
@@ -90,7 +89,6 @@ class Room {
     return this.chat.findLast((message) => message.type === 'status');
   }
 
-  /** Clicks one entry of the menu, by its labels. */
   click(...path: string[]) {
     let items: Item[] = menu(this.desk, SHELL);
     let found: Item | undefined;
@@ -402,7 +400,7 @@ describe('the character', () => {
     room.desk.published();
     await settle();
     await answer(true, 'b');
-    room.desk.published(); // the same version again
+    room.desk.published();
     await settle();
     expect([shown(), room.desk.abilities?.version]).toEqual([['built-in', 'b'], 'b']);
   });
@@ -420,7 +418,7 @@ describe('the character', () => {
     await settle();
     expect(shown()).toEqual(['b', 'c']);
     expect(room.pet.at(-1)).toMatchObject({type: 'note', text: expect.stringContaining('新版角色載入失敗')});
-    room.published = ['b', null!]; // rolled back: nothing to do
+    room.published = ['b', null!];
     room.desk.published();
     await settle();
     expect(shown()).toEqual(['b', 'c']);
@@ -496,7 +494,7 @@ describe('the menu', () => {
     room.timers.shift()!();
     expect(room.sent.at(-1)).toMatchObject({type: 'Settings', focus_until: null});
     expect(room.calls).toEqual(['aside', 'back']);
-    room.desk.focus(null); // twice
+    room.desk.focus(null);
     expect(room.calls).toEqual(['aside', 'back']);
   });
 

@@ -4,7 +4,6 @@ import {
 import {expect, it} from 'vitest';
 import {Chart, fit, kind} from '../character/chart';
 
-/** A head 100 to the right of the origin that leans, with a face of one unit per four pixels. */
 function data(measured = true): SkeletonData {
   const regions = 'page.png\nsize: 1000, 1000\nfilter: Linear, Linear\npma: false\n'
     + 'face\nbounds: 0, 500, 100, 100\nshape_skin\nbounds: 100, 200, 300, 300\n'
@@ -36,7 +35,6 @@ it('says for the texture of the face which place on the head it shows', () => {
   expect(chart.unit).toBeCloseTo(360 / 1440);
   const [a, b, c, d, e, f] = chart.map(its.defaultSkin!.getAttachment(1, 'face'))!;
   const at = (u: number, v: number) => [a * u + b * v + c, d * u + e * v + f];
-  // The middle of the square lies below the eyes, and one unit of the rig is four of the head.
   expect(at(0.05, 0.55)[0]).toBeCloseTo(0);
   expect(at(0.05, 0.55)[1]).toBeCloseTo(171.5);
   expect(at(0.1, 0.5)[0]).toBeCloseTo(200);

@@ -1,4 +1,3 @@
-/** The character window: draws her, shows what she says, and reacts to the mouse without Python. */
 import type {FromPet, Partner, ToPet} from '../bridge';
 import {Controller} from '../character/controller';
 import type {Rig} from '../character/rig';
@@ -12,13 +11,12 @@ import {styled} from './words';
 
 declare const partner: Partner<ToPet, FromPet>;
 
-const ROOM = 200; // above her head, for the bubble
+const ROOM = 200;
 const ROOM_FOR_A_QUESTION = 320;
 const NARROWEST = 300;
 const WIDEST_BOX = 300;
-const FRAME = 1 / 40; // a browser frame that comes sooner is skipped, which gives about 30 a second
+const FRAME = 1 / 40;
 const DRAG = 5;
-/** A click that was meant for something else must not answer a question. */
 const THINK = 600;
 
 const find = <E extends HTMLElement>(selector: string) => document.querySelector<E>(selector)!;
@@ -30,7 +28,6 @@ const yes = find<HTMLButtonElement>('#yes'), no = find<HTMLButtonElement>('#no')
 const stage = new Stage(canvas);
 const reading = new Reading();
 let scene: {rig: Rig; controller: Controller; tall: number} | null = null;
-/** The clothes that the main process knows about. */
 let told = '';
 let still = false;
 let zoom = Number(new URLSearchParams(location.search).get('zoom')) || 1;
@@ -59,10 +56,7 @@ const voice = new Voice({
   },
 });
 
-/** Pixels per skeleton unit. */
 const scale = () => (scene ? (scene.tall * zoom) / scene.rig.frame.figure : 1);
-
-// ── Messages ──
 
 async function load({bundle, worn}: Extract<ToPet, {type: 'load'}>): Promise<void> {
   const version = bundle?.version ?? 'built-in';
@@ -142,8 +136,6 @@ function tellClothes(): void {
   partner.send({type: 'worn', outfits});
 }
 
-// ── Questions ──
-
 function put(next: Question | null): void {
   question = next;
   ask.classList.toggle('show', next !== null);
@@ -169,8 +161,6 @@ function answer(approved: boolean): void {
 yes.addEventListener('click', () => answer(true));
 no.addEventListener('click', () => answer(false));
 
-// ── Drawing ──
-
 function layout(): void {
   if (!scene) return;
   const {frame} = scene.rig;
@@ -188,7 +178,7 @@ function draw(): void {
   const now = seconds(), delta = now - last;
   if (delta < FRAME || !scene) return;
   last = now;
-  if (ratio !== devicePixelRatio) layout(); // she is on another screen now
+  if (ratio !== devicePixelRatio) layout();
   const step = Math.min(delta, 0.1);
   scene.controller.update(step);
   scene.rig.speak(reading.mouth(now, voice.mouth()));
@@ -197,7 +187,6 @@ function draw(): void {
   mouse();
 }
 
-/** A hidden window gets no drawing frames, but her words go on. */
 function speak(): void {
   clearTimeout(refresh);
   if (!scene) return;
@@ -229,7 +218,6 @@ function onScreen() {
   return {left, right, top, bottom};
 }
 
-/** Above her head, but always on the part of the window that is on a screen (v1). */
 function place(box: HTMLElement): void {
   const {left, right, top: edge} = onScreen();
   box.style.maxWidth = `${Math.min(WIDEST_BOX, right - left) - 12}px`;
@@ -242,7 +230,6 @@ function place(box: HTMLElement): void {
   box.style.setProperty('--tail', `${Math.min(box.offsetWidth - 18, Math.max(18, tail))}px`);
 }
 
-/** The stream itself turns the badge on and off, even between frames. */
 function badge(level: number | null): void {
   mic.hidden = level === null;
   if (level === null) return;
@@ -265,8 +252,6 @@ function placeBadge(): void {
   }
   mic.style.transform = `translate(${x}px, ${Math.min(bottom - size - 4, y)}px)`;
 }
-
-// ── Mouse. Only her body and an open question catch it ──
 
 function mouse(): void {
   const pass = !press && !touching();
@@ -306,7 +291,7 @@ function release(): void {
 addEventListener('mousemove', (event) => {
   pointer = {x: event.clientX, y: event.clientY};
   if (!press) return;
-  if (!(event.buttons & 1)) return release(); // let go outside the window
+  if (!(event.buttons & 1)) return release();
   if (!press.dragging && Math.hypot(event.screenX - press.x, event.screenY - press.y) > DRAG) {
     press.dragging = true;
     partner.send({type: 'drag', phase: 'start'});

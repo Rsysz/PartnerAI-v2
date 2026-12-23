@@ -2,7 +2,6 @@ import {expect, test, vi} from 'vitest';
 import type {Piece} from '../bridge';
 import {Voice} from '../pet/voice';
 
-/** The device clock can stop while the clock on the wall goes on. */
 class Output {
   currentTime = 0;
   outputLatency = 0;
@@ -89,7 +88,6 @@ test('her mouth follows the last 21 ms at the headphones and closes when the sou
   const {voice, output, pass} = room();
   output.outputLatency = 0.125;
   const sound = piece(1);
-  // Half a window at a quarter of full volume, ending at half a second.
   for (let i = 12000 - 256; i < 12000; i++) sound.audio[2 * i + 1] = 32;
   voice.play(sound);
   pass(0.5);
@@ -170,7 +168,7 @@ test('an unplugged device fails the unfinished piece and its neighbour once', ()
   const open = voice.mouth();
   expect(open).toBeGreaterThan(0);
   pass(0.05, 0);
-  expect(voice.mouth()).toBeGreaterThan(open); // the clock only moves in steps
+  expect(voice.mouth()).toBeGreaterThan(open);
   voice.play(piece(2));
   pass(3.2, 0);
   expect(voice.mouth()).toBe(0);

@@ -1,4 +1,3 @@
-/** Runs on the audio thread. Its globals are absent from TypeScript's DOM types. */
 declare class AudioWorkletProcessor {
   readonly port: MessagePort;
 }

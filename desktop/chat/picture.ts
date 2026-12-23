@@ -1,5 +1,3 @@
-/** Only the finished JPEG leaves the chat window. */
-
 const LONGEST = 1600;
 export const JPEG = 'data:image/jpeg;base64,';
 
@@ -38,7 +36,7 @@ export function pictures(button: HTMLElement, take: (reading: Promise<string | n
   chooser.addEventListener('change', () => {
     const file = chooser.files?.[0];
     if (file) take(jpeg(file));
-    chooser.value = ''; // He can pick the same file again.
+    chooser.value = '';
   });
   button.addEventListener('click', () => chooser.click());
   addEventListener('paste', (event) => {

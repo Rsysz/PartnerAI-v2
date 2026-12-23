@@ -1,5 +1,3 @@
-/** A1 · One frame of one source. Null when the source does not exist any more. */
-
 const LONGEST = 1600;
 const QUALITY = 0.85;
 
@@ -28,7 +26,6 @@ export async function look(media: string): Promise<string | null> {
     canvas.width = video.videoWidth;
     canvas.height = video.videoHeight;
     canvas.getContext('2d')!.drawImage(video, 0, 0);
-    // The functions that return a Blob wait for an idle moment, which a hidden window may never have.
     return canvas.toDataURL('image/jpeg', QUALITY).split(',')[1]!;
   } finally {
     for (const track of stream.getTracks()) track.stop();

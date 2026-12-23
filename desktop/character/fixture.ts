@@ -1,4 +1,3 @@
-// An asset-free articulated rig for the offline demo and headless runtime tests.
 export const fixture = {
   skeleton: {spine: '4.3.13'},
   bones: [

@@ -1,4 +1,3 @@
-/** C3 · The page that draws the poses. Each one starts from a freshly loaded character. */
 import type {Bundle, Partner} from '../bridge';
 import type {Rig} from '../character/rig';
 import {Stage} from '../character/stage';
@@ -9,7 +8,6 @@ export interface ToPoses {
 
 export type FromPoses =
   | {type: 'ready'}
-  /** A PNG in Base64. */
   | {type: 'picture'; name: string; image: string}
   | {type: 'broken'; problem: string}
   | {type: 'done'};
@@ -17,7 +15,6 @@ export type FromPoses =
 declare const partner: Partner<ToPoses, FromPoses>;
 
 const FRAME = 1 / 30;
-/** Twice the size on the desktop, so that a small gap is visible. */
 const SCALE = 2;
 const REST = 'rest';
 
@@ -28,7 +25,6 @@ interface Pose {
   gesture?: string;
 }
 
-/** Everything alone, and every gesture both undressed and in all the clothes that fit together. */
 function poses(rig: Rig): Pose[] {
   const {animations, emotions, outfits} = rig.abilities;
   const groups: string[][] = [];
@@ -60,7 +56,6 @@ function fits(rig: Rig, clothes: readonly string[]): boolean {
   }
 }
 
-/** The frames until a gesture has taken her farthest from how she stands. */
 function fullSwing(rig: Rig, gesture: string): number {
   const {bones} = rig.skeleton;
   const rest = bones.map(({appliedPose: {worldX, worldY}}) => ({worldX, worldY}));
@@ -84,7 +79,6 @@ async function draw(bundle: Bundle): Promise<void> {
   canvas.height = Math.ceil(frame.rise * unit);
   const all = poses(first), frames = new Map<string, number>();
   for (const name of abilities.animations) {
-    // Fresh each time, or a change of one gesture would move the moment of those after it.
     frames.set(name, fullSwing(await stage.load(bundle, frame), name));
   }
   for (const {name, clothes, face, gesture} of all) {
@@ -96,7 +90,6 @@ async function draw(bundle: Bundle): Promise<void> {
       for (let i = frames.get(gesture)!; i > 0; i--) rig.update(FRAME);
     }
     stage.draw(0, SCALE);
-    // toBlob would wait for an idle moment, which a hidden window may never have.
     partner.send({type: 'picture', name, image: canvas.toDataURL('image/png').split(',')[1]!});
   }
 }

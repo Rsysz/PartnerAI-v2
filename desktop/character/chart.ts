@@ -1,27 +1,14 @@
-/**
- * A3 · Which place on the head each pixel of her texture shows. The light needs it to look up how
- * deep that place is and where its surface points.
- *
- * Her texture holds two pictures of a square around the head (`partnerai/spine/shape.py`), one for
- * the skin and one for the hair in front. They hang in the skeleton, but no slot shows them. A
- * character without them is drawn as painted.
- */
 import {
   MeshAttachment, RegionAttachment, Skeleton, type SkeletonData, type Slot, Vector2,
 } from '@esotericsoftware/spine-webgl';
 
-/** As in `shape.py`: side of the square, and how far below the eyes its middle lies. */
 const SIDE = 1440, AXIS = 171.5;
-/** Full turns to the side and up, as in `relief.py`. The controls reach them at this distance. */
 const TURN = 24, NOD = 14, AIM = 100;
-/** Of a region, in the order of Spine: lower left, upper left, upper right, lower right. */
 const CORNERS = [0, 1, 0, 0, 1, 0, 1, 1];
 
-/** x and y each as u, v and 1 times these. */
 export type Map2 = readonly [number, number, number, number, number, number];
 
 export interface Turn {
-  /** Radians to the right of the viewer, upwards, and clockwise. */
   yaw: number;
   pitch: number;
   roll: number;
@@ -29,17 +16,14 @@ export interface Turn {
 
 export class Chart {
   private constructor(
-    /** From the square, 0 to 1 to the right and down, to where each picture lies on the texture. */
     readonly skin: Map2,
     readonly hair: Map2,
-    /** One unit of the head in the world of the skeleton. */
     readonly unit: number,
     private readonly axis: {x: number; y: number},
     private readonly lean: number,
     private readonly maps: ReadonlyMap<object, Map2>,
   ) {}
 
-  /** Null when she was never measured. */
   static of(data: SkeletonData): Chart | null {
     const pictures = data.findSlot('shape');
     if (!pictures) return null;
@@ -67,12 +51,10 @@ export class Chart {
     return new Chart(on!, over!, unit, {x: local.x, y: local.y}, angle(head), maps);
   }
 
-  /** From the texture to the head, or nothing for a part that does not belong to it. */
   map(attachment: object | null): Map2 | undefined {
     return attachment ? this.maps.get(attachment) : undefined;
   }
 
-  /** The point that the head turns about, in the world. */
   middle(skeleton: Skeleton): {x: number; y: number} {
     const at = skeleton.findBone('head')!.appliedPose.localToWorld(new Vector2(this.axis.x, this.axis.y));
     return {x: at.x, y: at.y};
@@ -85,18 +67,16 @@ export class Chart {
   }
 }
 
-/** What the light does with a part. */
 export type Kind = 'skin' | 'hair' | 'eye' | 'neck' | 'cloth' | 'nape' | 'shine' | 'earring';
 const KINDS: [RegExp, Kind][] = [
   [/^(face|mouth|ear)(_|$)/, 'skin'], [/^hair_front/, 'hair'], [/^(eyewhite|iris)_/, 'eye'],
   [/^neck$/, 'neck'], [/(^|_)(topwear|neckwear)$/, 'cloth'], [/^hair_back/, 'nape'], [/^shine$/, 'shine'],
   [/^earwear_/, 'earring'],
 ];
-/** Lines, limbs and accessories only take the colour of the light. */
 export const kind = (slot: string): Kind | undefined => KINDS.find(([test]) => test.test(slot))?.[1];
 
 function corners(skeleton: Skeleton, slot: Slot, attachment: MeshAttachment | RegionAttachment) {
-  slot.appliedPose.deform.length = 0; // the sliders left that of the usual face
+  slot.appliedPose.deform.length = 0;
   const uvs = attachment.sequence.getUVs(0), at = new Float32Array(uvs.length);
   if (attachment instanceof RegionAttachment) attachment.computeWorldVertices(slot, attachment.getOffsets(slot.appliedPose), at, 0, 2);
   else attachment.computeWorldVertices(skeleton, slot, 0, at.length, at, 0, 2);
@@ -107,7 +87,6 @@ const pairs = (flat: ArrayLike<number>) => Array.from({length: flat.length / 2},
 const angle = ({a, c}: {a: number; c: number}) => Math.atan2(c, a);
 const along = (m: Map2, x: number, y: number) => [m[0] * x + m[1] * y + m[2], m[3] * x + m[4] * y + m[5]] as const;
 
-/** The flat map that takes these points to those, with the least error. */
 export function fit(from: ArrayLike<number>, to: readonly (readonly [number, number])[]): Map2 {
   const points = pairs(from), count = points.length;
   const [mu, mv, mx, my] = points.reduce((sum, [u, v], i) => [

@@ -1,5 +1,3 @@
-// `npm run test:desktop`. VS Code opens terminals in `c:\` instead of `C:\`, and Vitest then
-// loads itself twice and finds no tests. So it starts from the real path.
 import {spawnSync} from 'node:child_process';
 import {realpathSync} from 'node:fs';
 

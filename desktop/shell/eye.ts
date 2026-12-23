@@ -1,13 +1,8 @@
-/**
- * A1 · Takes the picture that `Sources` allowed. The page of the character captures the one
- * source by its ID, because Electron's own list would take a picture of every window.
- */
 import {BrowserWindow, desktopCapturer} from 'electron';
 import type {Source} from '../contracts';
 import type {FromPet, ToPet} from '../bridge';
 
 const LIMIT = 8_000;
-/** Until Windows leaves this program's own windows out of a screen (v1). */
 const FADE = 150;
 
 type Seen = Extract<FromPet, {type: 'seen'}>;
@@ -27,7 +22,7 @@ export class Eye {
   async capture(source: Source): Promise<string | null> {
     if (source.kind === 'window') return this.look(source.source_id);
     const display = source.source_id.split(':')[1];
-    const thumbnailSize = {width: 0, height: 0}; // only the list
+    const thumbnailSize = {width: 0, height: 0};
     const screens = await desktopCapturer.getSources({types: ['screen'], thumbnailSize});
     const found = screens.find((candidate) => candidate.display_id === display);
     if (!found) return null;
@@ -60,7 +55,6 @@ export class Eye {
     }
   }
 
-  /** What the user may choose from. Only the names are read. */
   async windows(): Promise<Source[]> {
     const own = new Set(BrowserWindow.getAllWindows().map((window) => window.getMediaSourceId()));
     const thumbnailSize = {width: 0, height: 0};

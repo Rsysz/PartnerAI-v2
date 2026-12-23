@@ -1,4 +1,3 @@
-/** Python reads the same schemas and the same samples: see tests/test_contracts.py. */
 import {readFileSync} from 'node:fs';
 import {describe, expect, test} from 'vitest';
 import given from '../../shared/samples/from-desktop.json';
@@ -8,7 +7,7 @@ import type {FromDesktop} from '../contracts';
 import {format, parse} from '../input/protocol';
 
 test('the generated types are current', async () => {
-  expect(readFileSync(target, 'utf8')).toBe(await types()); // or run `npm run contracts`
+  expect(readFileSync(target, 'utf8')).toBe(await types());
 });
 
 describe('messages from Python', () => {

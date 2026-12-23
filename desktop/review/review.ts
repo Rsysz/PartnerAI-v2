@@ -1,7 +1,3 @@
-/**
- * C3 · Draws one version in fixed poses, with the same code that shows it on the desktop:
- * `electron dist/review.cjs <library> <version> <folder>`. The window is never shown.
- */
 import {writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {app, BrowserWindow, ipcMain} from 'electron';
@@ -26,14 +22,14 @@ async function start(): Promise<void> {
       try {
         writeFileSync(join(folder, `${message.name}.png`), message.image, 'base64');
       } catch (error) {
-        reject(error); // Electron would open a dialog and wait for a click
+        reject(error);
       }
     });
     void window.loadFile(join(__dirname, 'review.html'));
   });
 }
 
-app.setPath('userData', join(folder, 'electron')); // it disappears with the folder
+app.setPath('userData', join(folder, 'electron'));
 app.whenReady().then(start).then(
   () => app.exit(0),
   (error: Error) => {

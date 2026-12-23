@@ -1,7 +1,3 @@
-/**
- * A3 · Chooses which version of the character is on the screen. The old one stays until the
- * window reports that the new one works.
- */
 import type {Bundle} from '../bridge';
 
 export const BUILT_IN = 'built-in';
@@ -14,29 +10,24 @@ export class Casting {
 
   constructor(
     private readonly parts: {
-      /** The published version and the one before it. */
       versions(): Promise<string[]>;
       read(version: string): Promise<Bundle>;
-      /** Null shows the built-in figure, which always works. */
       show(bundle: Bundle | null): void;
       problem(text: string): void;
     },
   ) {}
 
-  /** At the start and after every switch. Calls run one after the other. */
   refresh(): Promise<void> {
     this.work = this.work.then(() => this.choose());
     return this.work;
   }
 
-  /** The window lost everything and starts again. */
   restart(): Promise<void> {
     this.shown = this.refused = null;
     this.answer?.('the window was reloaded');
     return this.refresh();
   }
 
-  /** What the window says about the last bundle. */
   loaded(): void {
     this.answer?.(null);
   }

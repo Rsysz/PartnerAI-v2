@@ -1,27 +1,12 @@
-/**
- * A3 · Shadows and scene light, added while she is drawn. Her pictures have even light, because a
- * painted shadow stays where it is while the head goes round below it.
- *
- * Every pixel of the head knows how deep it lies and where its surface points (`chart.ts`). The
- * surface turns with the head and the light stays in the room. First the hair in front, the face
- * and the whites of the eyes go into small pictures of their depth. Then each part is drawn: a
- * pixel looks along the way to the light, and where something stands in front, it lies in shadow.
- * Shadows on skin are warm and have the edge of a drawing. The hair gets a band of light that
- * stays where the light is.
- */
 import {
   type ManagedWebGLRenderingContext, type SceneRenderer, Shader, type Skeleton,
 } from '@esotericsoftware/spine-webgl';
 import {type Chart, kind, type Kind} from './chart';
 
 export interface Light {
-  /** Direction towards the light: to the right of the viewer, up, and towards the viewer. */
   from: readonly [number, number, number];
-  /** 0 leaves her as she is painted, 1 is the full light and shadow. */
   much: number;
-  /** Colour of the whole scene. White changes nothing. */
   tint: readonly [number, number, number];
-  /** What the sky adds along the edges of the hair. */
   sky: readonly [number, number, number];
 }
 
@@ -30,9 +15,7 @@ export const EVEN: Light = {from: [-0.5, 0.62, 0.75], much: 1, tint: [1, 1, 1], 
 const NUMBER: Record<Kind | 'plain', number> = {
   skin: 0, hair: 1, eye: 2, neck: 3, cloth: 4, nape: 5, shine: 6, earring: 7, plain: 9,
 };
-/** Share of the turn, as in `shape.py`. */
 const FOLLOW: Partial<Record<Kind, number>> = {neck: 0.55, shine: 0.42, cloth: 0};
-/** Side of the depth pictures in pixels, and of the square around the head that they show. */
 const PIXELS = 512, ROOM = 1500;
 
 const VERTEX = `#version 300 es
@@ -45,7 +28,6 @@ void main() {
   v_at = vec2(dot(u_x, vec3(a_texCoords, 1.)), dot(u_y, vec3(a_texCoords, 1.)));
   gl_Position = u_deep == 1 ? vec4(v_seen * 2. - 1., 0., 1.) : u_projTrans * a_position;
 }`;
-/** Depth and direction of a pixel. x goes to the right, y down from the eyes. */
 const FORM = `#version 300 es
 precision highp float; precision highp int;
 in vec4 v_light; in vec4 v_dark; in vec2 v_uv; in vec2 v_seen; in vec2 v_at; out vec4 o;
@@ -118,7 +100,6 @@ void main() {
     return;
   }
   if (u_kind == 6) {
-    // The shine that was painted. It only lies on hair, and it fades as the light goes away.
     float glow = smoothstep(.55, .95, dot(direction(u_hair), normalize(u_from + vec3(0., 0., 1.))));
     o = vec4(plain * mix(1., (.2 + .9 * glow) * smoothstep(.3, .9, texture(u_front, v_seen).g), u_much), 0.);
     return;
@@ -137,7 +118,6 @@ void main() {
     vec3 n = direction(u_hair), big = crown(), half_ = normalize(u_from * vec3(.55, 1., 1.) + vec3(0., 0., 1.1));
     float d = dot(n, u_from), s = 1. - smoothstep(-.15, .8, d);
     c *= mix(vec3(1.18, 1.18, 1.22), vec3(.56, .52, .66), s);
-    // Each strand catches the light a little higher or lower.
     float wide = 388. * sqrt(max(1. - pow(min(v_at.y + 158.5, 0.) / 370., 2.), .011)), q = v_at.x / wide * 64.;
     float jag = mix(strand(q), strand(q + 1.), smoothstep(.3, .7, fract(q))) - .5, lock = strand(q * .31 + 7.) - .5;
     float up = atan(big.y, big.z) - atan(half_.y, half_.z) + jag * .13 + lock * .12;
@@ -161,7 +141,6 @@ void main() {
   o = vec4(mix(paint, c * u_tint, u_much) * a, a);
 }`;
 
-/** The depth pictures, in the order of their texture units from 1 on, and what each shows. */
 const PICTURES: [uniform: string, slots: RegExp][] = [
   ['u_front', /^hair_front/], ['u_face', /^face$/], ['u_white', /^eyewhite_/],
 ];
@@ -260,7 +239,6 @@ export class Lighting {
     renderer.begin();
   }
 
-  /** In drawing order. Neighbours that only take the colour of the light go together. */
   private parts(skeleton: Skeleton, chart: Chart) {
     const found: {name: string; its: Kind | 'plain'; first: number; last: number; map?: ReturnType<Chart['map']>}[] = [];
     for (const slot of skeleton.drawOrder.appliedPose) {

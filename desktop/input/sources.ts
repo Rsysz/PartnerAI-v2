@@ -1,7 +1,3 @@
-/**
- * A1 · What the agent may look at. Every read names one source, is checked before and after the
- * picture is taken, and never falls back to another source.
- */
 import type {Sample, SampleRequest, Source, SourceGrants} from '../contracts';
 
 export class Sources {
@@ -10,7 +6,6 @@ export class Sources {
   constructor(
     private readonly parts: {
       paused(): boolean;
-      /** One base64 JPEG, or null when the source does not exist any more. */
       capture(source: Source): Promise<string | null>;
       changed(): void;
     },
@@ -33,7 +28,6 @@ export class Sources {
     this.parts.changed();
   }
 
-  /** A grant from the last start, which nobody has to be told about. */
   restore(source: Source): void {
     this.granted.set(source.source_id, source);
   }
@@ -50,18 +44,17 @@ export class Sources {
     if (!source) return answer({problem: 'not_granted'});
     if (this.parts.paused()) return answer({problem: 'paused'});
     if (!capture) return answer({});
-    if (source.kind === 'activity') return answer({problem: 'failed'}); // it has no picture
+    if (source.kind === 'activity') return answer({problem: 'failed'});
     let image: string | null;
     try {
       image = await this.parts.capture(source);
     } catch {
       return answer({problem: 'failed'});
     }
-    // The user may have taken it back meanwhile. The picture is then dropped here.
     if (this.granted.get(source_id) !== source) return answer({problem: 'not_granted'});
     if (this.parts.paused()) return answer({problem: 'paused'});
     if (image) return answer({image});
-    if (source.kind === 'window') this.revoke(source_id); // Windows may give its number away
+    if (source.kind === 'window') this.revoke(source_id);
     return answer({problem: 'closed'});
   }
 }

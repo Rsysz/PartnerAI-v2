@@ -1,7 +1,3 @@
-/**
- * A1 · Numbers the user's turns and decides which of Python's messages still belong to the
- * current one. Late, doubled and unknown messages end here, so no window ever sees them.
- */
 import type {AudioChunk, Cancel, CharacterCue, ChatLine, Reply, TurnOpened, UserInput} from '../contracts';
 
 const KEPT = 200;
@@ -18,7 +14,6 @@ export interface Line {
 
 interface Turn {
   id: string;
-  /** Null when the user opened it. */
   source: TurnOpened['source'] | null;
   open: boolean;
   seq: number;
@@ -33,7 +28,6 @@ export class Conversation {
     private readonly parts: {newId(): string; now(): number; show(line: Line): void},
   ) {}
 
-  /** True while the user waits for the rest of an answer. */
   get busy(): boolean {
     return Boolean(this.turn?.open);
   }
@@ -57,10 +51,9 @@ export class Conversation {
     return turn ? {schema_version: 1, type: 'Cancel', turn_id: turn.id} : null;
   }
 
-  /** Whether the message belongs to the current turn. */
   receive(message: TurnOpened | Reply | CharacterCue | AudioChunk): boolean {
     if (message.type === 'TurnOpened') {
-      if (this.turn?.source === null && this.turn.open) return false; // the user was faster
+      if (this.turn?.source === null && this.turn.open) return false;
       this.turn = {id: message.turn_id, source: message.source, open: true, seq: -1};
       return true;
     }
@@ -74,7 +67,6 @@ export class Conversation {
     return true;
   }
 
-  /** What was said before this start. Python repeats it when it starts again. */
   earlier(said: readonly ChatLine[]): boolean {
     if (this.begun) return false;
     this.begun = true;
@@ -87,13 +79,11 @@ export class Conversation {
     this.put({id: this.parts.newId(), who: problem ? 'problem' : 'note', text});
   }
 
-  /** Python died. An open question keeps its ID, and its answer is numbered from the start. */
   restarted(): void {
     if (this.turn?.source === null && this.turn.open) this.turn.seq = -1;
     else this.turn = null;
   }
 
-  /** Nobody will answer any more. */
   giveUp(): void {
     this.turn = null;
   }
@@ -114,6 +104,6 @@ export class Conversation {
   private forgetPicture(line: Line): void {
     if (!line.image) return;
     delete line.image;
-    this.parts.show(line); // An open window still has its own copy.
+    this.parts.show(line);
   }
 }

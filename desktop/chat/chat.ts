@@ -1,4 +1,3 @@
-/** The chat window. The main process keeps the conversation. */
 import type {FromChat, Partner, ToChat} from '../bridge';
 import type {Line} from '../input/conversation';
 import {styled} from '../pet/words';
@@ -6,7 +5,7 @@ import {JPEG, pictures} from './picture';
 
 declare const partner: Partner<ToChat, FromChat>;
 
-const GAP = 30 * 60_000; // a time is only shown after a longer pause
+const GAP = 30 * 60_000;
 
 const find = <E extends HTMLElement>(selector: string) => document.querySelector<E>(selector)!;
 const log = find('#log'), status = find('#status'), stop = find('#stop');
@@ -41,7 +40,7 @@ function show(line: Line): void {
     picture.src = JPEG + line.image;
     row.prepend(picture);
   }
-  if (follow) log.scrollTop = log.scrollHeight; // or he is reading further up
+  if (follow) log.scrollTop = log.scrollHeight;
 }
 
 function stamp(at: number): HTMLElement {
@@ -51,7 +50,6 @@ function stamp(at: number): HTMLElement {
   return time;
 }
 
-/** One line at first, and higher as he writes more. */
 function fit(): void {
   text.style.height = 'auto';
   text.style.height = `${text.scrollHeight}px`;
@@ -74,7 +72,7 @@ pictures(find('#choose'), async (next) => {
   text.focus();
   reading = next;
   const ready = await next;
-  if (reading !== next) return; // He already chose another one.
+  if (reading !== next) return;
   reading = null;
   if (!ready) {
     problem.textContent = '讀不到這張圖片，換一張試試。';
@@ -111,7 +109,7 @@ partner.listen((message) => {
       latest = 0;
       return message.lines.forEach(show);
     case 'line':
-      if (image && message.line.image === image) clear(); // He spoke about it.
+      if (image && message.line.image === image) clear();
       return show(message.line);
     case 'status':
       status.textContent = message.text;
@@ -122,7 +120,6 @@ partner.listen((message) => {
 
 text.addEventListener('input', fit);
 text.addEventListener('keydown', (event) => {
-  // While he chooses a character of the input method, Enter does not send.
   if (event.key !== 'Enter' || event.shiftKey || event.isComposing) return;
   event.preventDefault();
   void send();

@@ -1,4 +1,3 @@
-/** The desktop entry point: it creates the windows and gives them to the desk. */
 import {randomUUID} from 'node:crypto';
 import {appendFileSync, mkdirSync, readFileSync, renameSync, statSync} from 'node:fs';
 import {join} from 'node:path';
@@ -18,12 +17,10 @@ const DATA = process.env.PARTNERAI_DATA || join(ROOT, 'data');
 const LIBRARY = join(DATA, 'library');
 const CHAT_KEY = 'Control+Alt+L';
 const LISTEN_KEY = 'Control+Alt+K';
-/** `npm start -- --chat` also opens the chat of a program that already runs. */
 const CHAT = '--chat';
 const LOG = join(DATA, 'logs', 'desktop.log');
 const LOG_LIMIT = 1_000_000;
 
-/** Times, states and problems. What was said or seen never goes in here. */
 function log(text: string): void {
   appendFileSync(LOG, `${new Date().toISOString()} ${text}\n`);
 }
@@ -83,7 +80,6 @@ async function start(): Promise<void> {
     },
     quit: () => app.quit(),
   });
-  /** A second menu, because the list takes half a second. */
   async function pickWindow(): Promise<void> {
     const windows = (await eye.windows()).filter(({source_id}) => !desk.sources.has(source_id));
     const items = windows.map((source) =>
@@ -105,7 +101,7 @@ async function start(): Promise<void> {
   app.on('before-quit', (event) => {
     if (leaving) return;
     leaving = true;
-    event.preventDefault(); // Python first unloads its models
+    event.preventDefault();
     pet.window.hide();
     chat.window?.close();
     store.flush();
@@ -125,7 +121,7 @@ app.setPath('userData', join(DATA, 'electron'));
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
-  app.on('window-all-closed', () => {}); // the tray icon stays until the user leaves
+  app.on('window-all-closed', () => {});
   app.whenReady().then(start).catch((error: Error) => {
     log(`the desktop could not start: ${error.stack}`);
     app.exit(1);

@@ -1,4 +1,3 @@
-/** One sentence, in 50 ms steps. The microphone's blocks need not end on a step. */
 export const RATE = 16_000;
 const STEP = RATE / 20;
 const SETTLE = 6;
@@ -36,7 +35,6 @@ export class Utterance {
     this.floor = Math.min(this.level, this.floor * 1.005 + 1e-5);
     this.elapsed++;
     this.steps.push(this.step);
-    // Learn the room and keep the first sounds even while the gain settles.
     if (this.elapsed > SETTLE && this.level > Math.max(0.01, this.floor * 3)) {
       this.loud++;
       this.quiet = 0;
@@ -49,7 +47,7 @@ export class Utterance {
         return pcm(this.steps.slice(0, this.steps.length - extra));
       }
       if (this.elapsed === LIMIT) return 'silence';
-      this.loud = 0; // just a knock
+      this.loud = 0;
       this.quiet = 0;
     }
     if (!this.loud && this.steps.length > MARGIN) this.steps = this.steps.slice(-MARGIN);

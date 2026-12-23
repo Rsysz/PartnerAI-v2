@@ -1,6 +1,5 @@
-// `npm run build`: bundles each program of the desktop into dist/.
 import {copyFile, mkdir} from 'node:fs/promises';
-import 'electron'; // downloads the program itself if it is missing, for the review and the tests
+import 'electron';
 import {build} from 'esbuild';
 
 const common = {bundle: true, outdir: 'dist', logLevel: 'warning', charset: 'utf8'};

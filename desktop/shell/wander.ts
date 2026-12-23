@@ -1,4 +1,3 @@
-/** A4 · When she takes a walk, visits the window in front or comes back home. */
 import {clamp, LEAP, MARGIN, perch, type Area, type Spot} from './place';
 
 const MINUTE = 60_000;
@@ -34,7 +33,6 @@ interface Visit {
   until: number;
 }
 
-/** Always compare with the landing, so small changes cannot add up unnoticed. */
 function moved(box: Area, front: Area | null): boolean {
   return !front || Math.abs(box.x - front.x) + Math.abs(box.y - front.y)
     + Math.abs(box.width - front.width) + Math.abs(box.height - front.height) > 4;
@@ -61,7 +59,6 @@ export class Wander {
 
     if (this.visit && (world.dragging || world.focus)) this.leave(now);
     if (held) return stop;
-    // Even while speaking she needs something under her feet.
     if (this.visit && moved(this.visit.box, front)) {
       this.leave(now);
       return {type: 'leap', to: home};

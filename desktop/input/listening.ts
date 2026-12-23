@@ -1,4 +1,3 @@
-/** One microphone or one outstanding recording at a time, for as long as he wants to talk. */
 import type {FromPet} from '../bridge';
 import type {Recording, Transcript} from '../contracts';
 
@@ -52,7 +51,6 @@ export class Listening {
     this.state = 'off';
   }
 
-  /** Her turn interrupts a recording, but never its transcript. */
   setBusy(on: boolean): void {
     if (on === this.busy) return;
     this.busy = on;
@@ -108,7 +106,6 @@ export class Listening {
 
   private next(): void {
     if (this.state !== 'waiting' || this.busy || this.cancel) return;
-    // Noise can sound like sentence after sentence. All of it shares one minute.
     this.since ??= this.parts.now();
     if (this.parts.now() - this.since >= LIMIT) return this.end();
     this.state = 'open';

@@ -1,9 +1,8 @@
-/** One opening of the microphone. The returned function also cancels an opening in progress. */
 import type {FromPet} from '../bridge';
 import {RATE, Utterance} from '../input/utterance';
 
 type Heard = Extract<FromPet, {type: 'heard'}>;
-const LIMIT = 65_000; // a full minute of samples, with room for delivery
+const LIMIT = 65_000;
 
 function stop(stream: MediaStream): void {
   for (const track of stream.getTracks()) {
@@ -17,7 +16,6 @@ export function listen(show: (level: number | null) => void, heard: (message: He
   let stream: MediaStream | null = null;
   let context: AudioContext | null = null;
   let tap: AudioWorkletNode | null = null;
-  // A stalled device may send neither samples nor an end event.
   let limit = setTimeout(fail, LIMIT);
 
   function close(): void {

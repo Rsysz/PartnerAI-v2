@@ -1,10 +1,7 @@
-/** A3 · Her voice pulls mouth_aim down to open the lips, and right to round them. */
 import type {Bone} from '@esotericsoftware/spine-webgl';
 
-/** Seconds to travel 95% of the way. */
 const OPEN = 0.06, CLOSE = 0.11;
 const QUIET = 0.035;
-/** Small changes of vowel, one per syllable. */
 const ROUND = [8, 27, 14, 34, 19];
 
 export class Mouth {

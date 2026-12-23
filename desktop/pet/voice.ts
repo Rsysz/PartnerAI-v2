@@ -1,11 +1,9 @@
-/** Web Audio schedules the sound. The clock at the speakers tells us which words he hears. */
 import type {Piece} from '../bridge';
 import type {PlaybackStatus} from '../contracts';
 
 const PATIENCE = 3;
 const IDLE = 10;
 const WINDOW = 1024 / 48000;
-/** The clock of a device moves in steps. When it rests longer, there is no sound. */
 const STEP = 0.2;
 
 interface Sound {
@@ -19,7 +17,6 @@ interface Sound {
   deadline: number;
 }
 
-/** The view sent over IPC need not begin at an even address. */
 function samplesOf({audio}: Piece): Float32Array<ArrayBuffer> {
   if (!audio.length || audio.length % 2) throw new Error('incomplete sample');
   const bytes = new DataView(audio.buffer, audio.byteOffset, audio.byteLength);
@@ -28,7 +25,6 @@ function samplesOf({audio}: Piece): Float32Array<ArrayBuffer> {
   return samples;
 }
 
-/** This piece's share of the mean square over the last 21 ms. */
 function power(sound: Sound, heard: number): number {
   const {samples, piece: {rate}} = sound;
   const end = Math.floor((heard - sound.start) * rate);
@@ -79,14 +75,12 @@ export class Voice {
     this.rest();
   }
 
-  /** From the start to the end of the caption, even if the device pauses. */
   get progress(): number {
     const sound = this.queue[0];
     if (!sound?.started) return 0;
     return Math.max(0, Math.min(1, (this.heard - sound.start) / (sound.end - sound.start)));
   }
 
-  /** Once per drawing frame. */
   mouth(): number {
     if (!this.queue.length || this.context?.state !== 'running') return this.level = 0;
     const heard = this.heard, now = this.parts.now();
@@ -126,7 +120,6 @@ export class Voice {
     }
   }
 
-  /** The browser's ended event can come before the headphones play the last word. */
   private check(sound: Sound): void {
     if (this.queue[0] !== sound) return;
     const now = this.parts.now(), heard = this.heard;
@@ -142,7 +135,6 @@ export class Voice {
       this.previous = next ? sound : undefined;
       return next ? this.check(next) : this.rest();
     }
-    // Wall time keeps going when the audio clock stops.
     if (now >= sound.deadline) return this.fail();
     const left = (sound.started ? sound.end : sound.start) - heard;
     const wait = Math.min(sound.deadline - now, Math.max(0.01, left));
@@ -155,7 +147,6 @@ export class Voice {
     this.cancel = this.parts.after(IDLE, () => {
       if (this.queue.length) return;
       void context.suspend().then(() => {
-        // A new piece can arrive while the device is going to sleep.
         const next = this.queue[0];
         if (next && context === this.context && context.state === 'suspended') {
           void this.wake(context, next);
@@ -179,7 +170,6 @@ export class Voice {
     const pieces = this.drop();
     if (extra) pieces.push(extra);
     this.failed = pieces[0]!.turn_id;
-    // A fresh context on the next turn also gives a new device a chance.
     void this.context?.close().catch(() => {});
     this.context = null;
     for (const piece of pieces) this.parts.played(piece, 'failed');

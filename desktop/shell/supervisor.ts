@@ -1,38 +1,26 @@
-/**
- * A4 · Keeps the Python program alive. The character stays on the screen while it restarts.
- *
- * It holds one thing from the conversation: the sentence that has no answer yet. After a crash
- * that sentence is sent once more. If the program dies on it again, the sentence is dropped.
- */
 import type {Cancel, FromDesktop, ToDesktop, UserInput} from '../contracts';
 
 const RESTARTS = 3;
 const WITHIN = 5 * 60_000;
 const PAUSE = 1_000;
 const PATIENCE = 10_000;
-/** Exit code of partnerai.app. Starting again would not help, so the user has to act first. */
 export const BROKEN_SETTINGS = 2;
 
 export interface Program {
   write(message: FromDesktop): void;
-  /** Close the line. The program then stops its models and ends by itself. */
   hangUp(): void;
   kill(): void;
 }
 
 export interface Host {
-  /** Must not call back before it returns. */
   start(on: {message(message: ToDesktop): void; exit(code: number | null): void}): Program;
   now(): number;
-  /** Returns a function that cancels the call. */
   after(milliseconds: number, then: () => void): () => void;
 }
 
 export interface Listener {
-  /** What the program has to know after every start. */
   hello(): FromDesktop[];
   message(message: ToDesktop): void;
-  /** The program is gone, and its questions with it. `kept`: the open sentence is sent again. */
   lost(kept: boolean): void;
   problem(text: string): void;
 }
@@ -50,7 +38,6 @@ export class Supervisor {
     private readonly listener: Listener,
   ) {}
 
-  /** Neither ready nor given up. */
   get starting(): boolean {
     return !this.ready && Boolean(this.program ?? this.dropRestart);
   }
@@ -70,7 +57,6 @@ export class Supervisor {
     this.program = program;
   }
 
-  /** The sentence waits here until the program is ready. Writing also ends a longer pause. */
   say(input: UserInput): void {
     this.open = {input, sent: 0};
     if (this.ready) this.deliver();
@@ -82,12 +68,10 @@ export class Supervisor {
     this.send(message);
   }
 
-  /** Settings and grants need no queue, because `hello` repeats them after every start. */
   send(message: FromDesktop): void {
     if (this.ready) this.program?.write(message);
   }
 
-  /** Resolves when the program has ended. */
   close(): Promise<void> {
     this.dropRestart?.();
     const {program} = this;

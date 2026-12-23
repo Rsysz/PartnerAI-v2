@@ -1,11 +1,9 @@
-/** C3 · The page to try a version by hand: every gesture, face and piece of clothing as a button. */
 import type {Bundle, Partner} from '../bridge';
 import type {Rig} from '../character/rig';
 import {Stage} from '../character/stage';
 
 export interface ToTrial {
   bundle: Bundle;
-  /** What each of them is called in Chinese. */
   names: Record<'animations' | 'emotions' | 'outfits', Record<string, string>>;
 }
 
@@ -14,11 +12,9 @@ export type FromTrial = {type: 'ready'} | {type: 'broken'; problem: string};
 declare const partner: Partner<ToTrial, FromTrial>;
 
 const SLOW = 0.3;
-/** Seconds between two gestures while all of them are shown. */
 const BREAK = 0.6;
 const canvas = document.querySelector('canvas')!, panel = document.querySelector('aside')!;
 
-/** A row of buttons. `press` returns which of them are on. */
 function row(title: string, words: readonly string[], press: (word: string) => readonly string[],
     names: Record<string, string>): (on: readonly string[]) => void {
   const box = document.createElement('div');
@@ -90,7 +86,6 @@ partner.listen(({bundle, names}) => {
       const {clientWidth, clientHeight} = canvas, ratio = devicePixelRatio;
       const [width, height] = [clientWidth, clientHeight].map((n) => Math.max(1, Math.round(n * ratio)));
       if (canvas.width !== width || canvas.height !== height) [canvas.width, canvas.height] = [width!, height!];
-      // As large as the window allows, with room for the widest and the highest gesture.
       const unit = Math.min(canvas.width / (2 * reach), canvas.height / rise);
       const delta = Math.min(0.1, (time - last) / 1000);
       last = time;

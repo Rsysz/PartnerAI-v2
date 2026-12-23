@@ -1,7 +1,3 @@
-/**
- * C3 · Opens a version to try by hand, before it is approved:
- * `electron dist/window.cjs <library> <version> <own folder> <names as JSON>`. It changes nothing.
- */
 import {join} from 'node:path';
 import {app, BrowserWindow, ipcMain} from 'electron';
 import {read} from '../shell/library';
@@ -28,7 +24,7 @@ async function start(): Promise<void> {
   await window.loadFile(join(__dirname, 'trial.html'));
 }
 
-app.setPath('userData', join(folder, 'electron')); // it disappears with the folder
+app.setPath('userData', join(folder, 'electron'));
 app.on('window-all-closed', () => app.exit(0));
 app.whenReady().then(start).catch((error: Error) => {
   process.stderr.write(`${error.message}\n`);

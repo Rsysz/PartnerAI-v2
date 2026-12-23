@@ -1,4 +1,3 @@
-// npm run docs: draws the three sheets and writes the interactive page into docs/.
 import {readFileSync, writeFileSync} from 'node:fs';
 import {flows, sources, views, walkthroughs} from './flows.mjs';
 import {modules} from './modules.mjs';
@@ -8,7 +7,6 @@ const viewNames = {system: 'System overview', local: 'Local runtime', spine: 'Sp
 const files = {system: 'architecture.svg', local: 'local-runtime.svg', spine: 'spine-production.svg'};
 const drawn = Object.entries(sheets());
 
-// Write nothing while the drawings and the texts disagree.
 const problems = [];
 const need = (ok, problem) => { if (!ok) problems.push(problem); };
 const cards = Object.fromEntries(drawn.map(([key, sheet]) => [key, sheet.cards]));

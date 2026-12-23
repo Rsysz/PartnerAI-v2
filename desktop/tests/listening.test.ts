@@ -41,7 +41,7 @@ test('she waits for 400 quiet milliseconds even if another turn begins in the ga
   it.setBusy(false);
   vi.advanceTimersByTime(400);
   it.setBusy(true);
-  hear(); // already on its way when she began
+  hear();
   expect([microphone, sent]).toEqual([[true, false], []]);
   it.setBusy(false);
   it.end();

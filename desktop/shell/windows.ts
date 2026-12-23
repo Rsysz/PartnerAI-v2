@@ -1,4 +1,3 @@
-/** A4 · The two windows: the character on the desktop and the chat. */
 import {BrowserWindow, screen, type WebContents} from 'electron';
 import type {FromPet, ToChat, ToPet} from '../bridge';
 import {
@@ -20,7 +19,6 @@ function options(folder: string) {
   };
 }
 
-/** A window shows only its own page, whatever ends up in it. */
 function closed(contents: WebContents, log: (text: string) => void): void {
   contents.setWindowOpenHandler(() => ({action: 'deny'}));
   contents.on('will-navigate', (event) => event.preventDefault());
@@ -29,15 +27,12 @@ function closed(contents: WebContents, log: (text: string) => void): void {
   });
 }
 
-/** Transparent, above everything, and only solid where the character is. It never takes focus. */
 export class PetWindow {
   readonly window: BrowserWindow;
   private size: Size = {width: 300, height: 330};
   private tall = TALL;
-  /** Only a drag or a change of screen can make a temporary place her home. */
   private away: Spot | null = null;
   private leap: {timer: NodeJS.Timeout; to: Spot} | null = null;
-  /** `slow` lets her finish the step, `stop` is for a place that no longer counts. */
   private step: {slow(): void; stop(): void} | null = null;
   private grip: Spot | null = null;
   private touching = false;
@@ -103,7 +98,6 @@ export class PetWindow {
     if (!this.window.isDestroyed()) this.window.webContents.send('desk', message);
   }
 
-  /** Everything from the page that is only about the window. */
   take(message: FromPet): void {
     const {saved} = this.store;
     switch (message.type) {
@@ -212,7 +206,6 @@ export class PetWindow {
     this.place();
   }
 
-  /** She stays where she is now. Used when somebody grabs her or a screen changes. */
   private settle(): void {
     this.step?.stop();
     this.stopLeap();
@@ -287,7 +280,6 @@ export class PetWindow {
   }
 }
 
-/** An ordinary window. Closing it ends nothing. */
 export class ChatWindow {
   window: BrowserWindow | null = null;
 
@@ -298,7 +290,6 @@ export class ChatWindow {
     private readonly log: (text: string) => void,
   ) {}
 
-  /** Beside the character, on her left if there is room. */
   async open(pet: BrowserWindow): Promise<void> {
     if (this.window) {
       this.window.show();
