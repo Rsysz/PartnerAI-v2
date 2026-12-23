@@ -1,5 +1,6 @@
 """C2 · Depth and deformation on small hand-built meshes."""
 
+from itertools import pairwise
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -8,7 +9,7 @@ import pytest
 from PIL import Image
 
 from partnerai.spine.book import BOOK
-from partnerai.spine.gestures import enliven
+from partnerai.spine.gestures import LONGEST, Curve, enliven, finer, gestures
 from partnerai.spine.relief import Body, Face, Mesh, height
 from partnerai.spine.weights import Document, _place
 
@@ -121,3 +122,41 @@ def test_missing_face_skips_the_picture_and_the_book() -> None:
     rig: Document = {"bones": [{"name": "root"}], "slots": []}
     assert enliven(rig, "", Path("absent.png"), None) == []
     assert rig == {"bones": [{"name": "root"}], "slots": []}
+
+
+def test_long_curves_become_short_ones_of_the_same_shape() -> None:
+    whole = Curve([(0, 0), (1.5, 40), (2, 10), (4, 10)])
+    clips: Document = {
+        "dance": {"bones": {"hip": {"rotate": whole.json(), "scalex": [{}, {"time": 1}]}}}
+    }
+    finer(clips)
+    keys = clips["dance"]["bones"]["hip"]["rotate"]
+    assert clips["dance"]["bones"]["hip"]["scalex"] == [{}, {"time": 1}]
+    assert keys[-2:] == [{"time": 2, "value": 10}, {"time": 4, "value": 10}]  # held, not cut
+    for key, after in pairwise(keys[:-1]):
+        assert 0 < after["time"] - key["time"] < LONGEST + 1e-4
+        x1, y1, x2, y2 = key["curve"]
+        start, end = (np.array([k["time"], k["value"]]) for k in (key, after))
+        for u in (0, 0.3, 0.7):
+            v = 1 - u
+            t, y = (v**3 * start + 3 * v * v * u * np.array([x1, y1])
+                    + 3 * v * u * u * np.array([x2, y2]) + u**3 * end)  # fmt: skip
+            assert y == pytest.approx(whole.at(t)[0], abs=0.01)
+
+
+def test_the_hip_turns_back_without_a_corner() -> None:
+    corners = [(0, 0), (1, 3), (2, 0), (3, -3), (4, 0)]
+    hip: Document = {"translatex": [{"time": t, "value": v} for t, v in corners]}
+    skeleton: Document = {
+        "bones": [{"name": "head_aim"}],
+        "skins": [{"name": "default", "attachments": {}}],
+        "animations": {"sway": {"bones": {"hip": hip}}},
+    }
+    gestures(skeleton, 100, {})
+    keys = hip["translatex"]
+    assert [key["value"] for key in keys] == pytest.approx([0, 1.35, 0, -1.35, 0])
+    out = [(key["curve"][1] - key["value"]) / (key["curve"][0] - key.get("time", 0))
+           for key in keys[:-1]]  # fmt: skip
+    into = (keys[4]["value"] - keys[3]["curve"][3]) / (4 - keys[3]["curve"][2])
+    assert out == pytest.approx([1.35, 0, -1.35, 0], abs=0.01)
+    assert into == pytest.approx(out[0], abs=0.01)  # the end runs into the start
