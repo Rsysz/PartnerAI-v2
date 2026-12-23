@@ -263,6 +263,8 @@ class Muse:
         mac = config.gate or (box.gate if box else None)
         needed = bool(self.end.requests.open())
         sending = needed or bool(self.end.exchange.waiting())
+        if address is None and relay is None:
+            self.problems.append("還不知道電腦在哪裡，請在 data/config.toml 填 pc")
         if address is None or (self.pc == "relay" and not sending):
             return False
         try:

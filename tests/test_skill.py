@@ -222,6 +222,9 @@ async def test_a_sleeping_pc_can_wait_but_a_broken_proxy_needs_attention(skill):
         gate = f"127.0.0.1:{server.sockets[0].getsockname()[1]}"
         configure(skill, "127.0.0.1:1", f'gate = "{gate}"')
         asleep = await run(skill, "note", "todo", "買蛋糕", HTTP_PROXY="http://127.0.0.1:1")
+        (skill / "data/config.toml").unlink()
+        lost = await run(skill, "sync")
+    assert lost["pc"] == "offline" and "config.toml" in lost["problems"][0]
     assert mac.asked == [("GET", "/pc")]
     assert asleep["pc"] == "offline" and asleep["problems"] == []
     assert asleep["records"][0]["text"] == "買蛋糕"
