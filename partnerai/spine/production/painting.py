@@ -162,7 +162,8 @@ class Painter:
     def face(
         self, painting: Path, mask: Image.Image, box: Box, costume: str, words: str, seed: int
     ) -> bytes:
-        """The whole painting with another expression. `mask` covers `box`, at any size."""
+        """The whole picture with another expression. `mask` covers `box`, at any size. The picture
+        is her painting or the large one of her head."""
         base = picture(painting)
         left, top, right, bottom = box
         crop = base.crop((left, top, right, bottom))
@@ -171,7 +172,8 @@ class Painter:
         positive, negative = prompts(self._drawing, scene, costume)
         texts = positive, negative + NOT_ON_A_FACE
         face = keep_marks(self._portrait(crop, mask, texts, seed, denoise=0.6, steps=20), crop)
-        base.paste(face, (left, top), mask.filter(ImageFilter.GaussianBlur(1.5)))
+        soft = 1.5 * crop.width / SMALL_HEAD
+        base.paste(face, (left, top), mask.filter(ImageFilter.GaussianBlur(soft)))
         return png(base)
 
     def accessories(
@@ -203,7 +205,7 @@ class Painter:
         steps: int,
     ) -> Image.Image:
         """Paint at the size SDXL knows best and return to the pixels of the painting."""
-        close = (1024, 1024)
+        close = (max(1024, crop.width),) * 2
         self._canvas.upload(png(crop.resize(close, Image.Resampling.LANCZOS)), "partnerai_base.png")
         self._canvas.upload(png(mask.resize(close, Image.Resampling.LANCZOS)), "partnerai_mask.png")
         flow = workflow(self._drawing, *texts, seed, close)
@@ -296,39 +298,47 @@ def blend(new: Image.Image, mask: Mask, base: Image.Image) -> Image.Image:
     return Image.composite(new, base, Image.fromarray(np.rint(weight * 255).astype(np.uint8)))
 
 
+SMALL_HEAD = 471
+"""Side of the square around her head in the painting, where the marks were measured."""
+
+
 def keep_marks(face: Image.Image, base: Image.Image) -> Image.Image:
     """The words for a mole put one on either cheek or on none. Only those of the base stay."""
+    fine = max(1.0, base.width / SMALL_HEAD)
     old, new = (np.asarray(image.convert("RGB")) for image in (base, face))
-    extra = cv2.dilate(_moles(new).astype(np.uint8), _disc(5))
+    extra = cv2.dilate(_moles(new, fine).astype(np.uint8), _disc(5 * fine))
     new = cv2.inpaint(new, extra, 3, cv2.INPAINT_TELEA)
-    area = _moles(old)
+    area = _moles(old, fine)
     if area.any():  # as a shade, because she may be blushing now
-        skin = cv2.inpaint(old, cv2.dilate(area.astype(np.uint8), _disc(5)), 3, cv2.INPAINT_TELEA)
-        near = cv2.dilate(area.astype(np.uint8), _disc(7)) > 0
+        skin = cv2.inpaint(
+            old, cv2.dilate(area.astype(np.uint8), _disc(5 * fine)), 3, cv2.INPAINT_TELEA
+        )
+        near = cv2.dilate(area.astype(np.uint8), _disc(7 * fine)) > 0
         shade = np.where(near[..., None], old / np.maximum(skin.astype(np.float32), 1), 1)
         new = np.clip(new * np.minimum(shade, 1), 0, 255).astype(np.uint8)
     return Image.fromarray(new)
 
 
-def _moles(face: NDArray[np.uint8]) -> Mask:
+def _moles(face: NDArray[np.uint8], fine: float) -> Mask:
     """Small round dark dots with nothing but bright skin around them."""
     grey = cv2.cvtColor(face, cv2.COLOR_RGB2GRAY)
-    dark = (cv2.morphologyEx(grey, cv2.MORPH_BLACKHAT, _disc(11)) > 45).astype(np.uint8)
+    dark = (cv2.morphologyEx(grey, cv2.MORPH_BLACKHAT, _disc(11 * fine)) > 45).astype(np.uint8)
     count, label, stats, _ = cv2.connectedComponentsWithStats(dark)
     found = np.zeros(grey.shape, np.bool_)
     for i in range(1, count):
         *_, w, h, area = stats[i]
-        if max(w, h) > 7 or area < 3 or max(w, h) >= 2 * min(w, h):
+        if max(w, h) > 7 * fine or area < 3 * fine**2 or max(w, h) >= 2 * min(w, h):
             continue
         dot = (label == i).astype(np.uint8)
-        around = (cv2.dilate(dot, _disc(13)) - cv2.dilate(dot, _disc(7))) > 0
+        around = (cv2.dilate(dot, _disc(13 * fine)) - cv2.dilate(dot, _disc(7 * fine))) > 0
         if grey[around].min() > 150:
             found |= dot > 0
     return found
 
 
-def _disc(size: int) -> NDArray[np.uint8]:
-    return cast(NDArray[np.uint8], cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (size, size)))
+def _disc(size: float) -> NDArray[np.uint8]:
+    odd = round(size) | 1
+    return cast(NDArray[np.uint8], cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (odd, odd)))
 
 
 def picture(path: Path) -> Image.Image:

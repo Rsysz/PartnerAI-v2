@@ -138,7 +138,7 @@ class Eye:
         self.face = face
         (x, v), (lx, lv) = (self.seat(sheet.points()) for sheet in (white, lash))
         self.left = int(np.floor(x.min()))
-        size, cols = int(np.ceil(np.ptp(x))) + 1, (x - self.left).round().astype(int)
+        size, cols = int(np.ceil(x.max())) - self.left + 1, (x - self.left).round().astype(int)
         top, low = np.full(size, np.inf), np.full(size, -np.inf)
         np.minimum.at(top, cols, v)
         np.maximum.at(low, cols, v)
@@ -240,6 +240,8 @@ def _divide(meshes: dict[Part, Mesh], face: Face) -> None:
             mesh.split(CELL if head else FINE)
         elif head == "face":
             mesh.follow(face, SKIN)
+        elif head in ("hair_front", "hair_back"):
+            mesh.drape(face, SKIN)
         else:
             mesh.grid(TINY if head in EYES else SKIN if head in SKINS else CELL if head else FINE)
 

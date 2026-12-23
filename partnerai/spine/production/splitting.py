@@ -13,8 +13,9 @@ import numpy as np
 from PIL import Image
 
 from ..build import read
+from ..closeup import FOLDER
 from ..validation import Document
-from . import accessories, dressing, hands, portrait
+from . import accessories, closeup, dressing, hands, portrait
 from .anatomy import arm_points, shoulders
 from .jobs import CANDIDATES, Garment, choose, load, wear
 from .layers import FACE_PARTS, face_mask, has_art
@@ -150,21 +151,22 @@ def head(work: Work) -> None:
         _mole(work, work.job.drawing.mole)
 
 
-def _mole(work: Work, side: str) -> None:
-    """Drawn on the skin and on both paintings, because the layers have to add up to them."""
-    run = work.read("layers/head/layers.json")
+def _mole(work: Work, side: str, within: str = "") -> None:
+    """Drawn on the skin and on both paintings, because the layers have to add up to them. Another
+    face `within` a folder has it at the same place, wherever its eyes look."""
+    run, mine = (work.read(f"{some}layers/head/layers.json") for some in ("", within))
     eye = next(one for one in run["layers"] if one["name"] == f"irides-{side[0]}")
-    path = work.where / "layers/head/parts/face.png"
-    skin = next(one for one in run["layers"] if one["name"] == "face")
+    folder = work.where / within
+    skin = next(one for one in mine["layers"] if one["name"] == "face")
     with Image.open(work.where / f"layers/head/parts/irides-{side[0]}.png") as image:
         rows, columns = np.nonzero(np.asarray(image.getchannel("A")) > 128)
     at = eye["left"] + float(np.median(columns)), eye["top"] + float(np.median(rows))
     size, box = run["width"], work.config["seethrough"]["head_box"]
     scale = (box[2] - box[0]) / size
     for file, left, top, k in (
-        (path, -skin["left"], -skin["top"], 1.0),
-        (work.where / HEAD, 0, 0, 1.0),
-        (work.where / "painting.png", box[0], box[1], scale),
+        (folder / "layers/head/parts/face.png", -skin["left"], -skin["top"], 1.0),
+        (folder / HEAD, 0, 0, 1.0),
+        (folder / "painting.png", box[0], box[1], scale),
     ):
         if file.exists():
             with Image.open(file) as image:
@@ -221,13 +223,20 @@ def _faces(work: Work, settings: Document) -> list[Document]:
     on the graphics card together, and changing between them takes long."""
     layout, box = settings["assemble"]["plan"], settings["seethrough"]["head_box"]
     mask, feelings = face_mask(work.where / "layers/head", layout), work.job.drawing.faces
+    large, small = work.where / HEAD, work.where / "painting.png"
     for n, (name, words) in enumerate(feelings.items()):
         work.go_on()
         path = work.where / f"alt/{name}/painting.png"
         if not path.exists():
             seed = settings["generation"]["seed"] + n
-            base = work.where / "painting.png"
-            work.keep(path, work.tools.artist.face(base, mask, box, work.job.costume, words, seed))
+            paint, costume = work.tools.artist.face, work.job.costume
+            if large.exists():
+                made = paint(large, mask, (0, 0, *mask.size), costume, words, seed)
+                work.keep(path.with_name(HEAD), made)
+                made = png(portrait.into(picture(small), picture(path.with_name(HEAD)), box))
+            else:
+                made = paint(small, mask, box, costume, words, seed)
+            work.keep(path, made)
             print(f"　畫好表情 {name}")
     work.tools.artist.rest()
     sets = []
@@ -236,6 +245,8 @@ def _faces(work: Work, settings: Document) -> list[Document]:
         folder, finished = f"alt/{name}/", work.where / f"alt/{name}/split"
         if not finished.exists():
             split(work, "head", folder)
+            if large.exists() and work.job.drawing.mole:
+                _mole(work, work.job.drawing.mole, folder)
             finished.touch()
             print(f"　拆好表情 {name}")
         mine = {part: tag for part, run, tag in layout if run == "head" and part in FACE_PARTS}
@@ -282,9 +293,44 @@ def touchup(work: Work) -> None:
 
     work.fresh("layers/clean")
     correct("layers/clean", "painting.png", "layers/full", "layers/head")
+    if (work.where / HEAD).exists():
+        _collar(work, pose)
     # Clothes need the finished layers of the person. Among themselves nothing has to wait.
     with ThreadPoolExecutor(AT_ONCE) as pool:
         list(pool.map(alternate, settings["assemble"].get("alternates", [])))
+    if (work.where / HEAD).exists():
+        _close(work, [one["name"] for one in settings["assemble"].get("alternates", [])
+                      if _is_face(one)])  # fmt: skip
+
+
+def _collar(work: Work, pose: Document) -> None:
+    raw = closeup.layers(work.where / "layers/head")
+    worn = [raw[name] for name in closeup.CLOTHES if name in raw]
+    if not worn:
+        return
+    both = np.maximum(worn[0][1], worn[-1][1])
+    run = work.read("layers/clean/layers.json")
+    line = round(pose["points"]["neck"][1] * run["width"] / pose["width"])
+    for one in run["layers"]:
+        if one["name"] in closeup.CLOTHES:
+            closeup.without_scraps(
+                work.where / f"layers/clean/parts/{one['name']}.png", (one["left"], one["top"]),
+                both, work.config["seethrough"]["head_box"], line,
+            )  # fmt: skip
+
+
+def _close(work: Work, feelings: list[str]) -> None:
+    """The large layers of her head and of every face, for the skeleton itself."""
+    work.go_on()
+    work.fresh(FOLDER.as_posix())
+    folder, sets = work.where / FOLDER, {}
+    folder.mkdir()
+    for name in ("", *feelings):
+        where = work.where / "alt" / name if name else work.where
+        if (where / HEAD).exists():
+            picture = closeup.read_picture(where / HEAD)
+            sets[name] = closeup.clean(picture, closeup.layers(where / "layers/head"))
+    closeup.save(folder, sets, work.config["seethrough"]["head_box"])
 
 
 def put_on(work: Work) -> None:

@@ -9,7 +9,7 @@ import numpy as np
 from numpy.typing import NDArray
 from PIL import Image
 
-from .head import LINE, Face
+from .head import CHEEK, LINE, Face
 from .weights import Document, Placed
 
 Array = NDArray[np.float64]
@@ -104,14 +104,29 @@ class Mesh:
         t = np.r_[-1, -1, inner, 1, 1]
         out = np.r_[-edge, np.zeros(len(t) - 2), edge]
         mid, half = (some[:, None] for some in face.rows(rows))
-        across = mid + t * half + out
-        at = face.place(across.ravel(), np.repeat(rows, len(t)))
+        self._lay(face, rows, mid + t * half + out)
+
+    def drape(self, face: Face, cell: float) -> None:
+        """The same along the outline of the hair, or the crown gets waves when she turns."""
+        u, v = face.seat(self.at)
+        rows = np.linspace(v.min(), v.max(), max(2, round(np.ptp(v) * face.wide / cell)) + 1)
+        left, right = face.hair.at(np.minimum(rows, CHEEK))
+        t = np.linspace(0, 1, max(2, round(float((right - left).max()) * face.wide / cell)) + 1)
+        across = left[:, None] + t * (right - left)[:, None]
+        # Loose locks hang outside of it, up to the edges of the picture.
+        edges = np.minimum(u.min(), left), np.maximum(u.max(), right)
+        self._lay(face, rows, np.c_[edges[0], across, edges[1]])
+
+    def _lay(self, face: Face, rows: Array, across: Array) -> None:
+        """A grid with these columns in every row, on the same picture."""
+        columns = across.shape[1]
+        at = face.place(across.ravel(), np.repeat(rows, columns))
         flat, *_ = np.linalg.lstsq(np.c_[self.at, np.ones(len(self.at))], self.uvs, rcond=None)
         back, *_ = np.linalg.lstsq(np.c_[self.uvs, np.ones(len(self.uvs))], self.at, rcond=None)
         self.uvs = np.clip(np.c_[at, np.ones(len(at))] @ flat, 0, 1)
         self.at = np.c_[self.uvs, np.ones(len(at))] @ back
         self.weights = [self.weights[0]] * len(at)
-        self.triangles = _cells(len(rows) - 1, len(t) - 1)
+        self.triangles = _cells(len(rows) - 1, columns - 1)
 
     def split(self, longest: float) -> None:
         """Bisect long edges. Averaging both ends preserves the setup pose."""

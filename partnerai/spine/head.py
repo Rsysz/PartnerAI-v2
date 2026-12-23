@@ -47,6 +47,10 @@ CHEEK = 0.3
 """The hair is measured down to here, in half face widths below the eyes."""
 CROWN = 0.35
 """Depth of the top of the head, which lies a little in front of the neck."""
+FORWARD = 0.2
+"""The middle of the skull lies this far in front of the axis of the neck."""
+FAR = 0.4
+"""The hair on the far side hangs flat, so its silhouette gives way."""
 BEHIND = -0.5
 """The hair at the back of the neck."""
 GATHER = 0.36
@@ -178,7 +182,12 @@ class Face:
         x = np.linspace(-2.6, 2.6, 209)
         at = np.broadcast_to(x, (len(v), len(x)))
         deep = self._dome(at.T, v).T
-        return _pick(np.clip(u, -2.6, 2.6), x, _turned(at, deep, yaw, GATHER) - x)
+        way = _turned(at, deep, yaw, GATHER) - x
+        # A skull is as deep as it is wide. So its silhouette keeps the width while all that is
+        # drawn on it goes around, and behind the near ear more hair comes into view.
+        side, s = self._side(at.T, v).T, math.sin(math.radians(yaw))
+        much = np.where(side * yaw < 0, 1, FAR) * ease((np.abs(side) - 0.45) / 0.55)
+        return _pick(np.clip(u, -2.6, 2.6), x, way + (FORWARD * s - way) * much)
 
     def _behind(self, u: Array, v: Array, yaw: float) -> Array:
         """The hair at the back goes the other way, and its silhouette goes with the rest."""
