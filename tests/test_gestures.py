@@ -1,11 +1,13 @@
 """C2 · Check the gesture book and read its Spine curves independently."""
 
+import copy
 from itertools import pairwise
 
 import pytest
 
-from partnerai.spine.gestures import BOOK, Curve, Gesture, arc, blinks, gestures, score
-from partnerai.spine.weights import Document
+from partnerai.spine.book import BOOK, REACH, Gesture, arc, blinks
+from partnerai.spine.gestures import Arm, Curve, gestures, score
+from partnerai.spine.weights import Document, Placed, _place
 
 
 def bezier(a: float, b: float, c: float, d: float, s: float) -> float:
@@ -73,14 +75,9 @@ def test_blinks_repeat_exactly() -> None:
 
 
 def test_only_alive_loops_away_from_rest() -> None:
-    assert list(BOOK) == ["alive", "nod", "bow", "jump"]
-    names = ["root", "head", "head_aim", "body_aim", "gaze_aim", "lids_aim"]
-    for side in "rl":
-        names.extend([f"brow_{side}", f"ankle_{side}_ik", f"leg_{side}0", f"leg_{side}1"])
-        names.extend(f"sleeve_{side}{i}" for i in range(3))
-    bones: dict[str, Document] = {name: {"name": name, "length": 20} for name in names}
+    bones, places = figure()
     for name, gesture in BOOK.items():
-        tracks = score(gesture, bones, 100, {})
+        tracks = score(gesture, bones, 100, places)
         assert tracks
         for some in tracks.values():
             for curve in some.values():
@@ -91,6 +88,93 @@ def test_only_alive_loops_away_from_rest() -> None:
                 else:
                     assert start[1:] == (0, 0, 0)
     assert BOOK["alive"]["head"][0][1] == 0.5
+
+
+def test_no_part_of_a_gesture_ends_before_the_others_or_jumps() -> None:
+    """Every part comes back to rest, and nothing moves faster than an arm that is thrown up."""
+    bones, places = figure()
+    for name, gesture in BOOK.items():
+        for part, keys in gesture.items():
+            times = [key[0] for key in keys]
+            assert times == sorted(set(times)), (name, part)
+        for bone, some in score(gesture, bones, 100, places).items():
+            turn = some.get("rotate")
+            if turn and "finger" not in bone:
+                for i in range(int(turn.keys[-1][0] * 60)):
+                    assert abs(turn.at(i / 60)[2]) < 1000, (name, bone, i / 60)
+
+
+def test_the_dance_plants_a_foot_before_the_weight_goes_onto_it() -> None:
+    dance = {part: Curve(keys) for part, keys in BOOK["dance"].items()
+             if part.startswith(("foot_", "lift_"))}  # fmt: skip
+    for i in range(int(8.75 * 60)):
+        t = i / 60
+        up = {side: dance[f"lift_{side}"].at(t)[0] for side in "rl"}
+        assert min(up.values()) < 1e-6, "one foot always stands"
+        for side in "rl":
+            if abs(dance[f"foot_{side}"].at(t)[2]) > 1e-3:
+                assert up[side] > 0, "a foot on the ground does not slide"
+
+
+def test_a_low_elbow_brings_the_hand_up_in_front_and_a_high_one_beside_the_body() -> None:
+    bones, places = figure()
+    for side, way in (("r", -1), ("l", 1)):
+        arm = Arm(side, bones, places, 100)
+        for name, (*_, elbow) in REACH.items():
+            _, bend, _ = arm.reach(name)
+            outward = bend * way
+            assert -270 <= outward <= 90 if elbow == "low" else -90 <= outward <= 270, name
+
+
+def test_fingers_follow_each_other_and_an_arm_takes_the_short_way() -> None:
+    bones, places = figure()
+    curl: Gesture = {"fingers_r": [(0, 0), (0.5, 1), (2, 0)]}
+    tracks = score(curl, bones, 100, places)
+    halfway = [tracks[f"finger_r{i}"]["scalex"].at(0.3)[0] / share
+               for i, share in enumerate((0.2, 0.36, 0.36, 0.36))]  # fmt: skip
+    assert halfway == sorted(halfway, reverse=True), "the little finger leads"
+    arm: Gesture = {"hand_l": [(0, None), (1, "sky"), (2, "cheek"), (3, None)]}
+    turns = [key[1] for key in score(arm, bones, 100, places)["sleeve_l0"]["rotate"].keys]
+    assert all(abs(b - a) <= 180 for a, b in pairwise(turns[:-1]))
+
+
+def test_a_sign_without_its_picture_is_left_out() -> None:
+    bones, _ = figure()
+    hands: Document = {f"hand_{s}": {f"hand_{s}": {}, f"fist_hand_{s}": {}} for s in "rl"}
+    rig: Document = {
+        "bones": list(bones.values()),
+        "skins": [{"name": "default", "attachments": hands}],
+        "slots": [{"name": n} for n in hands],
+    }
+    some = {name: BOOK[name] for name in ("cheer", "peace")}
+    assert gestures(copy.deepcopy(rig), 100, some) == ["cheer"]
+    hands["hand_r"]["peace_hand_r"] = {}
+    assert gestures(rig, 100, some) == ["cheer", "peace"]
+    shown = rig["animations"]["peace"]["slots"]["hand_r"]["attachment"]
+    assert [key["name"] for key in shown] == ["peace_hand_r", "hand_r"]
+
+
+def figure() -> tuple[dict[str, Document], dict[str, Placed]]:
+    """A woman a hundred units high, with arms that hang down."""
+    rows = [("root", "", 0, 0, 0), ("hip", "root", 0, 52, 0), ("chest", "hip", 0, 20, 0)]
+    rows += [("head", "chest", 0, 12, 0), ("mouth", "head", 0, 2, 0)]
+    rows += [(f"{name}_aim", "root", 0, 0, 0) for name in ("head", "body", "gaze", "lids")]
+    for side, way in (("r", -1), ("l", 1)):
+        rows += [
+            (f"eye_{side}", "head", 2 * way, 6, 0), (f"brow_{side}", "head", 2 * way, 8, 0),
+            (f"ankle_{side}_ik", "root", 4 * way, 4, 0),
+            (f"leg_{side}0", "hip", 4 * way, 0, -90), (f"leg_{side}1", f"leg_{side}0", 24, 0, 0),
+            (f"sleeve_{side}0", "chest", 8 * way, 7, -90 + 25 * way),
+            (f"sleeve_{side}1", f"sleeve_{side}0", 14, 0, 0),
+            (f"sleeve_{side}2", f"sleeve_{side}1", 12, 0, 0),
+        ]  # fmt: skip
+        rows += [(f"finger_{side}{i}", f"sleeve_{side}2", 4, 0, 20 * i - 40) for i in range(4)]
+    bones: dict[str, Document] = {
+        name: {"name": name, "x": x, "y": y, "rotation": turn, "length": 9}
+        | ({"parent": parent} if parent else {})
+        for name, parent, x, y, turn in rows
+    }
+    return bones, dict(zip(bones, _place(list(bones.values())), strict=True))
 
 
 def test_reach_shape_and_draw_order_on_one_arm() -> None:
@@ -106,13 +190,13 @@ def test_reach_shape_and_draw_order_on_one_arm() -> None:
         "slots": [{"name": n} for n in ("upperarm_r", "forearm_r", "hand_r", "topwear")],
     }
     pose: Gesture = {
-        "hands": [(0, None), (1, "waist"), (2, None)],
+        "hands": [(0, None), (1, "side"), (2, None)],
         "shape_r": [(1, "fist"), (2, "")],
         "front": [(1, "r"), (2, "")],
     }
     assert gestures(rig, 100, {"pose": pose}) == ["pose"]
     clip = rig["animations"]["pose"]
-    assert [k["value"] for k in clip["bones"]["sleeve_r0"]["scalex"]] == [1, 0.86, 1]
+    assert [k["value"] for k in clip["bones"]["sleeve_r0"]["scalex"]] == [1, 0.94, 1]
     assert clip["bones"]["sleeve_r1"]["rotate"][1]["value"] != 0
     assert [k["name"] for k in clip["slots"]["hand_r"]["attachment"]] == ["fist_hand_r", "hand_r"]
     assert clip["drawOrder"] == [

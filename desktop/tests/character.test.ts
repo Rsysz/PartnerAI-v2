@@ -476,6 +476,20 @@ describe('who decides', () => {
     expect(actor.orders).toEqual([':happy', 'wave', ':surprised', 'jump', ':surprised', ':miss']);
   });
 
+  test('a feeling takes one of the gestures that this rig has', () => {
+    const played = (random: number, more: string[]) => {
+      const {actor, it} = stage(() => random);
+      actor.abilities.animations.push(...more);
+      it.cue(cue({emotion: 'happy'}));
+      it.cue(cue({emotion: 'angry'}));
+      return actor.orders.filter((order) => !order.startsWith(':'));
+    };
+    expect(played(0.99, [])).toEqual(['bounce']); // nothing for anger yet
+    expect(played(0, ['giggle', 'cheer', 'sulk'])).toEqual(['bounce', 'sulk']);
+    expect(played(0.5, ['giggle', 'cheer', 'sulk'])).toEqual(['giggle', 'sulk']);
+    expect(played(0.99, ['giggle', 'cheer', 'sulk'])).toEqual(['cheer', 'sulk']);
+  });
+
   test('a click plays through a cue, a new cue plays through the last one', () => {
     const {actor, it} = stage();
     expect(it.touch(0.5, 0.1)).toBe('tilt');

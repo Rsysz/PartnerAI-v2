@@ -10,7 +10,7 @@ import json
 import re
 from collections.abc import Sequence
 from pathlib import Path
-from typing import Any, Protocol
+from typing import Any, Protocol, cast
 
 import cv2
 import numpy as np
@@ -120,6 +120,7 @@ class Painter:
         _inpaint(flow, denoise=0.6)
         with Image.open(io.BytesIO(self._canvas.render(flow))) as made:
             face = made.convert("RGB").resize((side, side), Image.Resampling.LANCZOS)
+        face = keep_marks(face, crop)
         base.paste(
             Image.composite(face, crop, mask.filter(ImageFilter.GaussianBlur(1.5))), (left, top)
         )
@@ -175,6 +176,41 @@ def blend(new: Image.Image, mask: Mask, base: Image.Image) -> Image.Image:
     weight = cv2.GaussianBlur(edge.astype(np.float32), (0, 0), 3)
     weight[~mask] = 0
     return Image.composite(new, base, Image.fromarray(np.rint(weight * 255).astype(np.uint8)))
+
+
+def keep_marks(face: Image.Image, base: Image.Image) -> Image.Image:
+    """The words for a mole put one on either cheek or on none. Only those of the base stay."""
+    old, new = (np.asarray(image.convert("RGB")) for image in (base, face))
+    extra = cv2.dilate(_moles(new).astype(np.uint8), _disc(5))
+    new = cv2.inpaint(new, extra, 3, cv2.INPAINT_TELEA)
+    area = _moles(old)
+    if area.any():  # as a shade, because she may be blushing now
+        skin = cv2.inpaint(old, cv2.dilate(area.astype(np.uint8), _disc(5)), 3, cv2.INPAINT_TELEA)
+        near = cv2.dilate(area.astype(np.uint8), _disc(7)) > 0
+        shade = np.where(near[..., None], old / np.maximum(skin.astype(np.float32), 1), 1)
+        new = np.clip(new * np.minimum(shade, 1), 0, 255).astype(np.uint8)
+    return Image.fromarray(new)
+
+
+def _moles(face: NDArray[np.uint8]) -> Mask:
+    """Small round dark dots with nothing but bright skin around them."""
+    grey = cv2.cvtColor(face, cv2.COLOR_RGB2GRAY)
+    dark = (cv2.morphologyEx(grey, cv2.MORPH_BLACKHAT, _disc(11)) > 45).astype(np.uint8)
+    count, label, stats, _ = cv2.connectedComponentsWithStats(dark)
+    found = np.zeros(grey.shape, np.bool_)
+    for i in range(1, count):
+        *_, w, h, area = stats[i]
+        if max(w, h) > 7 or area < 5 or max(w, h) >= 2 * min(w, h):
+            continue
+        dot = (label == i).astype(np.uint8)
+        around = (cv2.dilate(dot, _disc(13)) - cv2.dilate(dot, _disc(7))) > 0
+        if grey[around].min() > 150:
+            found |= dot > 0
+    return found
+
+
+def _disc(size: int) -> NDArray[np.uint8]:
+    return cast(NDArray[np.uint8], cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (size, size)))
 
 
 def picture(path: Path) -> Image.Image:

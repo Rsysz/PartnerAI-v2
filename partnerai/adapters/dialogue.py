@@ -54,6 +54,14 @@ GESTURES = {
     "bounce": "輕輕晃動身體",
     "jump": "跳一下",
     "dance": "跳舞",
+    "clap": "拍手",
+    "cheer": "舉手歡呼",
+    "think": "托著下巴想事情",
+    "giggle": "掩著嘴偷笑",
+    "heart": "手放在心口",
+    "shy": "捧著臉害羞",
+    "sulk": "插著腰鬧彆扭",
+    "peace": "比耶",
 }
 OUTFITS = {
     "coat": "外套",

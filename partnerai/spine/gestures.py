@@ -2,122 +2,30 @@
 
 The player adds gestures to idle. The looping alive layer blinks, looks around and breathes.
 Each part lists seconds and values. Head, body and gaze axes run from -1 to 1, right and up
-positive. Lids go from open to closed. Head and chest tilt left in degrees. Arms 0, 1 and 2
+positive. Lids go from open to closed. Head, chest and hip tilt left in degrees. Arms 0, 1 and 2
 lift upper arms, forearms and palms outward, with r0, l1 etc. for one side.
 Hands take a named reach or a target tuple, with None for rest. Shape keys select available
 hand pictures, with "" for open. Shortening a forearm makes it point toward the viewer.
+Fingers go from spread (-0.4) over open (0) to closed (1).
 Front lists the arms to draw in front, with "" to restore their order. Jump height, crouch,
-leg tuck, hip shift, chest lift and brow lift are fractions of standing height.
+leg tuck, hip shift, chest lift, brow lift and the way of a foot to the right or off the ground
+are fractions of standing height.
 """
 
 import math
 from collections.abc import Callable, Iterable
 from itertools import pairwise
 from pathlib import Path
-from typing import Any
 
-from .relief import AIM, height, relief
+from .book import BOOK, REACH, Gesture, Key, Point, Target
+from .fingers import fingers
+from .relief import AIM, has_face, height, pictures, relief
 from .weights import Document, Placed, _place
 
-Point = tuple[float, float]
-Key = tuple[float, float, float, float]
-Target = tuple[str, float, float, float, str]
-Gesture = dict[str, list[Any]]
-
-
-def arc(start: float, end: float, high: float) -> list[Point | Key]:
-    """Full speed at takeoff and landing keeps a parabolic jump from looking floaty."""
-    speed = 4 * high / (end - start)
-    return [(0, 0), (start, 0, 0, speed), (end, 0, -speed, 0)]
-
-
-def blinks(*times: float) -> list[Point]:
-    return [key for t in times for key in ((t, 0), (t + 0.07, 1), (t + 0.12, 1), (t + 0.27, 0))]
-
-
-BOOK: dict[str, Gesture] = {
-    # Twenty seconds fit six idle breaths. Blinks vary and the head trails the eyes.
-    "alive": {
-        "lids": [(0, 0), *blinks(1.7, 5.15, 5.5, 9.6, 13.3, 17.2), (20, 0)],
-        "gaze_x": [
-            (0, 0), (3.1, 0), (3.18, 0.55), (5.15, 0.55), (5.25, 0), (8.3, 0), (8.38, -0.6),
-            (9.6, -0.6), (9.7, 0), (15, 0), (15.08, 0.2), (17.2, 0.2), (17.3, 0), (20, 0),
-        ],
-        "gaze_y": [
-            (0, 0), (3.1, 0), (3.18, 0.2), (5.15, 0.2), (5.25, 0), (12, 0), (12.08, -0.6),
-            (13.3, -0.6), (13.4, 0), (20, 0),
-        ],
-        "head_x": [
-            (0, 0.04), (2.6, -0.03), (3.9, 0.2), (5.1, 0.18), (6.4, -0.02), (9, -0.2),
-            (10.6, -0.04), (14, 0.06), (16.4, 0.12), (18.4, 0), (20, 0.04),
-        ],
-        "head_y": [
-            (0, 0.02), (2.2, -0.05), (4.2, 0.08), (6.6, -0.03), (9.4, 0.06), (12.6, -0.14),
-            (14.2, 0.02), (17, 0.07), (20, 0.02),
-        ],
-        "head": [(0, 0.5), (4, -0.9), (7.5, 0.7), (11.5, 1.4), (15.5, -0.8), (20, 0.5)],
-        "body_x": [(0, 0), (4.6, 0.2), (9.4, -0.22), (14.4, 0.14), (18, -0.08), (20, 0)],
-        "body_y": [
-            key for i in range(6) for key in ((i * 10 / 3, -0.02), (i * 10 / 3 + 1.4, 0.3))
-        ] + [(20, -0.02)],
-    },
-    # Lift before nodding. The second nod is smaller and the lids follow.
-    "nod": {
-        "head_y": [(0, 0), (0.14, 0.14), (0.42, -0.8), (0.72, 0.06), (0.98, -0.42), (1.4, 0)],
-        "body_y": [(0, 0), (0.18, 0.15), (0.5, -0.1), (0.8, 0.02), (1.06, -0.05), (1.5, 0)],
-        "lids": [(0, 0), (0.16, 0), (0.4, 0.62), (0.68, 0.05), (0.96, 0.35), (1.25, 0)],
-        "brow": [(0, 0), (0.14, 0.003), (0.42, -0.002), (0.75, 0.001), (1.3, 0)],
-    },
-    # Inhale, lead with the head and pause. The head comes up last.
-    "bow": {
-        "head_y": [
-            (0, 0), (0.22, 0.2), (0.66, -0.6), (1.05, -1), (1.75, -1), (2.3, -0.35), (2.75, 0.1),
-            (3.1, 0),
-        ],
-        "body_y": [(0, 0), (0.24, 0.4), (0.98, -1), (1.7, -1), (2.5, 0.1), (2.75, 0.3), (3.1, 0)],
-        "lids": [(0, 0), (0.42, 0), (0.7, 1), (2.15, 1), (2.5, 0)],
-        "arms0": [(0, 0), (0.28, 2), (1.05, -3), (1.75, -3), (2.5, 2), (3, 0)],
-        "arms1": [(0, 0), (0.36, 2), (1.15, -5), (1.8, -5), (2.58, 3), (3.1, 0)],
-        "arms2": [(0, 0), (0.44, 2), (1.25, -6), (1.86, -6), (2.66, 4), (3.1, 0)],
-    },
-    # Crouch, push off, land softly and settle. Swing the arms down before lifting.
-    "jump": {
-        "crouch": [
-            (0, 0), (0.28, 0.036), (0.39, 0, -0.62, 0), (0.83, 0, 0, 0.62), (0.96, 0.04),
-            (1.3, -0.003), (1.55, 0),
-        ],
-        "air": arc(0.39, 0.83, 0.07),
-        "tuck": [(0, 0), (0.42, 0), (0.62, 0.014), (0.82, 0)],
-        "head_y": [
-            (0, 0), (0.26, -0.4), (0.46, 0.4), (0.66, 0.25), (0.84, 0.1), (0.99, -0.5),
-            (1.32, 0.08), (1.6, 0),
-        ],
-        "body_y": [
-            (0, 0), (0.27, -0.3), (0.45, 0.9), (0.8, 0.3), (0.97, -0.28), (1.34, 0.25), (1.65, 0),
-        ],
-        "arms0": [(0, 0), (0.27, -5), (0.5, 38), (0.7, 42), (0.92, 20), (1.12, -3), (1.45, 0)],
-        "arms1": [(0, 0), (0.3, -6), (0.55, 62), (0.75, 74), (0.99, 22), (1.2, -7), (1.55, 0)],
-        "arms2": [(0, 0), (0.34, -8), (0.6, 10), (0.84, 16), (1.05, -8), (1.3, 4), (1.65, 0)],
-        "brow": [(0, 0), (0.26, -0.002), (0.48, 0.005), (0.85, 0.003), (1.2, 0)],
-        "lids": [(0, 0), (0.12, 0), (0.27, 0.35), (0.42, 0), (0.86, 0), (0.98, 0.5), (1.2, 0)],
-    },
-}  # fmt: skip
-
-REACH: dict[str, Target] = {
-    "lap": ("hip", 0.012, -0.112, 0.94, "low"),
-    "belly": ("hip", -0.01, 0.0, 0.9, "low"),
-    "waist": ("hip", 0.066, 0.018, 0.86, "low"),
-    "heart": ("chest", -0.004, 0.028, 0.74, "low"),
-    "clap": ("chest", 0.006, 0.03, 0.72, "low"),
-    "chin": ("mouth", 0.012, -0.03, 0.7, "low"),
-    "mouth": ("mouth", 0.012, -0.006, 0.7, "low"),
-    "cheek": ("mouth", 0.036, -0.006, 0.72, "low"),
-    "temple": ("eye", 0.03, 0.014, 0.9, "high"),
-    "crown": ("eye", 0.0, 0.085, 0.9, "high"),
-    "sky": ("eye", 0.075, 0.2, 1.0, "high"),
-}
-"""Anchor, outward and upward reach in heights, apparent upper arm length and elbow position."""
-
+LATER = 0.045
+"""Seconds from one finger to the next."""
+DRAWN = {"peace"}
+"""Shapes that fingers cannot bend into. Without the picture there is no such gesture."""
 SIDES = {"r": -1, "l": 1}  # Sign of an outward turn.
 STAND = {"r0": -13, "l0": -12, "r1": -3, "l1": -5}
 """Lower the arms at rest. They were spread for easier cutting in the source art."""
@@ -170,6 +78,12 @@ class Curve:
             y, c, d = other.at(t)
             out.keys.append((t, x + y, a + c, b + d))
         return out
+
+    def later(self, lag: float) -> "Curve":
+        """Everything between the first and the last key comes a little later."""
+        end = self.keys[-1][0]
+        soft = 4 * lag or 1
+        return Curve([(t + lag * min(1, t / soft, (end - t) / soft), v) for t, v, *_ in self.keys])
 
     def json(self, base: float = 0.0) -> list[Document]:
         """A single scalar track in Spine."""
@@ -224,9 +138,12 @@ class Arm:
         # Compensate for the skew from shortening the upper arm.
         bend = math.degrees(math.atan2(short * math.sin(bend), math.cos(bend)))
         rest = [STAND.get(f"{self.side}{i}", 0) * self.way for i in (0, 1)]
+        # With a low elbow the forearm comes up in front of the body, with a high one beside it.
+        middle = 90 * self.way * (-1 if way == "low" else 1)
+        bend -= self.turn[1] - self.turn[0] + rest[1] + middle
         return (
             (first - self.turn[0] - rest[0] + 180) % 360 - 180,
-            (bend - (self.turn[1] - self.turn[0]) - rest[1] + 180) % 360 - 180,
+            (bend + 180) % 360 - 180 + middle,
             1 - short,
         )
 
@@ -255,16 +172,19 @@ def score(
                 arm = Arm(side, bones, places, unit)
                 upper, fore, short = zip(*(arm.reach(where) for _, where in keys), strict=True)
                 times = [time for time, _ in keys]
-                add(f"sleeve_{side}0", "rotate", Curve(zip(times, upper, strict=True)))
+                add(f"sleeve_{side}0", "rotate", Curve(zip(times, _short_way(upper), strict=True)))
                 add(f"sleeve_{side}1", "rotate", Curve(zip(times, fore, strict=True)))
                 add(f"sleeve_{side}0", "scalex", Curve(zip(times, short, strict=True)).times(-1))
             continue
         curve = Curve(keys)
-        if part in ("head_x", "head_y", "body_x", "body_y", "gaze_x", "gaze_y"):
+        if part.startswith("fingers"):
+            for side in SIDES if part == "fingers" else part[-1]:
+                _curl(add, side, curve, places)
+        elif part in ("head_x", "head_y", "body_x", "body_y", "gaze_x", "gaze_y"):
             add(f"{part[:-2]}_aim", f"translate{part[-1]}", curve.times(AIM))
         elif part == "lids":
             add("lids_aim", "translatey", curve.times(-AIM))
-        elif part in ("head", "chest"):
+        elif part in ("head", "chest", "hip"):
             add(part, "rotate", curve)
         elif part[:-1] in ("arms", *SIDES):
             for side in SIDES if part.startswith("arms") else part[0]:
@@ -279,6 +199,9 @@ def score(
                 add(foot, "translatey", curve.times(unit))
             for leg in legs:
                 add(leg, "scalex", curve.times(-unit / long))
+        elif part[:-1] in ("foot_", "lift_"):
+            axis = "x" if part.startswith("foot") else "y"
+            add(f"ankle_{part[-1]}_ik", f"translate{axis}", curve.times(unit))
         elif part in ("hip_x", "hip_y", "chest_y"):
             add(part[:-2], f"translate{part[-1]}", curve.times(unit))
         elif part == "brow":
@@ -290,6 +213,32 @@ def score(
         else:
             raise ValueError(f"動作書裡沒有這個聲部：{part}")
     return made
+
+
+def _short_way(turns: Iterable[float]) -> list[float]:
+    """From one pose to the next without going around the shoulder. At rest nothing is turned."""
+    out = [0.0]
+    for turn in turns:
+        out.append(turn + 360 * round((out[-1] - turn) / 360) if turn else 0.0)
+    return out[1:]
+
+
+def _curl(
+    add: Callable[[str, str, Curve], None], side: str, curve: Curve, places: dict[str, Placed]
+) -> None:
+    """Bent fingers point toward the viewer and look shorter, and they move together. The little
+    finger leads and the thumb comes last."""
+    names = sorted(name for name in places if name.startswith(f"finger_{side}"))
+    if not names:
+        return
+    thumb, *others = names
+    rows = [math.radians(places[name].degrees) for name in others]
+    ahead = math.degrees(math.atan2(sum(map(math.sin, rows)), sum(map(math.cos, rows))))
+    for i, name in enumerate(names):
+        late = curve.later(LATER * (len(names) - 1 - i))
+        lean = (places[name].degrees - ahead + 180) % 360 - 180
+        add(name, "rotate", late.times(-(0.3 if name == thumb else 0.6) * lean))
+        add(name, "scalex", late.times(-0.2 if name == thumb else -0.36))
 
 
 def _shorten(
@@ -349,6 +298,15 @@ def gestures(skeleton: Document, unit: float, book: dict[str, Gesture] = BOOK) -
     for name, gesture in book.items():
         if name in clips:
             continue
+        wanted = {
+            (f"hand_{side}", f"{shape}_hand_{side}")
+            for side in SIDES
+            for _, shape in gesture.get(f"shape_{side}", [])
+            if shape
+        }
+        absent = {picture for slot, picture in wanted if picture not in hands.get(slot, {})}
+        if any(picture.split("_")[0] in DRAWN for picture in absent):
+            continue
         tracks = score(gesture, bones, unit, places)
         curves = {
             bone: {track: curve.json(track.startswith("scale")) for track, curve in some.items()}
@@ -357,9 +315,7 @@ def gestures(skeleton: Document, unit: float, book: dict[str, Gesture] = BOOK) -
         clips[name] = {"bones": curves}
         for side in SIDES:
             slot, keys = f"hand_{side}", gesture.get(f"shape_{side}")
-            if keys and all(
-                not shape or f"{shape}_{slot}" in hands.get(slot, {}) for _, shape in keys
-            ):
+            if keys and not any(picture.endswith(slot) for picture in absent):
                 clips[name].setdefault("slots", {})[slot] = {
                     "attachment": [
                         {"time": time, "name": f"{shape}_{slot}" if shape else slot}
@@ -393,8 +349,9 @@ def enliven(
     skeleton: Document, atlas: str, picture: Path, bust: Document | None = None
 ) -> list[str]:
     """Add depth and gestures once to a freshly compiled skeleton and return the new gestures."""
-    count = len(skeleton["bones"])
-    relief(skeleton, atlas, picture, bust)
-    if len(skeleton["bones"]) == count:
+    if not has_face(skeleton):
         return []
+    art = pictures(atlas, picture)
+    relief(skeleton, art, bust)
+    fingers(skeleton, art)
     return gestures(skeleton, height(skeleton))
