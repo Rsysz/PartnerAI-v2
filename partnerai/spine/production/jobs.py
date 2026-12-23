@@ -18,7 +18,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict
 
 from ..build import read, write
-from . import accessories, dressing, hands
+from . import accessories, dressing, hands, portrait
 from .painting import Drawing
 from .stops import Blocked
 
@@ -33,6 +33,8 @@ TRIES = 3
 """How often a person is painted again with other seeds when no rig can be made from a painting."""
 CANDIDATES = 4
 """Paintings to choose from. One takes about 20 seconds."""
+HEAD = "head.png"
+"""Her head as large as See-through splits it. Persons made before 2026-12-23 have none."""
 BUSY = "已經有人在做了，它會把排好的都做完"
 NAME = re.compile(r"\w[\w ,-]{0,69}")
 
@@ -198,7 +200,7 @@ class Queue:
             raise ValueError(f"「{name}」沒有等你挑圖")
         if not 1 <= number <= CANDIDATES:
             raise ValueError(f"請選 1 到 {CANDIDATES} 的編號")
-        choose(where, job.seed + number - 1)
+        choose(where, job.seed + number - 1, job.garment)
         job.choose = False
         job.go_to(job.steps[1])
         save(where, job)
@@ -238,10 +240,16 @@ class Queue:
         return [where for _, where in sorted(ready, key=lambda pair: pair[0].garment is None)]
 
 
-def choose(where: Path, seed: int) -> None:
-    """This painting is the one that gets split."""
-    shutil.copyfile(where / f"paint/{seed}.png", where / "painting.png")
-    config = read(where / "config.json")
+def choose(where: Path, seed: int, order: Garment | None = None) -> None:
+    """This painting is the one that gets split. Of a face there is only the large head."""
+    chosen, config = where / f"paint/{seed}.png", read(where / "config.json")
+    if order and order.part == "face" and (where.parent / order.of / HEAD).exists():
+        shutil.copyfile(chosen, where / HEAD)
+        (where / "painting.png").write_bytes(
+            portrait.small(where.parent / order.of, chosen, config)
+        )
+    else:
+        shutil.copyfile(chosen, where / "painting.png")
     config["generation"]["seed"] = seed
     write(where / "config.json", config, sort=False)
 
@@ -274,7 +282,9 @@ def _feel(person: Path, order: Path, feeling: str) -> None:
     face = person / "alt" / feeling
     (face / "split").unlink(missing_ok=True)
     face.mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(order / "painting.png", face / "painting.png")
+    for name in ("painting.png", HEAD):
+        if (order / name).exists():
+            shutil.copyfile(order / name, face / name)
     shutil.rmtree(face / "layers/head", ignore_errors=True)
     shutil.copytree(order / "layers/head", face / "layers/head")
     (face / "split").touch()

@@ -9,6 +9,7 @@ sides turns equally well to both sides, and no ear has to be invented while it t
 """
 
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 import cv2
@@ -17,6 +18,7 @@ from numpy.typing import NDArray
 from PIL import Image, ImageDraw, ImageFilter
 
 from ..validation import Document
+from .painting import picture, png
 
 CLOSE = 1280
 """Pixels of the square that See-through works on."""
@@ -145,6 +147,12 @@ def into(figure: Image.Image, close: Image.Image, box: tuple[int, int, int, int]
     small = close.convert("RGB").resize((side, side), Image.Resampling.LANCZOS)
     whole.paste(small, box[:2], edge.filter(ImageFilter.GaussianBlur(4)))
     return whole
+
+
+def small(person: Path, head: Path, settings: Document) -> bytes:
+    """Her figure with this head, for rig-c, which knows nothing of the large one."""
+    figure, box = picture(person / "painting.png"), settings["seethrough"]["head_box"]
+    return png(into(figure, picture(head), box))
 
 
 def mole(image: Image.Image, eye: tuple[float, float], side: str, size: float) -> Image.Image:

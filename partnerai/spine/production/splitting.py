@@ -18,9 +18,9 @@ from ..shape import HAIR, SKIN
 from ..validation import Document
 from . import accessories, closeup, depth, dressing, hands, portrait
 from .anatomy import arm_points, shoulders
-from .jobs import CANDIDATES, Garment, choose, load, wear
+from .jobs import CANDIDATES, HEAD, Garment, choose, load, wear
 from .layers import FACE_PARTS, face_mask, has_art
-from .painting import POSE, config, picture, png
+from .painting import POSE, Box, config, picture, png
 from .rigc import plan_from, tail
 from .stops import Blocked
 from .tidy import only_clothes
@@ -28,8 +28,6 @@ from .work import Work
 
 FACE_STEPS = 18
 """See-through takes 30 for a whole figure. In a close face nobody sees a difference."""
-HEAD = "head.png"
-"""Her head as large as See-through splits it. Persons made before 2026-12-23 have none."""
 BELOW = 8
 """Rows of white that a draft needs under the shoes. Without them the soles are cut off."""
 AT_ONCE = 4
@@ -48,6 +46,8 @@ def paint(work: Work) -> None:
         shutil.copyfile(person / "pose.json", work.where / "pose.json")
         work.config = settings
         made = _candidates(work, draw)
+        if garment.part == "face" and (person / HEAD).exists():
+            box = None  # nothing but the head is painted
         dressing.choices(made, work.where / "choices.png", box)
         job.choose = True
         return
@@ -104,14 +104,21 @@ def _over(
     costume, settings = load(person).costume, read(person / "config.json")
     if garment.part == "face":
         box = tuple(settings["seethrough"]["head_box"])
-        skin = face_mask(person / "layers/head", settings["assemble"]["plan"])
-        return partial(artist.face, base, skin, box, costume, words), box
+        return partial(artist.face, *_canvas(person, settings), costume, words), box
     mask = dressing.region(person, garment.part)
     if garment.part == "accessories":
         size = (mask.shape[1], mask.shape[0])
         box = accessories.crop(settings["seethrough"]["head_box"], size)
         return partial(artist.accessories, base, mask, box, costume, words, garment.avoid), box
     return partial(artist.garment, base, mask, garment.part, words, garment.avoid), None
+
+
+def _canvas(person: Path, settings: Document) -> tuple[Path, Image.Image, Box]:
+    """What another face is painted on, where, and the square of it that the model sees."""
+    skin = face_mask(person / "layers/head", settings["assemble"]["plan"])
+    if (person / HEAD).exists():
+        return person / HEAD, skin, (0, 0, *skin.size)
+    return person / "painting.png", skin, settings["seethrough"]["head_box"]
 
 
 def _candidates(work: Work, paint: Callable[[int], bytes]) -> list[Path]:
@@ -148,8 +155,11 @@ def head_box(work: Work) -> None:
 
 def head(work: Work) -> None:
     split(work, "head")
-    if work.job.drawing.mole and not work.job.garment:
-        _mole(work, work.job.drawing.mole)
+    order = work.job.garment
+    if not order:
+        _mole(work, work.where)
+    elif order.part == "face" and (work.where / HEAD).exists():
+        _mole(work, work.where.parent / order.of)
 
 
 def measure(work: Work) -> None:
@@ -186,14 +196,20 @@ def _large(where: Path) -> dict[str, closeup.Art]:
     return closeup.clean(closeup.read_picture(where / HEAD), closeup.layers(where / "layers/head"))
 
 
-def _mole(work: Work, side: str, within: str = "") -> None:
+def _mole(work: Work, person: Path, within: str = "") -> None:
     """Drawn on the skin and on both paintings, because the layers have to add up to them. Another
-    face `within` a folder has it at the same place, wherever its eyes look."""
-    run, mine = (work.read(f"{some}layers/head/layers.json") for some in ("", within))
+    face, `within` a folder or ordered later, has it at the same place, wherever its eyes look."""
+    side = work.job.drawing.mole
+    if not side:
+        return
+    run, mine = (
+        read(person / "layers/head/layers.json"),
+        work.read(f"{within}layers/head/layers.json"),
+    )
     eye = next(one for one in run["layers"] if one["name"] == f"irides-{side[0]}")
     folder = work.where / within
     skin = next(one for one in mine["layers"] if one["name"] == "face")
-    with Image.open(work.where / f"layers/head/parts/irides-{side[0]}.png") as image:
+    with Image.open(person / f"layers/head/parts/irides-{side[0]}.png") as image:
         rows, columns = np.nonzero(np.asarray(image.getchannel("A")) > 128)
     at = eye["left"] + float(np.median(columns)), eye["top"] + float(np.median(rows))
     size, box = run["width"], work.config["seethrough"]["head_box"]
@@ -256,21 +272,18 @@ def faces(work: Work) -> None:
 def _faces(work: Work, settings: Document) -> list[Document]:
     """All are painted before the first is split. The painting model and See-through do not fit
     on the graphics card together, and changing between them takes long."""
-    layout, box = settings["assemble"]["plan"], settings["seethrough"]["head_box"]
-    mask, feelings = face_mask(work.where / "layers/head", layout), work.job.drawing.faces
-    large, small = work.where / HEAD, work.where / "painting.png"
+    layout, feelings = settings["assemble"]["plan"], work.job.drawing.faces
+    base, mask, box = _canvas(work.where, settings)
+    large = base.name == HEAD
     for n, (name, words) in enumerate(feelings.items()):
         work.go_on()
         path = work.where / f"alt/{name}/painting.png"
         if not path.exists():
             seed = settings["generation"]["seed"] + n
-            paint, costume = work.tools.artist.face, work.job.costume
-            if large.exists():
-                made = paint(large, mask, (0, 0, *mask.size), costume, words, seed)
+            made = work.tools.artist.face(base, mask, box, work.job.costume, words, seed)
+            if large:
                 work.keep(path.with_name(HEAD), made)
-                made = png(portrait.into(picture(small), picture(path.with_name(HEAD)), box))
-            else:
-                made = paint(small, mask, box, costume, words, seed)
+                made = portrait.small(work.where, path.with_name(HEAD), settings)
             work.keep(path, made)
             print(f"　畫好表情 {name}")
     work.tools.artist.rest()
@@ -280,8 +293,8 @@ def _faces(work: Work, settings: Document) -> list[Document]:
         folder, finished = f"alt/{name}/", work.where / f"alt/{name}/split"
         if not finished.exists():
             split(work, "head", folder)
-            if large.exists() and work.job.drawing.mole:
-                _mole(work, work.job.drawing.mole, folder)
+            if large:
+                _mole(work, work.where, folder)
             finished.touch()
             print(f"　拆好表情 {name}")
         mine = {part: tag for part, run, tag in layout if run == "head" and part in FACE_PARTS}

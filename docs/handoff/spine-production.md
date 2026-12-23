@@ -24,13 +24,15 @@
 
 `finish` 和 `measure` 是 2026-12-23 加的。之前做的角色沒有 `head.png`，照舊從 `painting.png` 裁頭，也不量深度。這樣的角色仍然會轉頭，用的是一般頭形的估計值，桌面端不加光影。
 
+做好的角色用 `face` 再加一種表情時，也在 `head.png` 上畫四張讓你挑。挑好後只拆那一顆頭，痣補在同一個位置，再換進 `alt/<表情>/` 和 `close/`。身體不會重新編譯。
+
 `measure` 要用三個模型檔，放在 ComfyUI 的 `models` 底下：
 
 | 檔案 | 來源 | 授權 |
 |---|---|---|
 | `geometry_estimation/depth_anything_3_mono_large.safetensors` | [Comfy-Org/Depth-Anything-3](https://huggingface.co/Comfy-Org/Depth-Anything-3) | Apache-2.0 |
 | `diffusion_models/lotus-normal-d-v1-1.safetensors` | [jingheya/lotus-normal-d-v1-1](https://huggingface.co/jingheya/lotus-normal-d-v1-1) | Apache-2.0 |
-| `vae/sd21-vae-lotus.safetensors` | Lotus 使用的 Stable Diffusion 2.1 VAE | OpenRAIL |
+| `vae/sd21-vae-lotus.safetensors` | 同一個 repo 的 `vae/diffusion_pytorch_model.safetensors`，改了檔名 | 跟著該 repo（Apache-2.0）。底子是 Stable Diffusion 2.1 的 VAE |
 
 ## 原圖的設定
 
