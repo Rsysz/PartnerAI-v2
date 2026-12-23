@@ -9,12 +9,14 @@ import numpy as np
 from .book import BOOK, BREATH_S, REACH, SHOWS_THE_PALM, Gesture, Key, Point, Target
 from .fingers import FINGER_BONES, add_fingers
 from .head import ease
+from .legs import bend_legs
 from .mesh import pictures, xy
 from .mouth import add_mouth
 from .relief import AIM_DISTANCE, add_depth, has_face, standing_height
 from .shape import SKIN
 from .weights import Document, Placed, _place
 
+HEIGHT_IN_THE_BOOK = 0.9101
 NEXT_FINGER_AFTER_S = 0.045
 NEXT_JOINT_AFTER_S = 0.03
 FINGERS = ("thumb", "index", "middle", "ring", "little")
@@ -548,4 +550,5 @@ def enliven(
     add_depth(skeleton, art, bust, charts)
     add_mouth(skeleton, atlas, picture, sets or {})
     add_fingers(skeleton, art)
-    return add_gestures(skeleton, standing_height(skeleton))
+    bend_legs(skeleton, art)
+    return add_gestures(skeleton, HEIGHT_IN_THE_BOOK * standing_height(skeleton))

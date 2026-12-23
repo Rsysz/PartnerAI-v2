@@ -98,7 +98,8 @@ def _place(bones: list[Document]) -> list[Placed]:
         if parent := bone.get("parent"):
             over = placed[parent]
             x, y = over.outside(x, y)
-            turn += over.degrees
+            if bone.get("inherit") != "noRotationOrReflection":
+                turn += over.degrees
         placed[bone["name"]] = Placed(x, y, turn)
     return list(placed.values())
 
