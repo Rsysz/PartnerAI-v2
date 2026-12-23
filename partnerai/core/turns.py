@@ -33,7 +33,7 @@ log = logging.getLogger(__name__)
 REMEMBERED_MESSAGES = 24
 FORGET_AT_ONCE = 8
 MOOD_OF_LAST_LINES = 8
-CLOTHES = re.compile(r"穿|脫|換上|換裝|衣服|換衣|外套|裙子|聖誕裝|配件|飾品|鹿角|耳環|戴上|拿掉")
+CLOTHES = re.compile(r"穿|脫|換上|換裝|衣服|換衣|外套|裙|聖誕裝|配件|飾品|鹿角|耳環|戴上|拿掉")
 
 
 @dataclass(frozen=True)

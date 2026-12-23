@@ -99,11 +99,12 @@ async def test_the_model_only_chooses_what_the_character_can_do(room):
     [
         ("鹿角拿掉", ("鹿角", False)), ("把鹿角先收起來吧", ("鹿角", False)),
         ("外套脫掉", ("coat", False)), ("穿外套！", ("coat", True)),
-        ("換上聖誕外套給我看", ("聖誕外套", True)),
+        ("換上聖誕外套給我看", ("聖誕外套", True)), ("換上長裙", ("skirt", True)),
+        ("長裙脫掉", ("skirt", False)), ("穿裙子", ("skirt", True)),
     ],
 )  # fmt: skip
 async def test_a_bare_order_to_change_needs_no_model(room, text, change):
-    found = await room.dialogue.dress(text, ("coat", "聖誕外套", "鹿角"))
+    found = await room.dialogue.dress(text, ("coat", "skirt", "聖誕外套", "鹿角"))
     assert (found.name, found.on) == change
     assert not room.engine.calls
     await room.models.close()
