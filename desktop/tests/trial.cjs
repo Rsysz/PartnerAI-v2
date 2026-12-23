@@ -5,6 +5,8 @@ const {join} = require('node:path');
 const electron = require('electron');
 
 const {app, BrowserWindow} = electron, folder = process.argv[4];
+app.commandLine.appendSwitch('disable-backgrounding-occluded-windows');
+
 function quiet(options) {
   const window = new BrowserWindow({...options, focusable: false, skipTaskbar: true, opacity: 0});
   window.setIgnoreMouseEvents(true);

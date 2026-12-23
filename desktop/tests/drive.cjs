@@ -18,6 +18,7 @@ if (scenario === 'window') {
   return;
 }
 
+app.commandLine.appendSwitch('disable-backgrounding-occluded-windows');
 app.commandLine.appendSwitch('mute-audio');
 app.commandLine.appendSwitch('use-fake-device-for-media-stream');
 app.commandLine.appendSwitch('use-file-for-fake-audio-capture', join(data, 'said.wav'));
