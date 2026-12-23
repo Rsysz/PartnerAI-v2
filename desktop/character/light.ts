@@ -28,7 +28,7 @@ export interface Light {
 export const EVEN: Light = {from: [-0.5, 0.62, 0.75], much: 1, tint: [1, 1, 1], sky: [0.45, 0.5, 0.8]};
 
 const NUMBER: Record<Kind | 'plain', number> = {
-  skin: 0, hair: 1, eye: 2, neck: 3, cloth: 4, nape: 5, shine: 6, plain: 9,
+  skin: 0, hair: 1, eye: 2, neck: 3, cloth: 4, nape: 5, shine: 6, earring: 7, plain: 9,
 };
 /** Share of the turn, as in `shape.py`. */
 const FOLLOW: Partial<Record<Kind, number>> = {neck: 0.55, shine: 0.42, cloth: 0};
@@ -113,6 +113,10 @@ void main() {
   float a = art.a * v_light.a;
   vec3 plain = ((art.a - 1.) * v_dark.a + 1. - art.rgb) * v_dark.rgb + art.rgb * v_light.rgb;
   if (u_kind == 9) { o = vec4(plain * mix(vec3(1.), u_tint, u_much), a); return; }
+  if (u_kind == 7) { // It is drawn over the hair, but her face hides the one on the far side.
+    o = vec4(plain * mix(vec3(1.), u_tint, u_much), a) * (1. - smoothstep(.3, .7, texture(u_face, v_seen).g));
+    return;
+  }
   if (u_kind == 6) {
     // The shine that was painted. It only lies on hair, and it fades as the light goes away.
     float glow = smoothstep(.55, .95, dot(direction(u_hair), normalize(u_from + vec3(0., 0., 1.))));

@@ -86,10 +86,11 @@ export class Chart {
 }
 
 /** What the light does with a part. */
-export type Kind = 'skin' | 'hair' | 'eye' | 'neck' | 'cloth' | 'nape' | 'shine';
+export type Kind = 'skin' | 'hair' | 'eye' | 'neck' | 'cloth' | 'nape' | 'shine' | 'earring';
 const KINDS: [RegExp, Kind][] = [
   [/^(face|mouth|ear)(_|$)/, 'skin'], [/^hair_front/, 'hair'], [/^(eyewhite|iris)_/, 'eye'],
   [/^neck$/, 'neck'], [/(^|_)(topwear|neckwear)$/, 'cloth'], [/^hair_back/, 'nape'], [/^shine$/, 'shine'],
+  [/^earwear_/, 'earring'],
 ];
 /** Lines, limbs and accessories only take the colour of the light. */
 export const kind = (slot: string): Kind | undefined => KINDS.find(([test]) => test.test(slot))?.[1];

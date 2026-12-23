@@ -74,7 +74,7 @@ it('leaves a character alone that was never measured', () => {
 });
 
 it('tells skin, hair and clothes apart', () => {
-  expect(['face', 'mouth', 'ear_l', 'hair_front', 'hair_back', 'iris_r', 'coat_topwear', 'shine'].map(kind))
-    .toEqual(['skin', 'skin', 'skin', 'hair', 'nape', 'eye', 'cloth', 'shine']);
-  expect(['lash_l', 'brow_r', 'earwear_l', 'handwear_r', 'legwear'].some((name) => kind(name))).toBe(false);
+  expect(['face', 'mouth', 'ear_l', 'hair_front', 'hair_back', 'iris_r', 'coat_topwear', 'shine', 'earwear_l'].map(kind))
+    .toEqual(['skin', 'skin', 'skin', 'hair', 'nape', 'eye', 'cloth', 'shine', 'earring']);
+  expect(['lash_l', 'brow_r', 'headwear', 'handwear_r', 'legwear'].some((name) => kind(name))).toBe(false);
 });
