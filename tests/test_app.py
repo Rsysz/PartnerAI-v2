@@ -9,6 +9,7 @@ from contextlib import asynccontextmanager
 from dataclasses import replace
 from datetime import timedelta
 from pathlib import Path
+from unittest.mock import AsyncMock
 
 import pytest
 
@@ -33,12 +34,15 @@ from partnerai.core.contracts import (
     SourceGrants,
     TaskControl,
     TaskRequest,
+    TaskResult,
     Touched,
     UserInput,
 )
 from partnerai.core.observing import Seen
 from partnerai.skills import CATALOG
 from partnerai.skills.making import Made
+from partnerai.skills.opening import Target
+from partnerai.skills.sound import Volume, VolumeOutput
 from partnerai.skills.watching import Program
 from tests.support import Brain, Ears, Mouth, Player
 
@@ -84,6 +88,7 @@ class Desk:
         self.seen = Seen("code.exe", "home.py", timedelta(0), False)
         self.numbers = iter(range(1, 10_000))
         self.linked = True
+        self.hands = AsyncMock()
         self.aloud = False
 
     def look(self):
@@ -122,7 +127,7 @@ class Desk:
         self.agent = Agent(
             self.screen, self.database, CHARACTER, SCRIPT, Shelf(self.folder / "lines", "v1"),
             [self.brain, self.mouth, self.ears], self,
-            gpu_memory=1000, connect_game=game, programs=self,
+            gpu_memory=1000, connect_game=game, programs=self, hands=self.hands,
             workshop=self, lend_card=lambda models: asyncio.Event().wait(),
             phone=phone, polish=lambda text: text,
             linked=self.linked, now=self.clock, new_id=lambda: f"n-{next(self.numbers)}",
@@ -228,6 +233,61 @@ async def test_a_build_that_ends_is_noticed(desk):
         count = len(screen.of("SampleRequest"))
         await asyncio.sleep(3600)
         assert len(screen.of("SampleRequest")) == count, "revoked means never read again"
+
+
+async def test_the_notice_and_her_only_answer_follow_the_real_volume(desk):
+    desk.brain.skill = "pc.volume"
+    desk.brain.words = "好啦，現在 34。"
+    desk.hands.volume.return_value = VolumeOutput(
+        before=Volume(level=50, muted=False), after=Volume(level=34, muted=False)
+    )
+    async with desk.running() as screen:
+        desk.say("音樂小聲一點")
+        await asyncio.sleep(10)
+        (notice,) = screen.of("Notice")
+        assert notice.text == "電腦音量從 50 調到 34" and notice.level == "info"
+        assert notice.text in desk.brain.asked[-1][1]
+        assert screen.said == ["好啦，現在 34。"] and not screen.of("TurnOpened")
+        assert not screen.of("ApprovalRequest")
+        assert not any(m.tasks for m in screen.of("Tasks"))
+        (task,) = desk.database.tasks.latest(1)
+        assert task.state == "completed" and task.output["after"]["level"] == 34
+
+
+async def test_a_quick_failure_is_explained_once_and_nothing_is_retried(desk):
+    desk.brain.skill = "pc.media"
+    desk.hands.media.side_effect = OSError
+    async with desk.running() as screen:
+        desk.say("下一首")
+        await asyncio.sleep(10)
+        (notice,) = screen.of("Notice")
+        assert notice.level == "problem" and notice.text == "我連不上播放器"
+        assert notice.text in desk.brain.asked[-1][1] and len(screen.said) == 1
+        assert desk.hands.media.await_count == 1 and not desk.database.tasks.open()
+
+
+@pytest.mark.parametrize("approved", [True, False])
+async def test_even_the_start_menu_waits_for_his_answer_to_muse(desk, approved):
+    request = TaskRequest(
+        requester="muse", task_id="m-1", skill_id="pc.open",
+        inputs={"name": "Discord"}, catalog=CATALOG.version,
+    )  # fmt: skip
+    desk.hands.apps.return_value = ["Discord"]
+    async with desk.running() as screen:
+        desk.agent.end.runner.accept(request, "muse")
+        await asyncio.sleep(1)
+        (question,) = screen.of("ApprovalRequest")
+        assert question.target == "在電腦上打開「Discord」" and not desk.hands.mock_calls
+        assert screen.of("Tasks")[-1].tasks[0].state == "waiting"
+        desk.answer(question, approved)
+        await asyncio.sleep(1)
+        (result,) = desk.posted(TaskResult)
+        if approved:
+            assert result.state == "completed" and result.output == {"opened": "Discord"}
+            desk.hands.open.assert_awaited_once_with(Target(kind="app", value="Discord"))
+        else:
+            assert result.reason == "declined" and not desk.hands.mock_calls
+        assert screen.said == []
 
 
 async def test_he_starts_a_game_and_hears_the_score(desk):

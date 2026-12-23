@@ -15,7 +15,7 @@ import pytest
 
 from muse.pack import HOME, pack
 from partnerai.adapters.database import Database
-from partnerai.muse import Config, HandedIn, Muse, Reading, arguments
+from partnerai.muse import Config, HandedIn, Muse, Reading, arguments, carry_out
 
 SKILL = (HOME / "muse/SKILL.md").read_text(encoding="utf-8")
 INSTALL = (HOME / "muse/INSTALL.md").read_text(encoding="utf-8")
@@ -31,7 +31,38 @@ def test_every_command_in_the_text_exists():
     for command in re.findall(r"`pa ([^`]+)`", SKILL):
         words = shlex.split(re.sub("<id>|<英文代號>|<指令>", lambda m: stands_for[m[0]], command))
         used.add(arguments().parse_args(["--data", "x", *words]).command)
-    assert used == {"sync", "play", "say", "note", "change", "drop", "told", "answer", "calendar"}
+    assert used == {
+        "sync", "play", "say", "note", "change", "drop", "told", "answer", "calendar",
+        "open", "search", "volume", "media", "status",
+    }  # fmt: skip
+
+
+async def test_each_pc_command_names_the_action_he_will_be_asked_about(tmp_path, clock):
+    database = Database(tmp_path / "muse.db")
+    ids = iter(range(100))
+    muse = Muse(database, HandedIn(None), now=clock, new_id=lambda: f"m-{next(ids)}")
+    parser = arguments()
+    for command, question in (
+        ("open Discord", "在電腦上打開「Discord」"),
+        ('search "A B"', "在 Google 搜尋「A B」"),
+        ("search 貓咪影片 --on youtube", "在 YouTube 搜尋「貓咪影片」"),
+        ("volume 30", "把電腦音量調到 30"),
+        ("volume mute", "把電腦靜音"),
+        ("volume unmute", "解除電腦靜音"),
+        ("volume up", "把電腦音量調高 15"),
+        ("volume down", "把電腦音量調低 15"),
+        ("media pause", "暫停正在播的音樂或影片"),
+        ("media play", "繼續播放音樂或影片"),
+        ("media next", "切到下一首或下一部影片"),
+        ("media previous", "切到上一首或上一部影片"),
+        ("media what", "查看電腦正在播放什麼"),
+        ("status", "查看電腦的狀況"),
+    ):
+        args = parser.parse_args(["--data", "x", *shlex.split(command)])
+        await carry_out(muse, args)
+        assert muse.report()["running"][-1]["what"] == question
+    await muse.close()
+    database.close()
 
 
 def test_every_part_of_the_report_is_explained(tmp_path):

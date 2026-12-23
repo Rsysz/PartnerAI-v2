@@ -25,6 +25,7 @@ from .adapters.acting import Acting, Script
 from .adapters.database import Database
 from .adapters.dialogue import Character, Dialogue
 from .adapters.direct import DirectServer
+from .adapters.hands import WindowsHands
 from .adapters.llama import LlamaServer
 from .adapters.phone import Phone
 from .adapters.programs import WindowsPrograms, downloads
@@ -86,8 +87,11 @@ from .core.touch import Quips
 from .core.turns import Turns
 from .skills import CATALOG
 from .skills.companion import SayInputs, SayWorker
+from .skills.condition import Computer, StatusWorker
 from .skills.game import PERMISSION, Game, GameWorker, Move, Outcome, Position
 from .skills.making import Maker, MakeWorker
+from .skills.opening import Opener, OpenWorker, Target
+from .skills.sound import MEDIA, VOLUME, Sound, SoundWorker
 from .skills.watching import Programs, WatchWorker
 
 log = logging.getLogger(__name__)
@@ -191,6 +195,10 @@ class Line(Protocol):
     def messages(self) -> AsyncIterator[FromDesktop]: ...
 
 
+class Hands(Opener, Sound, Computer, Protocol):
+    pass
+
+
 class GameAct(Fields):
     name: str
     data: JsonValue = None
@@ -217,6 +225,7 @@ class Agent:
         programs: Programs,
         workshop: Maker,
         lend_card: Callable[[Models], Awaitable[None]],
+        hands: Hands,
         phone: Callable[[str], Awaitable[bool]] | None,
         polish: Callable[[str], str],
         linked: bool,
@@ -269,7 +278,16 @@ class Agent:
         self._quips = Quips(script.quips(), shelf, self._voice, choose=random.choice)
         self._hearing = Hearing(self._models, names=script.names, polish=polish, send=line.send)
         self._game: Game | None = None
-        self._tools = Tools([self._game_tool()], ask=self._approvals.ask, permissions=permissions)
+        self._tools = Tools(
+            [
+                self._game_tool(),
+                Tool("pc.open", Target, hands.open, lambda t: f"打開「{t.value}」"),
+                Tool("pc.volume", VOLUME.inputs, hands.volume, VOLUME.describe),
+                Tool("pc.media", MEDIA.inputs, hands.media, MEDIA.describe),
+            ],
+            ask=self._approvals.ask,
+            permissions=permissions,
+        )
         self.end = Endpoint(
             "pc",
             CATALOG,
@@ -278,6 +296,10 @@ class Agent:
                 "companion.say": SayWorker(self._say_for_muse),
                 "program.watch": WatchWorker(programs),
                 "character.make": MakeWorker(workshop),
+                "pc.open": OpenWorker(hands, self._dialogue.app, self._tools),
+                "pc.volume": SoundWorker(VOLUME, self._tools),
+                "pc.media": SoundWorker(MEDIA, self._tools),
+                "pc.status": StatusWorker(hands),
             },
             database.stores,
             ask=self._approvals.ask,
@@ -496,8 +518,13 @@ class Agent:
 
     def _show_tasks(self) -> None:
         """Everything that still runs, then the latest results."""
-        running = self._database.tasks.open()
-        ended = [t for t in self._database.tasks.latest(ROWS) if t.final]
+
+        def visible(task: Task) -> bool:
+            skill = CATALOG.get(task.skill_id)
+            return not (task.requester == "pc" and skill and skill.spoken and skill.spoken.quick)
+
+        running = [t for t in self._database.tasks.open() if visible(t)]
+        ended = [t for t in self._database.tasks.latest(ROWS) if t.final and visible(t)]
         rows = [*running, *ended[: max(0, ROWS - len(running))]]
         self._line.send(Tasks(tasks=[_view(task) for task in rows]))
 
@@ -615,7 +642,10 @@ async def serve(config: Config, folder: Path, line: Desktop) -> None:
     async def game() -> Game:
         return TicTacToe(folder / "tictactoe.json")
 
-    view = Windows(lambda: words_in(folder / "private.txt"))
+    def private_words() -> Sequence[str]:
+        return words_in(folder / "private.txt")
+
+    view = Windows(private_words)
     agent = Agent(
         line,
         database,
@@ -629,6 +659,7 @@ async def serve(config: Config, folder: Path, line: Desktop) -> None:
         programs=WindowsPrograms(view, downloads, time.time_ns),
         workshop=Workshop(HOME, folder),
         lend_card=lambda models: lend(models, door(folder)),
+        hands=WindowsHands(_now, private_words),
         phone=Phone(folder / "phone.txt", character.nickname).send,
         polish=traditional,
         linked=bool(config.muse_device or config.relay),
