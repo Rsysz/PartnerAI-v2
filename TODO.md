@@ -22,7 +22,7 @@
 
 ## 今晚：MUSE 端
 
-> 等 Claude 說「壓縮檔定稿」再開始。目前正在排練安裝，壓縮檔還會重新打包。
+> 可以開始了。壓縮檔已定稿（2026-12-23 傍晚），安裝和兩個方向的連線都在這台電腦排練過。
 
 - [ ] 跟 MUSE 說句話叫醒它，`tailscale status` 裡的 `muse` 變成在線
 - [ ] 新建 `data\config.toml`，寫下面兩行，重新啟動她。Windows 詢問防火牆時按「允許」
@@ -32,8 +32,8 @@
   port = 8713
   ```
 
-- [ ] 把 `dist\partnerai-skill.zip` 交給 MUSE，請它照 `INSTALL.md` 安裝。它要電腦位址時，給它 `tailscale ip -4` 的結果
-- [ ] 她開著時請 MUSE 同步，報告的 `pc` 是 `connected`。第一次可能要在 MUSE 按核准
+- [ ] 把 `dist\partnerai-skill.zip` 交給 MUSE，請它照 `INSTALL.md` 安裝。它要電腦位址時，給它 `tailscale ip -4` 的結果。它問 Mac 的位址，沒有要用就說沒有
+- [ ] 她開著時請 MUSE 同步，報告的 `pc` 是 `connected`，電腦上的她會說「MUSE 連上了」。第一次可能要在 MUSE 按核准
 - [ ] 在電腦問「明天有會嗎」，請 MUSE 再同步一次，她會說出行程
 - [ ] 請 MUSE「叫電腦玩一局井字棋」，電腦會先問你，結果會回到 MUSE
 
