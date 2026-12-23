@@ -52,6 +52,11 @@ class Garment(BaseModel):
     part: str
     avoid: str = ""
     alias: str | None = None
+    hem: str | None = None
+    tint: str | None = None
+
+    def is_another_try_of(self, other: "Garment | None") -> bool:
+        return other is not None and (self.of, self.part) == (other.of, other.part)
 
 
 class Job(BaseModel):
@@ -148,28 +153,34 @@ class Queue:
         costume: str,
         avoid: str = "",
         alias: str | None = None,
+        hem: str | None = None,
+        tint: str | None = None,
     ) -> Path:
         """Paint clothes for a finished person. The same name again gives four more paintings."""
         if part not in dressing.PARTS:
             raise ValueError(f"只能選 {' 或 '.join(dressing.PARTS)}")
+        dressing.check_length(part, hem, tint)
         if alias is not None:
             if len(alias) > 20 or not NAME.fullmatch(alias):
                 raise ValueError("穿搭名稱只能用文字、數字、空格、逗號和減號，最長 20 個字")
             dressing.check_name(alias)
-        return self._over(person, name, part, costume, avoid, alias)
+        garment = Garment(of=person, part=part, avoid=avoid, alias=alias, hem=hem, tint=tint)
+        return self._over(name, costume, garment)
 
     def face(self, person: str, feeling: str, words: str = "") -> Path:
         """Four more faces for one feeling. She keeps the old one until he has picked."""
         words = words or load(self.where(person)).drawing.faces.get(feeling, "")
         if not words:
             raise ValueError(f"「{person}」還沒有「{feeling}」，請用英文寫出那是什麼表情")
-        return self._over(person, f"{person} {feeling}", "face", words, "", feeling)
+        garment = Garment(of=person, part="face", alias=feeling)
+        return self._over(f"{person} {feeling}", words, garment)
 
     def hand(self, person: str, shape: str, words: str = "") -> Path:
         """Four pictures of her hand in another shape."""
         hands.view(self.where(person))
         words = words or hands.SHAPES[shape].words
-        return self._over(person, f"{person} {shape}", "hand", words, "", shape)
+        garment = Garment(of=person, part="hand", alias=shape)
+        return self._over(f"{person} {shape}", words, garment)
 
     def hands(self, person: str, other: str) -> list[str]:
         """The hand shapes of another finished body, without painting any."""
@@ -187,14 +198,12 @@ class Queue:
             raise ValueError(f"「{person}」不是做好的角色")
         return base
 
-    def _over(
-        self, person: str, name: str, part: str, costume: str, avoid: str, alias: str | None
-    ) -> Path:
-        base = self._finished(person)
+    def _over(self, name: str, costume: str, garment: Garment) -> Path:
+        base = self._finished(garment.of)
         if (self.folder / name).exists():
             where = self.where(name)
             job = load(where)
-            if not job.garment or (job.garment.of, job.garment.part) != (person, part):
+            if not garment.is_another_try_of(job.garment):
                 raise ValueError(f"「{name}」已經有別的工作")
             job.costume, job.seed, job.choose = costume, job.seed + CANDIDATES, False
             (where / "choices.png").unlink(missing_ok=True)
@@ -202,7 +211,7 @@ class Queue:
             # A maker already running must never see a half-written order as a person.
             where = self._create(name)
             job = Job(costume=costume, seed=int(time.time()) % 100000, drawing=base.drawing)
-        job.garment = Garment(of=person, part=part, avoid=avoid, alias=alias)
+        job.garment = garment
         job.go_to("paint")
         save(where, job)
         return where

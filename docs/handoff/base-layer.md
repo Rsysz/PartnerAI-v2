@@ -58,6 +58,8 @@ npm run character -- pick <名稱> <編號>
 npm run character -- run
 ```
 
+長裙要加 `--hem knee`、`calf` 或 `ankle`，換顏色要加 `--tint`，說明在 [spine-production.md](spine-production.md#衣服)。
+
 先在 `data` 的副本上試，用 `--data <資料夾>` 指定。不要自己執行 `approve` 或 `publish`，那要由使用者看過圖片再決定。
 
 ## 驗收

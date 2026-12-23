@@ -47,7 +47,14 @@ class Artist(Protocol):
         strength: float,
     ) -> Image.Image: ...
     def garment(
-        self, painting: Path, mask: Mask, part: str, costume: str, avoid: str, seed: int
+        self,
+        painting: Path,
+        sketch: Path,
+        mask: Mask,
+        part: str,
+        costume: str,
+        avoid: str,
+        seed: int,
     ) -> bytes: ...
     def depth(self, head: Image.Image) -> bytes: ...
     def normals(self, head: Image.Image) -> bytes: ...

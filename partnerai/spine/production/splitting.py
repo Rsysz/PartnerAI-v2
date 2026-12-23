@@ -116,7 +116,11 @@ def _over(
             work.keep(base, png(high))
         box = accessories.crop(head, size)
         return partial(artist.accessories, base, mask, box, costume, words, garment.avoid), box
-    return partial(artist.garment, base, mask, garment.part, words, garment.avoid), None
+    sketch = base
+    if garment.hem:
+        sketch = work.where / "base.png"
+        work.keep(sketch, png(dressing.lengthened(person, garment.hem, garment.tint)))
+    return partial(artist.garment, base, sketch, mask, garment.part, words, garment.avoid), None
 
 
 def _canvas(person: Path, settings: Document) -> tuple[Path, Image.Image, Box]:

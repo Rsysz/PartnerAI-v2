@@ -48,6 +48,7 @@ UNDER = 26
 FINE = ("hair", "eye", "iris", "lash", "mouth", "brow")  # Fine lines belong here.
 HEAD = (*FINE, "face", "ear")
 """These swing apart and reveal their true shape. Allow just 3 pixels for sampling."""
+NECK = 9
 CRUMB = 60  # Merge smaller isolated pieces into a neighbour.
 INSET = 16  # Keep hidden art inside the silhouette so it stays hidden as parts move.
 CHIN = 3  # The line of the jaw is this wide outside the face that See-through drew.
@@ -656,6 +657,16 @@ def _attached(hidden: Mask, seen: Mask, close: Mask) -> Mask:
     return _touching(hidden & (firm[label] | (close & (joint > 0)[label])), seen)
 
 
+def _without_spurs(hidden: Mask, seen: Mask) -> Mask:
+    neck = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (NECK, NECK))
+    _, label = cv2.connectedComponents(
+        cv2.morphologyEx((seen | hidden).astype(np.uint8), cv2.MORPH_ERODE, neck), connectivity=8
+    )
+    joined = np.unique(label[seen])
+    broad = np.isin(label, joined[joined > 0]).astype(np.uint8)
+    return hidden & ((cv2.dilate(broad, neck) > 0) | _grow(seen))
+
+
 def behind(tone: Tone, layer: Layer, view: View, colour: Field) -> tuple[Field, Field]:
     """Match hidden See-through colours to the visible painting. Use local shifts
     near the seam and the whole part's shift further in so bright reflections
@@ -725,7 +736,8 @@ def _hidden(
     # so only stay near the outline where the part itself forms it.
     beside = _far(seen & (rim <= EDGE)) if head else gap
     hidden &= (rim > np.clip((beside - UNDER) * 0.5, 0, INSET)) & (alpha > 0.98)
-    return _attached(hidden, seen, gap <= deep), gap
+    joined = _attached(hidden, seen, gap <= deep)
+    return (joined if head else _without_spurs(joined, seen)), gap
 
 
 def restore(
@@ -763,7 +775,7 @@ def restore(
         for x, y, r in discs.get(name, ()):
             far = (xs - x) ** 2 + (ys - y) ** 2
             # Keep the painted sleeve cap when See-through already filled the joint.
-            if drawn[i][far <= (r / 2) ** 2].mean() < 0.9:
+            if drawn[i][far <= (r / 2) ** 2].mean() < 0.5:
                 drawn[i] |= far <= r * r
 
     def tones(rim: int = SEAM - 1) -> dict[int, Tone]:

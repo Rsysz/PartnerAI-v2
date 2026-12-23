@@ -282,7 +282,14 @@ class Painter:
         return self._portrait(base, mask, texts, seed, denoise=strength, steps=24)
 
     def garment(
-        self, painting: Path, mask: Mask, part: str, costume: str, avoid: str, seed: int
+        self,
+        painting: Path,
+        sketch: Path,
+        mask: Mask,
+        part: str,
+        costume: str,
+        avoid: str,
+        seed: int,
     ) -> bytes:
         """The whole painting with other clothes inside the mask."""
         stands = json.loads((painting.parent / POSE.name).read_text(encoding="utf-8"))
@@ -290,7 +297,8 @@ class Painter:
         width, height = (max(1, round(n * 0.625 / 8)) * 8 for n in base.size)
         small = (width, height)
         area = Image.fromarray(mask.astype(np.uint8) * 255)
-        self._canvas.upload(png(base.resize(small, Image.Resampling.LANCZOS)), "partnerai_base.png")
+        start = picture(sketch).resize(small, Image.Resampling.LANCZOS)
+        self._canvas.upload(png(start), "partnerai_base.png")
         self._canvas.upload(
             png(area.resize(small, Image.Resampling.BILINEAR)), "partnerai_mask.png"
         )
@@ -299,7 +307,7 @@ class Painter:
         negative += NOT_APOSE + (f", {avoid}" if avoid else "")
         flow = workflow(self._drawing, positive, negative, seed, small)
         _pose(flow, *((0.7, 0.6) if part == "coat" else (0.8, 0.7)))  # sleeves need more freedom
-        _inpaint(flow, denoise=1.0, steps=28)
+        _inpaint(flow, denoise=1.0 if sketch == painting else 0.9, steps=28)
         _enlarge(flow, base.size)
         return png(blend(_image(self._canvas.render(flow)), mask, base))
 

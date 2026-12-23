@@ -6,16 +6,18 @@ from typing import get_args
 
 import cv2
 import numpy as np
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageColor, ImageDraw, ImageFont
 
 from ...core.contracts import Emotion
 from ..build import read, write
 from . import accessories, layers
 from .anatomy import arm_points
-from .painting import Mask
+from .painting import Mask, picture
 
 CLOTHES = {"coat": ("topwear", "handwear_r", "handwear_l"), "skirt": ("bottomwear",)}
 PARTS = (*CLOTHES, "accessories")
+HEMS = {"knee": 0.1, "calf": 0.5, "ankle": 0.85}
+FLARE = 0.25
 GREY = (96, 110, 120)
 """Both light and dark edges show on it."""
 
@@ -82,6 +84,46 @@ def region(person: Path, part: str) -> Mask:
     return coat
 
 
+def lengthened(person: Path, hem: str, tint: str | None) -> Image.Image:
+    image = picture(person / "painting.png")
+    skirt = _visible_skirt(person, image.size)
+    area = region(person, "skirt")
+    colours = np.array(image)
+    longer = _down_to(skirt, _hem_row(person, image.width, hem)) & area
+    if tint is None:
+        colours[longer] = np.median(colours[skirt], axis=0)
+    else:
+        colours[longer | (skirt & area)] = ImageColor.getrgb(tint)[:3]
+    return Image.fromarray(colours)
+
+
+def _visible_skirt(person: Path, size: tuple[int, int]) -> Mask:
+    plan = read(person / "config.json")["assemble"]["plan"]
+    return layers.visible(person, size, plan)("bottomwear")
+
+
+def _hem_row(person: Path, width: int, hem: str) -> float:
+    pose = read(person / "pose.json")
+    knee, ankle = (
+        np.mean([pose["points"][f"{side}_{joint}"][1] for side in "rl"]) * width / pose["width"]
+        for joint in ("knee", "ankle")
+    )
+    return float(knee + HEMS[hem] * (ankle - knee))
+
+
+def _down_to(skirt: Mask, hem: float) -> Mask:
+    widths = skirt.sum(axis=1)
+    row = np.flatnonzero(widths > 0.9 * widths.max())[-1]
+    if hem <= row:
+        raise ValueError("她的裙子本來就比這個長")
+    left, right = np.flatnonzero(skirt[row])[[0, -1]]
+    wider = FLARE * (hem - row)
+    corners = [(left, row), (right, row), (right + wider, hem), (left - wider, hem)]
+    shape = np.zeros(skirt.shape, np.uint8)
+    cv2.fillConvexPoly(shape, np.rint(corners).astype(np.int32), 1)
+    return shape > 0
+
+
 def choices(paths: Sequence[Path], out: Path, box: tuple[int, int, int, int] | None = None) -> None:
     """The paintings side by side, with their numbers."""
     font = ImageFont.load_default(44)
@@ -102,6 +144,18 @@ def choices(paths: Sequence[Path], out: Path, box: tuple[int, int, int, int] | N
 def check_name(alias: str) -> None:
     if alias in get_args(Emotion):
         raise ValueError(f"「{alias}」是表情的名稱，請換一個")
+
+
+def check_length(part: str, hem: str | None, tint: str | None) -> None:
+    if hem and part != "skirt":
+        raise ValueError("只有裙子可以指定長度")
+    if tint and not hem:
+        raise ValueError("要先用 --hem 指定長度，才能指定底色")
+    if tint:
+        try:
+            ImageColor.getrgb(tint)
+        except ValueError:
+            raise ValueError(f"看不懂底色「{tint}」，請寫成 #a02030 這樣") from None
 
 
 def wear(

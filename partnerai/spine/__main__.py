@@ -24,7 +24,7 @@ from ..core.contracts import Emotion
 from .build import read
 from .library import SHEET, Library
 from .motion import GESTURES as DRAWN
-from .production.dressing import PARTS
+from .production.dressing import HEMS, PARTS
 from .production.hands import SHAPES
 from .production.jobs import PERSON, Busy, Queue, load, state, wear
 from .production.judging import Score, judge
@@ -65,7 +65,10 @@ def _new(given: argparse.Namespace, _: Library, queue: Queue) -> None:
 
 
 def _dress(given: argparse.Namespace, _: Library, queue: Queue) -> None:
-    queue.dress(given.person, given.name, given.part, given.costume, given.avoid, given.alias)
+    queue.dress(
+        given.person, given.name, given.part, given.costume, given.avoid, given.alias,
+        given.hem, given.tint,
+    )  # fmt: skip
     print("排好了，接著執行 run。畫好四張以後請你挑一張")
 
 
@@ -349,6 +352,8 @@ def _parser() -> argparse.ArgumentParser:
     dress.add_argument("costume", help="用英文描述整身穿搭，配件只要描述頭飾和耳環")
     dress.add_argument("--avoid", default="", help="不要出現的東西")
     dress.add_argument("--as", dest="alias", help="選單上的名稱，最多 20 個字，同名會取代舊的")
+    dress.add_argument("--hem", choices=HEMS, help="裙子蓋到膝蓋、小腿或腳踝，沒寫就是原本的長度")
+    dress.add_argument("--tint", help="長裙的底色，例如 #a02030，沒寫就用她現在裙子的顏色")
 
     face = commands.add_parser("face", help="替做好的角色多畫一種表情，或重畫一種")
     face.add_argument("person", help="做好的角色")

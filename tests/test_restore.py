@@ -19,6 +19,7 @@ from partnerai.spine.production.restore import (
     Pixels,
     _skin,
     _touching,
+    _without_spurs,
     correct,
     flat,
     read_run,
@@ -129,6 +130,21 @@ def test_a_joint_is_filled_only_where_nothing_was_drawn() -> None:
     parts, _, _ = sleeve(drawn=112, discs=disc)
     arm = whole(parts["handwear_r"])
     assert arm[100, 130, 3] and arm[140, 130, 3]
+
+
+def test_a_sleeve_cap_drawn_past_the_joint_gets_no_disc() -> None:
+    parts, _, _ = sleeve(drawn=134, discs={"handwear_r": [(130, 120, 30)]})
+    assert not whole(parts["handwear_r"])[:97, 112:, 3].any()
+
+
+def test_hidden_cloth_hanging_by_a_point_is_dropped() -> None:
+    seen, hidden = np.zeros((2, 80, 80), bool)
+    seen[20:60, 10:40] = True
+    hidden[25:55, 40:52] = True
+    spur = np.fromfunction(lambda y, x: (x - 52 >= abs(y - 40)) & (x < 60), (80, 80))
+    kept = _without_spurs(hidden | spur, seen)
+    assert kept[29:51, 40:52].all()
+    assert not kept[:, 56:].any()
 
 
 def test_hair_and_face_do_not_get_a_deep_strip() -> None:
