@@ -265,3 +265,45 @@ def test_the_back_of_the_hand_shows_unless_the_hand_is_raised() -> None:
         (0, 1), (0.4, 1), (0.5, 0.25), (0.6, 1), (2.4, 1), (2.5, 0.25), (2.6, 1), (3, 1),
     ]  # fmt: skip
     assert "scaley" not in rig["animations"]["touch"]["bones"].get("sleeve_r2", {})
+
+
+def test_a_hand_on_its_way_to_her_body_stays_in_sight_and_beside_her_hip() -> None:
+    names = [
+        "hair",
+        "hand_r",
+        "hand_r_shape",
+        "forearm_r",
+        "upperarm_r",
+        "thigh_r",
+        "bottomwear",
+        "topwear",
+        "face",
+    ]
+    rig: Document = {
+        "bones": [
+            {"name": "hip"},
+            {"name": "chest", "parent": "hip", "y": 25},
+            {"name": "eye_r", "parent": "chest", "x": -3, "y": 30},
+            {"name": "head_aim", "parent": "hip"},
+            {"name": "sleeve_r0", "parent": "hip", "x": -8, "y": 40, "rotation": -90},
+            {"name": "sleeve_r1", "parent": "sleeve_r0", "x": 20},
+            {"name": "sleeve_r2", "parent": "sleeve_r1", "x": 15, "length": 10},
+        ],
+        "skins": [{"name": "default", "attachments": {}}],
+        "slots": [{"name": name} for name in names],
+    }
+    book: dict[str, Gesture] = {
+        "touch": {"hand_r": [(0, None), (1, "heart"), (2, "belly"), (3, None)]},
+        "wave": {"hand_r": [(0, None), (1, "hail"), (3, None)]},
+    }
+    assert gestures(rig, 100, book) == ["touch", "wave"]
+    # Over the skirt and the legs, and still under the top.
+    assert [slot["name"] for slot in rig["slots"]] == [
+        "hair", "thigh_r", "bottomwear", "hand_r", "hand_r_shape", "forearm_r", "upperarm_r",
+        "topwear", "face",
+    ]  # fmt: skip
+    # The forearm looks short halfway up and halfway down, and is as long as ever in between.
+    fore = {name: rig["animations"][name]["bones"]["sleeve_r1"] for name in book}
+    keys = {k.get("time", 0): k["value"] for k in fore["touch"]["scalex"]}
+    assert keys == {0: 1, 0.5: 0.6, 1: 1, 2: 1, 2.5: 0.6, 3: 1}
+    assert "scalex" not in fore["wave"]

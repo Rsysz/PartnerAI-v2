@@ -26,6 +26,8 @@ LATER = 0.045
 """Seconds from one finger to the next."""
 DRAWN = {"peace", "point", "thumb", "ok"}
 """Shapes that fingers cannot bend into. Without the picture there is no such gesture."""
+SWING = 0.4
+"""How much shorter the forearm looks on its way in front of her."""
 GLANCE = 0.2
 FLIP = 0.1
 """Seconds. A shape shown for less than the first is left out, and turning takes twice this."""
@@ -180,6 +182,9 @@ def score(
                 add(f"sleeve_{side}0", "rotate", Curve(zip(times, _short_way(upper), strict=True)))
                 add(f"sleeve_{side}1", "rotate", Curve(zip(times, fore, strict=True)))
                 add(f"sleeve_{side}0", "scalex", Curve(zip(times, short, strict=True)).times(-1))
+                if swing := _swing(keys):
+                    turn = made[f"sleeve_{side}1"]["rotate"]
+                    _shorten(add, bones[f"sleeve_{side}1"], swing, turn, unit)
             continue
         curve = Curve(keys)
         if part.startswith("fingers"):
@@ -218,6 +223,21 @@ def score(
         else:
             raise ValueError(f"動作書裡沒有這個聲部：{part}")
     return made
+
+
+def _swing(keys: list[tuple[float, str | Target | None]]) -> Curve | None:
+    """Between hanging down and a place in front of her the forearm points at the viewer for a
+    moment, and so the hand passes beside the hip and not low across the skirt."""
+
+    def low(where: str | Target | None) -> bool:
+        return where is not None and (REACH[where] if isinstance(where, str) else where)[4] == "low"
+
+    points: list[Point] = [(keys[0][0], 0.0)]
+    for (t, a), (u, b) in pairwise(keys):
+        if (a is None and low(b)) or (b is None and low(a)):
+            points.append(((t + u) / 2, SWING))
+        points.append((u, 0.0))
+    return Curve(points) if any(v for _, v in points) else None
 
 
 def _short_way(turns: Iterable[float]) -> list[float]:
@@ -328,6 +348,20 @@ def _other(hand: str, keys: list[tuple[float, str]], first: int) -> dict[str, Do
     }  # fmt: skip
 
 
+def _over_skirt(slots: list[Document]) -> None:
+    """Hanging arms belong in front of the legs and the skirt, still behind the top. Otherwise a
+    hand on its way to the body goes behind the skirt and jumps out."""
+    names = [slot["name"] for slot in slots]
+    if not {"bottomwear", "topwear"} <= set(names):
+        return
+    after = slots[names.index("bottomwear")]
+    arms = [slot for slot in slots[: names.index("bottomwear")]
+            if slot["name"].startswith(("hand_", "forearm_", "upperarm_"))]  # fmt: skip
+    slots[:] = [slot for slot in slots if slot not in arms]
+    at = slots.index(after) + 1
+    slots[at:at] = arms
+
+
 def _front(keys: list[tuple[float, str]], slots: list[str]) -> list[Document]:
     """Bring hands and forearms forward. Keep shoulders behind the clothes."""
     rows = []
@@ -356,6 +390,7 @@ def gestures(skeleton: Document, unit: float, book: dict[str, Gesture] = BOOK) -
     for name in ("sleeve_r1", "sleeve_r2", "sleeve_l1", "sleeve_l2"):
         if name in bones:
             bones[name]["inherit"] = "noScale"
+    _over_skirt(skeleton["slots"])
     places = dict(zip(bones, _place(skeleton["bones"]), strict=True))
     hands = next(some for some in skeleton["skins"] if some["name"] == "default")["attachments"]
     # What each hand shows at rest: its back once that is painted, else the open palm.
