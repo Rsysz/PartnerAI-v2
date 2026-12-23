@@ -1,5 +1,3 @@
-"""C1 and C2 · Work through the queue until every job is finished or needs somebody."""
-
 import sys
 import time
 from collections.abc import Callable
@@ -7,7 +5,7 @@ from contextlib import nullcontext
 from pathlib import Path
 
 from . import rigging, splitting
-from .jobs import CANDIDATES, TRIES, Job, Queue, load
+from .jobs import NEW_SEEDS_FOR_A_PERSON, PAINTINGS_TO_CHOOSE_FROM, Job, Queue, load
 from .stops import Blocked, Stopped
 from .work import Work
 
@@ -27,9 +25,8 @@ STEPS: dict[str, Callable[[Work], None]] = {
     "pack": rigging.pack,
     "wear": splitting.put_on,
 }
-PAINTS = ("paint", "finish", "full", "head", "measure", "faces")
-"""These need the graphics card, the others only the processor."""
-WORDS = {
+NEED_THE_GRAPHICS_CARD = ("paint", "finish", "full", "head", "measure", "faces")
+STEP_NAMES = {
     "paint": "畫圖",
     "finish": "細修和畫頭",
     "full": "拆全身",
@@ -45,19 +42,19 @@ WORDS = {
     "pack": "排貼圖",
     "wear": "交給她穿",
 }
-SETTINGS = ("CONFIG_", "ASSEMBLE_ALT_")
-"""What rig-c says when the settings are wrong. Another painting would not help."""
+WRONG_SETTINGS = ("CONFIG_", "ASSEMBLE_ALT_")
 
 
 def run(
     queue: Queue, start: Callable[[Path], Work], review: Callable[[Path], str], batch: str = ""
 ) -> list[dict[str, str]]:
-    """Check the queue again after each job. He may have picked a picture or ordered more."""
     made: dict[Path, Job] = {}
     if batch:
         for where in queue.jobs():
             job = load(where)
-            if job.batch == batch and (job.done or job.choose or job.tries >= TRIES):
+            if job.batch == batch and (
+                job.done or job.choose or job.tries >= NEW_SEEDS_FOR_A_PERSON
+            ):
                 made[where] = job
     while waiting := [w for w in queue.waiting() if load(w) != made.get(w)]:
         where = waiting[0]
@@ -78,30 +75,28 @@ def _result(name: str, job: Job) -> dict[str, str]:
         return {"name": name, "state": "choose"}
     again = (
         "先執行 npm run character -- retry，再叫我繼續做"
-        if job.tries >= TRIES
+        if job.tries >= NEW_SEEDS_FOR_A_PERSON
         else "處理好再叫我繼續做"
     )
     return {"name": name, "state": "stuck", "problem": f"{job.error[:250]}。{again}"}
 
 
 def make(work: Work, review: Callable[[Path], str] | None = None) -> bool:
-    """False when it stopped before the end. The job says why, and what to do is up to the user."""
     where = work.where
     while not (job := work.job).done:
         if job.choose or work.stop():
             return False
         step = job.step
         number = job.steps.index(step) + 1
-        work.place = f"{where.name}：{WORDS[step]}（{number}/{len(job.steps)}）"
-        paints = step in PAINTS and (step != "faces" or bool(job.drawing.faces))
+        work.place = f"{where.name}：{STEP_NAMES[step]}（{number}/{len(job.steps)}）"
+        paints = step in NEED_THE_GRAPHICS_CARD and (step != "faces" or bool(job.drawing.faces))
         try:
-            with work.tools.studio.open(work.waits) if paints else nullcontext():
+            with work.tools.studio.open(work.wait_for_the_card) if paints else nullcontext():
                 if work.stop() or work.changed():
                     return False
                 work.tell(work.place)
                 began = time.monotonic()
                 STEPS[step](work)
-                # A shutdown while drawing the review must leave the person in the queue.
                 if step == "pack" and review and not work.changed():
                     work.go_on()
                     work.tell(f"{where.name}：建版本、畫姿勢")
@@ -118,14 +113,16 @@ def make(work: Work, review: Callable[[Path], str] | None = None) -> bool:
             problem = f"{step}：{err if known else repr(err)}"[:500]
             print(f"{where.name}：{problem}", file=sys.stderr)
             job.error, job.failed = problem, step
-            # A garment has its painting chosen by the user, and nothing outside this program
-            # gets better with another painting. Everything finished stays.
             stays = job.garment or isinstance(err, Blocked | OSError)
-            if stays or any(word in problem for word in SETTINGS):
+            if stays or any(word in problem for word in WRONG_SETTINGS):
                 work.save()
                 return False
-            job.tries, job.seed, job.step = job.tries + 1, job.seed + CANDIDATES, job.steps[0]
-            if not work.save() or job.tries >= TRIES:
+            job.tries, job.seed, job.step = (
+                job.tries + 1,
+                job.seed + PAINTINGS_TO_CHOOSE_FROM,
+                job.steps[0],
+            )
+            if not work.save() or job.tries >= NEW_SEEDS_FOR_A_PERSON:
                 return False
             continue
         print(f"{where.name}：{step} 好了，{time.monotonic() - began:.0f} 秒", flush=True)

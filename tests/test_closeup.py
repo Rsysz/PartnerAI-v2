@@ -1,5 +1,3 @@
-"""C1 and C2 · The large layers of the head: cleaned, and in the place of the small ones."""
-
 import json
 from pathlib import Path
 
@@ -15,7 +13,6 @@ from partnerai.spine.weights import Document, _place
 
 SIDE = 400
 SKIN, SHADOW, HAIR, LINE = (190, 205, 235), (120, 130, 170), (60, 30, 35), (40, 40, 90)
-"""BGR"""
 
 
 def shape(draw: str, *where: object) -> np.ndarray:
@@ -29,8 +26,6 @@ def flat(colour: tuple[int, int, int]) -> np.ndarray:
 
 
 def head() -> tuple[np.ndarray, dict[str, cleaning.Art]]:
-    """A painting of a face below a fringe, and layers with the usual faults: a shadow on the
-    forehead and the neck, pale hair behind, and a lock on the right that no layer has."""
     face = shape("ellipse", (200, 190), (90, 120), 0, 0, 360)
     neck = shape("rectangle", (165, 280), (235, 380))
     back = shape("rectangle", (90, 100), (310, 330))
@@ -59,9 +54,9 @@ def head() -> tuple[np.ndarray, dict[str, cleaning.Art]]:
 
 def test_the_skin_has_no_shadows_and_keeps_its_outline() -> None:
     painting, raw = head()
-    made = cleaning.clean(painting, raw)
+    made = cleaning.clean_layers(painting, raw)
     skin = made["face"][0]
-    for row in (90, 120, 160, 230):  # below the fringe, at its edge and where it always showed
+    for row in (90, 120, 160, 230):
         np.testing.assert_allclose(skin[row, 200], SKIN, atol=6)
     jaw = np.flatnonzero(raw["face"][1][:, 200])[-1]
     assert skin[jaw - 1, 200].sum() < sum(SKIN) * 0.6, "the drawn line of the chin"
@@ -70,7 +65,7 @@ def test_the_skin_has_no_shadows_and_keeps_its_outline() -> None:
 
 def test_forgotten_hair_belongs_to_the_hair_in_front() -> None:
     painting, raw = head()
-    colour, alpha = cleaning.clean(painting, raw)["hair_front"]
+    colour, alpha = cleaning.clean_layers(painting, raw)["hair_front"]
     assert raw["hair_front"][1][200, 325] == 0 and alpha[200, 325] > 0.95
     np.testing.assert_allclose(colour[200, 325], HAIR, atol=8)
     assert alpha[200, 200] == 0 and alpha[350, 325] == 0
@@ -78,13 +73,12 @@ def test_forgotten_hair_belongs_to_the_hair_in_front() -> None:
 
 def test_hair_behind_the_neck_continues_what_shows_and_gets_dark() -> None:
     painting, raw = head()
-    colour = cleaning.clean(painting, raw)["hair_back"][0]
+    colour = cleaning.clean_layers(painting, raw)["hair_back"][0]
     np.testing.assert_allclose(colour[250, 97], (200, 90, 90), atol=8)
     assert colour[200, 200].sum() < 0.75 * 380
 
 
 def test_the_whole_face_may_be_repainted_although_hair_lies_behind_it(tmp_path: Path) -> None:
-    """When the hair at the back came from the same run, the mask was empty and no face changed."""
     (tmp_path / "parts").mkdir()
     layers = []
     for tag, box in (("back hair", (0, 0, 80, 80)), ("face", (20, 20, 60, 70)),
@@ -105,10 +99,10 @@ def test_a_lid_that_closes_takes_no_skin_along() -> None:
     painting, raw = head()
     lash = shape("rectangle", (140, 170), (180, 176))
     colour = flat(LINE)
-    colour[174:] = (180, 196, 228)  # the skin at the edge of the drawn line
+    colour[174:] = (180, 196, 228)
     raw["lash_r"] = colour, lash
     painting = painting + (colour - painting) * lash[..., None]
-    made = cleaning.clean(painting, raw)
+    made = cleaning.clean_layers(painting, raw)
     (skin, _), (ink, alpha) = made["face"], made["lash_r"]
     assert alpha[172, 145] > 0.95 and alpha[175, 145] < 0.25
     seen = skin + (ink - skin) * alpha[..., None]
@@ -117,13 +111,13 @@ def test_a_lid_that_closes_takes_no_skin_along() -> None:
 
 def test_every_face_has_the_same_skin_and_nose_and_its_own_blush() -> None:
     usual, other = flat(SKIN), flat(SKIN) * (0.9, 1, 1.02)
-    usual[208:212, 198:203] = 255  # the light on the tip of the nose
+    usual[208:212, 198:203] = 255
     other[205:214, 190:200] = 90
     other[190:230, 270:290] = (150, 150, 240)
     face, eyes = shape("ellipse", (200, 200), (130, 170), 0, 0, 360), {}
     for side, x in (("r", 150), ("l", 250)):
         eyes[f"iris_{side}"] = flat(LINE), shape("rectangle", (x - 9, 171), (x + 9, 189))
-    made = cleaning.alike(
+    made = cleaning.match_usual_face(
         {"face": (other.astype(np.float32), face)},
         {"face": (usual, face), **eyes, "hair_front": (usual, 0 * face)},
     )["face"][0]
@@ -134,21 +128,20 @@ def test_every_face_has_the_same_skin_and_nose_and_its_own_blush() -> None:
 
 def test_the_neck_goes_on_behind_the_jaw() -> None:
     painting, raw = head()
-    alpha = cleaning.clean(painting, raw)["neck"][1]
+    alpha = cleaning.clean_layers(painting, raw)["neck"][1]
     assert raw["neck"][1][240, 200] == 0 and alpha[240, 200] == 1
     assert alpha[240, 150] == 0 and alpha[200, 200] == 0
 
 
 def test_the_collar_loses_the_outline_of_the_hair(tmp_path: Path) -> None:
-    """The layer starts at 10, 20 in the figure, and the square of the head at 30, 30."""
     art = np.zeros((90, 100, 4), np.uint8)
-    art[40:, 20:80] = 255  # the collar and the shoulders
-    art[25:40, 30:32] = 200  # a thin line above the collar
-    art[70:, 5:10] = 90  # part of a shoulder that the run on the head does not see
+    art[40:, 20:80] = 255
+    art[25:40, 30:32] = 200
+    art[70:, 5:10] = 90
     path = tmp_path / "上衣.png"
     cv2.imencode(".png", art)[1].tofile(str(path))
     large = np.zeros((SIDE, SIDE), np.float32)
-    large[150:, :300] = 1  # the same collar four times as large
+    large[150:, :300] = 1
     cleaning.without_scraps(path, (10, 20), large, (30, 30, 130, 130), line=85)
     made = cv2.imdecode(np.fromfile(str(path), np.uint8), cv2.IMREAD_UNCHANGED)
     assert not made[25:40, 30:32].any()
@@ -190,13 +183,11 @@ def test_the_large_pictures_take_the_place_of_the_small_ones(tmp_path: Path) -> 
     where, stage = project(tmp_path)
     skeleton = compiled()
     closeup.add(where, skeleton, stage)
-    # The brow was missing in the figure. The hair of another face is that of the usual one.
     assert [slot["name"] for slot in skeleton["slots"]] == ["face", "brow_r", "hair_front"]
     skin = skeleton["skins"][0]["attachments"]
     assert set(skin["face"]) == {"face", "happy_face"} and set(skin["hair_front"]) == {"hair_front"}
     item, bone = skin["face"]["face"], _place(skeleton["bones"])[1]
     assert (item["width"], item["height"]) == pytest.approx((20.4, 20.4))
-    # The middle of the square in the painting, in the coordinates of the rig.
     assert bone.outside(item["x"], item["y"]) == pytest.approx((0, 160), abs=0.06)
     assert item["rotation"] == pytest.approx(-7)
 
@@ -219,10 +210,10 @@ def test_a_person_without_large_layers_stays_as_she_is(tmp_path: Path) -> None:
 
 
 def test_a_full_side_goes_on_below(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(texture, "WIDE", 120)
+    monkeypatch.setattr(texture, "TEXTURE_SIDE", 120)
     (tmp_path / "skeleton.atlas").write_text(ATLAS, encoding="utf-8")
     Image.new("RGBA", (60, 50), "teal").save(tmp_path / "skeleton.png")
-    atlas = texture.pack(
+    atlas = texture.add_pictures(
         {name: Image.new("RGBA", (36, 30), "red") for name in ("a", "b", "c", "d")}, tmp_path
     )
     lines = atlas.splitlines()

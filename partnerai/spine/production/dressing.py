@@ -1,5 +1,3 @@
-"""C1 · Paints other clothes over a finished person and hands them over to put on and take off."""
-
 from collections.abc import Sequence
 from pathlib import Path
 from typing import get_args
@@ -16,27 +14,23 @@ from .painting import Mask, picture
 
 CLOTHES = {"coat": ("topwear", "handwear_r", "handwear_l"), "skirt": ("bottomwear",)}
 PARTS = (*CLOTHES, "accessories")
-HEMS = {"knee": 0.1, "calf": 0.5, "ankle": 0.85}
+HEM_ON_THE_SHIN = {"knee": 0.1, "calf": 0.5, "ankle": 0.85}
 FLARE = 0.25
-GREY = (96, 110, 120)
-"""Both light and dark edges show on it."""
+SHOWS_EVERY_EDGE = (96, 110, 120)
 
 
-def region(person: Path, part: str) -> Mask:
-    """Where the clothes or accessories may be painted, in painting pixels. For accessories the
-    painting may have more rows on top."""
+def paintable_region(person: Path, part: str) -> Mask:
     if not (person / "layers/clean/layers.json").exists():
         raise ValueError(f"「{person.name}」還沒校正圖層，請先執行 redo {person.name} touchup")
     with Image.open(person / "painting.png") as image:
         w, h = image.size
     config = read(person / "config.json")
     plan = config["assemble"]["plan"]
-    visible = layers.visible(person, (w, h), plan)
+    visible = layers.visible_parts(person, (w, h), plan)
     if part == "accessories":
         head = config["seethrough"]["head_box"]
         return accessories.mask(head, visible("ear_r"), visible("ear_l"))
 
-    # Lengths are in half shoulder widths.
     pose = read(person / "pose.json")
     points = {name: np.array(at) * w / pose["width"] for name, at in pose["points"].items()}
     unit = float(np.linalg.norm(points["l_shoulder"] - points["r_shoulder"]) / 2)
@@ -66,14 +60,11 @@ def region(person: Path, part: str) -> Mask:
             elbow + 0.75 * normal,
         ]  # fmt: skip
         cv2.fillConvexPoly(mask, np.rint(sleeve).astype(np.int32), 1)
-        # The cuff ends square to the forearm.
         past = (x - wrist[0]) * dx + (y - wrist[1]) * dy
         mask[(past >= 0) & (abs(x - wrist[0]) < 1.8 * unit)] = 0
-    # From the waist the hem widens down to the hips and leaves the hands free.
     hip = (points["l_hip"][1] + points["r_hip"][1]) / 2
     start = waist[0] if waist.size else hip - 2.5 * unit
     hem_area = (y >= start) & (y <= hip) & (abs(x - cx) <= unit + 0.3 * (y - start)) & ~arms
-    # The face and the V of the collar stay.
     collar = np.clip(0.5 * unit - (y - neck) * 0.8, 0, 0.5 * unit)
     coat: Mask = (
         ((mask > 0) | hem_area)
@@ -87,7 +78,7 @@ def region(person: Path, part: str) -> Mask:
 def lengthened(person: Path, hem: str, tint: str | None) -> Image.Image:
     image = picture(person / "painting.png")
     skirt = _visible_skirt(person, image.size)
-    area = region(person, "skirt")
+    area = paintable_region(person, "skirt")
     colours = np.array(image)
     longer = _down_to(skirt, _hem_row(person, image.width, hem)) & area
     if tint is None:
@@ -99,7 +90,7 @@ def lengthened(person: Path, hem: str, tint: str | None) -> Image.Image:
 
 def _visible_skirt(person: Path, size: tuple[int, int]) -> Mask:
     plan = read(person / "config.json")["assemble"]["plan"]
-    return layers.visible(person, size, plan)("bottomwear")
+    return layers.visible_parts(person, size, plan)("bottomwear")
 
 
 def _hem_row(person: Path, width: int, hem: str) -> float:
@@ -108,7 +99,7 @@ def _hem_row(person: Path, width: int, hem: str) -> float:
         np.mean([pose["points"][f"{side}_{joint}"][1] for side in "rl"]) * width / pose["width"]
         for joint in ("knee", "ankle")
     )
-    return float(knee + HEMS[hem] * (ankle - knee))
+    return float(knee + HEM_ON_THE_SHIN[hem] * (ankle - knee))
 
 
 def _down_to(skirt: Mask, hem: float) -> Mask:
@@ -125,7 +116,6 @@ def _down_to(skirt: Mask, hem: float) -> Mask:
 
 
 def choices(paths: Sequence[Path], out: Path, box: tuple[int, int, int, int] | None = None) -> None:
-    """The paintings side by side, with their numbers."""
     font = ImageFont.load_default(44)
     with Image.open(paths[0]) as image:
         width = 840 if box else round(image.width * 840 / image.height)
@@ -133,7 +123,7 @@ def choices(paths: Sequence[Path], out: Path, box: tuple[int, int, int, int] | N
     pen = ImageDraw.Draw(sheet)
     for i, path in enumerate(paths):
         with Image.open(path) as image:
-            whole = Image.new("RGB", image.size, GREY)
+            whole = Image.new("RGB", image.size, SHOWS_EVERY_EDGE)
             whole.paste(image, mask=image if image.mode == "RGBA" else None)
             cell = whole.resize((width, 840), Image.Resampling.LANCZOS, box=box)
             sheet.paste(cell, (i * width, 60))
@@ -161,7 +151,6 @@ def check_length(part: str, hem: str | None, tint: str | None) -> None:
 def wear(
     person: Path, garment: Path, alias: str, parts: Sequence[str] | None = None, *, part: str = ""
 ) -> None:
-    """Enter the parts of another painting in the settings of the person."""
     config = read(person / "config.json")
     check_name(alias)
     for needed in ("painting.png", "layers/full/layers.json"):

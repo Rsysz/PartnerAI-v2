@@ -1,5 +1,3 @@
-"""The desktop reads the same schemas and the same samples: see desktop/tests/protocol.test.ts."""
-
 import json
 
 import pytest

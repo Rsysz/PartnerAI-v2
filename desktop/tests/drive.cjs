@@ -1,10 +1,3 @@
-/**
- * Runs the real program for tests/test_desktop.py: `electron drive.cjs <scenario> <data folder>`.
- *
- * Its windows are really open, because hidden ones are drawn late. But they are transparent, never
- * take the focus and let the mouse through, so they disturb nobody at this computer. Its sound is
- * muted, and its microphone is the file said.wav.
- */
 const childProcess = require('node:child_process');
 const {EventEmitter} = require('node:events');
 const Module = require('node:module');
@@ -17,7 +10,6 @@ const LIMIT = 100_000;
 const [scenario, data] = process.argv.slice(2);
 
 if (scenario === 'window') {
-  // Another program, which she may look at.
   app.setPath('userData', join(data, 'other'));
   app.whenReady().then(() => new BrowserWindow({
     width: 480, height: 320, focusable: false, skipTaskbar: true, title: 'PartnerAI test',
@@ -40,11 +32,7 @@ async function until(what, test, limit = 30_000) {
   throw new Error(`waited in vain for ${what}`);
 }
 
-// ── What the program gets instead of the real desktop ──
-
-/** Every start of Python. */
 const children = [];
-/** What her window was told and what it said, oldest first. */
 const sent = [], heard = [];
 const cursor = {x: 1000, y: 700};
 const keys = new Map();
@@ -73,7 +61,7 @@ function quiet(options) {
   if (options.show !== false) window.show();
   return window;
 }
-Object.setPrototypeOf(quiet, BrowserWindow); // for getAllWindows
+Object.setPrototypeOf(quiet, BrowserWindow);
 
 const desktop = Object.create(electron, Object.getOwnPropertyDescriptors({
   BrowserWindow: quiet,
@@ -95,8 +83,6 @@ childProcess.spawn = (...command) => {
 };
 ipcMain.on('window', (_event, message) => heard.push(message));
 
-// ── What a scenario can do ──
-
 const page = (name) => BrowserWindow.getAllWindows()
   .find((window) => window.webContents.getURL().includes(`/${name}.html`));
 const inside = (window, code) => window.webContents.executeJavaScript(code);
@@ -108,9 +94,7 @@ performance.now = () => clock() + skipped;
 const program = {
   data, children, sent, heard, cursor, keys, tray, wait, until, inside,
 
-  /** Her walks and visits are minutes apart. Everything else keeps the real time. */
   later: (minutes) => void (skipped += minutes * 60_000),
-  /** As if Python had said it. */
   python: (message) => void children.at(-1).stdout.emit('data',
     `${JSON.stringify({schema_version: 1, ...message})}\n`),
 
@@ -120,12 +104,9 @@ const program = {
   get chat() {
     return page('chat');
   },
-  /** The version that her window shows. */
   get version() {
     return heard.findLast(({type}) => type === 'loaded')?.abilities.version;
   },
-
-  // The chat
 
   lines: () => inside(page('chat'),
     "[...document.querySelectorAll('#log p')].map((line) => [line.className, line.textContent])"),
@@ -135,7 +116,6 @@ const program = {
     box.value = ${JSON.stringify(text)};
     box.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', bubbles: true}));
   }`),
-  /** Until she has finished. Returns the new lines. */
   async talk(text) {
     const before = (await program.lines()).length;
     await program.write(text);
@@ -146,13 +126,10 @@ const program = {
     });
   },
 
-  // The menu
-
   menu() {
     tray.emit('right-click');
     return opened;
   },
-  /** The menu that opens by itself after this. */
   popup(act) {
     act();
     opened = null;
@@ -168,13 +145,9 @@ const program = {
     return item;
   },
   choose: (...labels) => program.entry(...labels).click(),
-  /** The checked entries below one entry. */
   checked: (...labels) => program.entry(...labels).submenu.items
     .filter(({checked}) => checked).map(({label}) => label),
 
-  // The character
-
-  /** `type` is Moved, Pressed, Released or Wheel. The coordinates are those of her window. */
   async mouse(type, x, y, more = {}) {
     const tools = page('pet').webContents.debugger;
     if (!tools.isAttached()) tools.attach();
@@ -187,21 +160,18 @@ const program = {
     await program.mouse('Pressed', x, y, {button, clickCount: 1});
     await program.mouse('Released', x, y, {button, clickCount: 1});
   },
-  /** The middle of her soles on the screen. */
   foot() {
     const {x, y, width, height} = page('pet').getBounds();
     return {x: x + width / 2, y: y + height};
   },
-  /** What her window shows: the colour of a point, in the coordinates of the window. */
   async picture() {
     const window = page('pet'), {width, height} = window.getBounds();
     const take = () => window.webContents.capturePage(undefined, {stayHidden: true});
-    await take(); // it is one frame behind
+    await take();
     await wait(100);
     const image = (await take()).resize({width, height}), pixels = image.toBitmap({scaleFactor: 1});
     return {width, height, at: (x, y) => pixels.subarray((y * width + x) * 4, (y * width + x) * 4 + 4)};
   },
-  /** The first and the last column that she covers between two heights, from 0 (soles) to 1. */
   async outline(low = 0.45, high = 0.75, tall = 480) {
     const {width, height, at} = await program.picture();
     const covered = [];
@@ -216,14 +186,10 @@ const program = {
     return {left: covered[0], right: covered.at(-1), width, height};
   },
 
-  // Other programs
-
-  /** The same program a second time. Returns its exit code. */
   again: (...words) => new Promise((resolve) => {
     spawn(process.execPath, [ROOT, ...words], {stdio: 'ignore'}).on('exit', resolve);
   }),
   other: () => spawn(process.execPath, [__filename, 'window', data], {stdio: 'ignore'}),
-  /** A command of `python -m partnerai.spine`. Returns its exit code. */
   character: (...words) => new Promise((resolve) => {
     const python = join(ROOT, '.venv/Scripts/python.exe');
     spawn(python, ['-X', 'utf8', '-m', 'partnerai.spine', ...words], {cwd: ROOT, stdio: 'ignore'})

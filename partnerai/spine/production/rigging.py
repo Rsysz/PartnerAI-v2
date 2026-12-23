@@ -1,6 +1,3 @@
-"""C2 · From the corrected layers to a compiled skeleton. rig-c does the work, and here is asked
-for less when it refuses something."""
-
 import copy
 import hashlib
 import json
@@ -8,9 +5,25 @@ import re
 import shutil
 import sys
 
-from ..build import CHEST, COMPILED, FILES, PACKED
-from .anatomy import arm_joints, body, bust_points, keypoints, leg_joints, limbs, rims
-from .rigc import CLOTH, NO_BUST, SECTIONS, fails, lift, slight, tail
+from ..build import COMPILED, FILES, MEASURED_CHEST, PACKED
+from .anatomy import (
+    arm_joints,
+    bust_points,
+    joint_outlines,
+    keypoints,
+    leg_joints,
+    set_up_body,
+    set_up_limbs,
+)
+from .rigc import (
+    CLOTH_SETTINGS,
+    PROPOSED_SECTIONS,
+    SAYS_NO_TOP,
+    failures,
+    gap_is_invisible,
+    raise_amplitudes,
+    tail,
+)
 from .stops import Blocked
 from .work import MADE, Work
 
@@ -18,43 +31,39 @@ RIG = "work/rig"
 PAINTING = ("--source", "painting.png")
 LAYERS = (*PAINTING, "--full", "layers/clean")
 MADE_BY_RIGC = FILES[:3]
-PAGE = 4096
-"""Every graphics card takes a texture of this size. rig-c alone begins a second page at 2048."""
+TEXTURE_SIDE = 4096
 
 
 def assemble(work: Work) -> None:
-    if _unchanged(work):  # her bones too, which the next step would measure
+    if _unchanged(work):
         return
-    # With the bones of an earlier round rig-c would cut the limbs before they are measured.
-    work.config = {key: value for key, value in work.config.items() if key not in SECTIONS}
+    work.config = {key: value for key, value in work.config.items() if key not in PROPOSED_SECTIONS}
     work.corrected()
     said = work.rig("assemble", *LAYERS, "--config", MADE, "--out", "work")
     if "FAIL" in said or not (work.where / RIG / "parts.json").exists():
-        raise RuntimeError(f"組不起來：{fails(said)}")
+        raise RuntimeError(f"組不起來：{failures(said)}")
 
 
 def propose(work: Work) -> None:
-    """Bones, cloth and physics."""
     if _unchanged(work):
         return
     rig, pose = work.where / RIG, work.read("pose.json")
-    settings = {key: value for key, value in work.config.items() if key not in SECTIONS}
-    settings["cloth"] = copy.deepcopy(CLOTH)
+    settings = {key: value for key, value in work.config.items() if key not in PROPOSED_SECTIONS}
+    settings["cloth"] = copy.deepcopy(CLOTH_SETTINGS)
     work.config = settings
-    # The first time only to see where rig-c puts the hip.
-    _ask(work, "--no-bust", NO_BUST)
+    _ask(work, "--no-bust", SAYS_NO_TOP)
     bones = work.read("work/proposal.json")["bones"]
     waist = next(bone["at"][1] for bone in bones if bone.get("name") == "hip")
     arms, legs = arm_joints(rig, pose), leg_joints(rig, waist, pose)
     bust = bust_points(rig, pose)
     if bust:
         work.write("bust.json", {side: bust[side] for side in ("apex_r", "apex_l")})
-    for _ in range(len(CLOTH) + 4):
+    for _ in range(len(CLOTH_SETTINGS) + 4):
         work.config = settings
         work.write("keypoints.json", keypoints(rig, arms | legs))
         said = _ask(
             work, "--cloth", MADE, *(["--keypoints", "keypoints.json"] if arms or legs else []),
-            *(["--bust-landmarks", "bust.json"] if bust else ["--no-bust", NO_BUST]),
+            *(["--bust-landmarks", "bust.json"] if bust else ["--no-bust", SAYS_NO_TOP]),
         )  # fmt: skip
         refused = re.search(r'PROPOSE_CLOTH_DRAFTED: config\.cloth\."([^"]+)"', said)
         if refused:
@@ -71,18 +80,18 @@ def propose(work: Work) -> None:
         else:
             break
     if "FAIL" in said:
-        raise RuntimeError(f"提不出骨架：{fails(said)}")
+        raise RuntimeError(f"提不出骨架：{failures(said)}")
     proposal = work.read("work/proposal.json")
-    settings |= {key: proposal[key] for key in SECTIONS if key in proposal}
-    body(settings, work.where, pose, bust)
-    limbs(settings, rig)
-    rims(settings, rig, work.where / "caps")
+    settings |= {key: proposal[key] for key in PROPOSED_SECTIONS if key in proposal}
+    set_up_body(settings, work.where, pose, bust)
+    set_up_limbs(settings, rig)
+    joint_outlines(settings, rig, work.where / "caps")
     if bust:
-        work.write(CHEST.name, {"size": bust["size"], "radius": bust["radius"]})
+        work.write(MEASURED_CHEST.name, {"size": bust["size"], "radius": bust["radius"]})
     else:
-        (work.where / CHEST).unlink(missing_ok=True)
-    for _ in range(3):  # each link of a chain has to swing more than the one before
-        if not lift(settings, said):
+        (work.where / MEASURED_CHEST).unlink(missing_ok=True)
+    for _ in range(3):
+        if not raise_amplitudes(settings, said):
             break
         work.config = settings
         work.corrected()
@@ -98,14 +107,14 @@ def _ask(work: Work, *words: str) -> str:
 
 
 def _without(what: str, said: str) -> None:
-    print(f"　這套不做{what}：{fails(said)}", file=sys.stderr)
+    print(f"　這套不做{what}：{failures(said)}", file=sys.stderr)
 
 
 def build(work: Work) -> None:
     compiled = work.where / COMPILED
-    for name in MADE_BY_RIGC:  # the last round must not look like this one
+    for name in MADE_BY_RIGC:
         (compiled / name).unlink(missing_ok=True)
-    if _unchanged(work) and _only_changes(work):
+    if _unchanged(work) and _keep_measured_rig(work):
         return
     while True:
         work.corrected()
@@ -115,30 +124,27 @@ def build(work: Work) -> None:
         capped = [segment for segment in joints if "cap" in segment]
         if "ASSEMBLE_LIMB_CAP_" not in said or not capped:
             break
-        # rig-c measures some round joint one pixel differently. The outline there is not vital.
         for segment in capped:
             del segment["cap"]
         work.config = settings
     (work.where / "build.log").write_text(said, encoding="utf-8")
     if re.search(r"^build: PASS", said, re.M):
         work.job.check = "pass"
-    elif slight(said):
+    elif gap_is_invisible(said):
         work.job.check = "review"
     else:
-        raise RuntimeError(f"編譯檢查沒過：{fails(said)}")
+        raise RuntimeError(f"編譯檢查沒過：{failures(said)}")
     if missing := [name for name in MADE_BY_RIGC if not (compiled / name).exists()]:
-        # Another painting would not help, because the check that stopped rig-c stays the same.
         raise Blocked(f"rig-c 停在檢查，沒寫出 {'、'.join(missing)}，要先把那一項改成 warning")
-    work.job.checked = _body(work)
+    work.job.checked = _what_the_check_sees(work)
 
 
 def _unchanged(work: Work) -> bool:
     work.corrected()
-    return work.job.checked == _body(work)
+    return work.job.checked == _what_the_check_sees(work)
 
 
-def _body(work: Work) -> str:
-    """All that the check of rig-c looks at. It wears nothing but what she was painted in."""
+def _what_the_check_sees(work: Work) -> str:
     made = work.read(MADE)
     made["assemble"].pop("alternates", None)
     digest = hashlib.sha256(json.dumps(made, sort_keys=True).encode())
@@ -148,9 +154,7 @@ def _body(work: Work) -> str:
     return digest.hexdigest()
 
 
-def _only_changes(work: Work) -> bool:
-    """The same skeleton as below, without eight minutes of measuring her joints once more.
-    False when anything is missing. The long way then says why."""
+def _keep_measured_rig(work: Work) -> bool:
     assembled = work.rig("assemble", *LAYERS, "--config", MADE, "--out", "work/final")
     if "FAIL" in assembled:
         return False
@@ -168,12 +172,10 @@ def _only_changes(work: Work) -> bool:
 
 
 def pack(work: Work) -> None:
-    """More room between the parts on the texture. Drawn small, a part would otherwise show a
-    thin line of its neighbour."""
     work.fresh(PACKED.as_posix())
     said = work.pack(
         "repack", COMPILED.as_posix(), "--out", PACKED.as_posix(), "--padding", 8,
-        "--page-edges", "free", "--pack-shape", "polygon", "--page-size", PAGE,
+        "--page-edges", "free", "--pack-shape", "polygon", "--page-size", TEXTURE_SIDE,
     )  # fmt: skip
     pages = list((work.where / PACKED).glob("*.png"))
     if not pages:

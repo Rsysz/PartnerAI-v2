@@ -1,5 +1,3 @@
-"""X1 to X3 between two complete endpoints, over two simulated routes and real databases."""
-
 import asyncio
 import json
 from datetime import timedelta
@@ -40,7 +38,7 @@ async def test_both_sides_delegate_to_each_other(sides, clock):
 async def test_the_same_request_on_both_routes_runs_once(sides):
     pc, muse = sides
     muse.end.requests.start("game.play", GameInputs(rounds=1))
-    carry(muse, pc, confirm=False)  # the confirmation got lost
+    carry(muse, pc, confirm=False)
     carry(muse, pc, confirm=False)
     await meet(pc, muse)
     assert len(pc.asked) == 1 and len([t for t in muse.finished if t.executor == "pc"]) == 1
@@ -82,7 +80,7 @@ async def test_after_a_lost_answer_the_state_is_asked_again(sides):
     carry(muse, pc)
     await settle()
     for envelope in pc.end.exchange.waiting():
-        pc.end.exchange.confirmed(envelope.message_id)  # as if it was lost on the way
+        pc.end.exchange.confirmed(envelope.message_id)
     muse.end.ask_about_open_tasks()
     await meet(pc, muse)
     assert [t.state for t in muse.finished] == ["completed"] and len(pc.asked) == 1
@@ -126,9 +124,6 @@ async def test_different_catalogs_report_a_mismatch_and_run_nothing(clock, tmp_p
         pc.end.greet(pc.end.hello())
 
 
-# ── X2 and X3 ──
-
-
 async def test_a_todo_reaches_the_other_side_and_the_later_change_wins(sides, clock):
     pc, muse = sides
     todo = await muse.end.records.add("todo", "買蛋糕", clock() + timedelta(days=3))
@@ -157,7 +152,7 @@ async def test_a_difference_is_repaired_once(sides):
     pc, muse = sides
     await muse.end.records.add("todo", "買蛋糕")
     for envelope in muse.end.exchange.waiting():
-        muse.end.exchange.confirmed(envelope.message_id)  # lost
+        muse.end.exchange.confirmed(envelope.message_id)
     muse.end.greet(pc.end.hello())
     muse.end.greet(pc.end.hello())
     assert len(muse.end.exchange.waiting()) == 1

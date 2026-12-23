@@ -1,8 +1,3 @@
-"""The PC's entry point: it reads the settings, wires the modules together and runs them.
-
-`python -m partnerai.app` talks to the desktop program on standard input and output.
-"""
-
 import asyncio
 import hashlib
 import logging
@@ -76,7 +71,7 @@ from .core.endpoint import Endpoint
 from .core.hearing import Hearing
 from .core.models import Engine, Models, Status, Unavailable
 from .core.observing import DesktopView, Interpreter, Observer, Planner, Reader
-from .core.policy import REPEAT, Habit, Policy, Proposal, Situation
+from .core.policy import SAME_TOPIC_AGAIN_AFTER, Habit, Policy, Proposal, Situation
 from .core.presence import Whereabouts
 from .core.records import Record
 from .core.speech import Voice
@@ -97,56 +92,38 @@ from .skills.watching import Programs, WatchWorker
 log = logging.getLogger(__name__)
 
 HOME = Path(__file__).resolve().parent.parent
-AI = Path(r"D:\AI")
-"""The programs and models that are too large for this project."""
-LLM = AI / "llm"
+AI_FOLDER = Path(r"D:\AI")
+LLM_FOLDER = AI_FOLDER / "llm"
 
-LOOK = 1.0
-FULL_LOOKS = 5
-"""Seconds a program has to stay in full screen before the models leave the GPU."""
-EARLIER = 50
-"""Lines from before the start that the chat window shows."""
-REPORT = timedelta(minutes=10)
-"""MUSE forgets where the user is after twelve minutes, so the PC repeats it in time."""
-AWAY_LIFE = timedelta(minutes=10)
-"""An answer from the phone passes through MUSE and takes longer than one on the screen."""
+LOOK_EVERY_S = 1.0
+FULL_SCREEN_LOOKS_BEFORE_YIELDING = 5
+EARLIER_LINES_SHOWN = 50
+REPORT_PRESENCE_EVERY = timedelta(minutes=10)
+APPROVAL_LIFE_ON_THE_PHONE = timedelta(minutes=10)
 REMARK_LIFE = timedelta(seconds=30)
-ROWS = 6
-BROKEN_SETTINGS = 2
-"""Exit code. Starting again would not help, so the desktop waits until the user writes."""
-
-
-# ── Settings ──
+TASK_ROWS = 6
+EXIT_BROKEN_SETTINGS = 2
 
 
 class Config(BaseModel):
-    """`data/config.toml`. Every value has a default, and both routes stay closed without one."""
-
     model_config = ConfigDict(extra="forbid", frozen=True)
 
-    llama_server: Path = LLM / "bin/llama-server.exe"
-    chat_model: Path = LLM / "models/Qwen3.5-9B-Uncensored-HauhauCS-Aggressive-Q6_K.gguf"
-    vision_projector: Path | None = LLM / "models/mmproj-Qwen3.5-9B-F16.gguf"
-    speech: Path = AI / "speech/bin/speech.exe"
+    llama_server: Path = LLM_FOLDER / "bin/llama-server.exe"
+    chat_model: Path = LLM_FOLDER / "models/Qwen3.5-9B-Uncensored-HauhauCS-Aggressive-Q6_K.gguf"
+    vision_projector: Path | None = LLM_FOLDER / "models/mmproj-Qwen3.5-9B-F16.gguf"
+    speech: Path = AI_FOLDER / "speech/bin/speech.exe"
     voice_model: str = "irodori-tts-v5-mf"
     hearing_model: str = "qwen3-asr-0.6b"
-    """The two are used by name, after `speech pull` has stored them. Her voice itself is
-    `data/voice/her.voice.gguf`."""
     gpu_memory: int = 10500
-    """MiB for all models together. Windows and the desktop need the rest of the 12 GB."""
     muse_device: str | None = None
-    """MUSE's name in Tailscale. Only this device may connect directly."""
     port: int = Field(default=8713, ge=1, le=65535)
     relay: str | None = None
-    """Address of the private git repository that keeps messages while one side sleeps."""
     my_box: str = "box-pc"
     their_box: str = "box-muse"
     gate: Annotated[str | None, Field(pattern=r"^[\w.-]+:\d+$")] = None
-    """Address of the Mac that can wake this PC."""
     comfy: str = "http://127.0.0.1:8188"
-    comfy_folder: Path = AI / "ComfyUI"
-    rigc: Path = AI / "rigtools/rig-c_parts"
-    """Only for making characters: ComfyUI with See-through, and the compiler rig-c/parts."""
+    comfy_folder: Path = AI_FOLDER / "ComfyUI"
+    rigc: Path = AI_FOLDER / "rigtools/rig-c_parts"
 
     @classmethod
     def read(cls, folder: Path) -> "Config":
@@ -156,8 +133,6 @@ class Config(BaseModel):
         )
 
     def engines(self, folder: Path) -> list[Engine]:
-        """The memory was measured with these files on this PC on 22 December 2026. Eyes and
-        voice together fill the budget."""
         eyes = self.eyes()
         return [
             LlamaServer(self.llama_server, self.chat_model, memory=7300),
@@ -167,7 +142,6 @@ class Config(BaseModel):
         ]
 
     def eyes(self) -> LlamaServer | None:
-        """The chat model that can also read pictures."""
         if self.vision_projector is None:
             return None
         return LlamaServer(
@@ -184,12 +158,7 @@ def _voice(folder: Path) -> Path:
     return folder / "voice/her.voice.gguf"
 
 
-# ── The agent ──
-
-
 class Line(Protocol):
-    """The desktop program, as this program sees it."""
-
     def send(self, message: ToDesktop) -> None: ...
 
     def messages(self) -> AsyncIterator[FromDesktop]: ...
@@ -208,8 +177,6 @@ Loop = tuple[str, Callable[[], Awaitable[None]]]
 
 
 class Agent:
-    """Everything on the PC besides the desktop program. It only connects the modules."""
-
     def __init__(
         self,
         line: Line,
@@ -232,7 +199,6 @@ class Agent:
         now: Callable[[], datetime],
         new_id: Callable[[], str],
     ) -> None:
-        """`linked` tells whether MUSE can be reached at all."""
         self._line = line
         self._database = database
         self._view = view
@@ -247,7 +213,7 @@ class Agent:
             return at.astimezone(zone)
 
         self._local = local
-        self._at = Situation(speak_first=False)  # until the desktop has sent the settings
+        self._at = Situation(speak_first=False)
         self._settings = Settings(observe=False, speak_first=False, speak_aloud=False)
         self._grants: dict[str, Source] = {}
         self._rig: RigAbilities | None = None
@@ -260,14 +226,12 @@ class Agent:
 
         self._here = Device(APPROVAL_LIFE, show=line.send, close=self._close_question)
         self._approvals = Approvals(now=now, new_id=new_id, device=self._device)
-        # A record that may not leave yet is only shown here, never sent along with the question.
         self._sharing = Approvals(now=now, new_id=new_id, device=lambda: self._here)
         self._models = Models(
             [*engines, Card(gpu_memory)], budget=gpu_memory, now=now, changed=self._models_changed
         )
         self._status: Status = "idle"
         self._heard = False
-        """Her voice can still be heard."""
         self._dialogue = Dialogue(self._models, character, polish=polish, local=local)
         self._voice = Voice(
             self._models,
@@ -345,7 +309,9 @@ class Agent:
             self._habit,
             deliver=self._turns.deliver,
             phone=phone,
-            already=lambda p: self.end.initiative.already(p.topic, REPEAT, over_there=p.once),
+            already=lambda p: self.end.initiative.already(
+                p.topic, SAME_TOPIC_AGAIN_AFTER, over_there=p.once
+            ),
             spoke=lambda topic: self.end.exchange.post(self.end.initiative.spoke(topic)),
             now=now,
         )
@@ -359,10 +325,7 @@ class Agent:
             new_id=new_id,
         )
 
-    # ── Lifetime ──
-
     async def run(self, routes: Sequence[Loop] = ()) -> None:
-        """Until the desktop program is gone."""
         loops: list[Loop] = [
             ("提醒", self._reminders.run),
             ("主動說話", self._policy.run),
@@ -375,7 +338,7 @@ class Agent:
         ]
         try:
             await self.end.start()
-            said = self._database.said.recent(EARLIER)
+            said = self._database.said.recent(EARLIER_LINES_SHOWN)
             self._line.send(Ready(said=[ChatLine(role=s.role, text=s.text, at=s.at) for s in said]))
             self._show_tasks()
             async with asyncio.TaskGroup() as group:
@@ -386,7 +349,7 @@ class Agent:
                         self._receive(message)
                     except Exception:
                         log.exception("could not handle %s", message.type)
-                    del message  # The next line may be hours away.
+                    del message
                 for task in work:
                     task.cancel()
         finally:
@@ -394,7 +357,6 @@ class Agent:
                 await part.close()
 
     async def _keep(self, name: str, loop: Callable[[], Awaitable[None]]) -> None:
-        """One broken part must not take the others with it."""
         while True:
             try:
                 return await loop()
@@ -407,12 +369,9 @@ class Agent:
         self._line.send(Notice(text=text[:300], level=level))
 
     def met_muse(self) -> None:
-        """She says it once. MUSE comes by for a moment several times a day."""
         if not self._met:
             self._met = True
             self.tell("MUSE 連上了")
-
-    # ── From the desktop ──
 
     def _receive(self, message: FromDesktop) -> None:
         match message:
@@ -461,21 +420,17 @@ class Agent:
         kind = {"pause": TaskPause, "resume": TaskResume, "cancel": TaskCancel}[message.action]
         self.end.runner.control(kind(requester=task.requester, task_id=task.task_id), "pc")
 
-    # ── Questions to the user ──
-
     def _device(self) -> Device:
-        """The phone, through MUSE, while nobody is at the PC."""
         if self._at.place == "away" and self._linked:
-            return Device(AWAY_LIFE, show=self.end.exchange.post)
+            return Device(APPROVAL_LIFE_ON_THE_PHONE, show=self.end.exchange.post)
         return self._here
 
     async def _share(self, record: Record) -> bool:
-        if not self._linked:  # nobody to tell, so the question waits for a start with MUSE
+        if not self._linked:
             await asyncio.Event().wait()
         return await self._sharing.ask("pc", "memory.share", record.text) == "approved"
 
     def ask(self, question: ApprovalRequest) -> None:
-        """MUSE asks here, because the user is at the PC."""
         left = (question.expires_at - self._now()).total_seconds()
         if left <= 0:
             return
@@ -486,7 +441,6 @@ class Agent:
         self._line.send(question)
 
     def answered(self, answer: ApprovalAnswer) -> None:
-        """The answer to a question from here came from the phone."""
         self._approvals.answer(answer)
 
     def _answer(self, answer: ApprovalAnswer) -> None:
@@ -500,8 +454,6 @@ class Agent:
         if timer := self._from_muse.pop(approval_id, None):
             timer.cancel()
         self._line.send(ApprovalClosed(approval_id=approval_id))
-
-    # ── What the modules report ──
 
     def _turn_changed(self, busy: bool) -> None:
         self._at.in_turn = busy
@@ -524,15 +476,13 @@ class Agent:
             self._policy.offer(proposal)
 
     def _show_tasks(self) -> None:
-        """Everything that still runs, then the latest results."""
-
         def visible(task: Task) -> bool:
             skill = CATALOG.get(task.skill_id)
             return not (task.requester == "pc" and skill and skill.spoken and skill.spoken.quick)
 
         running = [t for t in self._database.tasks.open() if visible(t)]
-        ended = [t for t in self._database.tasks.latest(ROWS) if t.final and visible(t)]
-        rows = [*running, *ended[: max(0, ROWS - len(running))]]
+        ended = [t for t in self._database.tasks.latest(TASK_ROWS) if t.final and visible(t)]
+        rows = [*running, *ended[: max(0, TASK_ROWS - len(running))]]
         self._line.send(Tasks(tasks=[_view(task) for task in rows]))
 
     def _remark(self, key: Key, topic: str, text: str) -> None:
@@ -568,7 +518,6 @@ class Agent:
             del self._samples[request.observation_id]
 
     async def _watch(self) -> None:
-        """Where the user is, what is in front, and whether a game needs the GPU."""
         app, box, full, reported = "", None, 0, self._now()
         while True:
             seen = self._view.look()
@@ -580,19 +529,19 @@ class Agent:
             self._at.place = self._whereabouts.place
             if moved:
                 self._policy.poke()
-            if moved or (self._at.place != "away" and self._now() - reported >= REPORT):
+            if moved or (
+                self._at.place != "away" and self._now() - reported >= REPORT_PRESENCE_EVERY
+            ):
                 reported = self._now()
                 if presence := self._whereabouts.report():
                     self.end.exchange.post(presence)
-            full = min(full + 1, FULL_LOOKS) if seen.full else 0
-            if full in (0, FULL_LOOKS):
+            full = min(full + 1, FULL_SCREEN_LOOKS_BEFORE_YIELDING) if seen.full else 0
+            if full in (0, FULL_SCREEN_LOOKS_BEFORE_YIELDING):
                 self._models.step_back("full_screen" if full else None)
             if seen.app != app:
                 app = seen.app
                 self._observer.changed("activity")
-            await asyncio.sleep(LOOK)
-
-    # ── Gameplay ──
+            await asyncio.sleep(LOOK_EVERY_S)
 
     def _game_tool(self) -> Tool[GameAct, Outcome]:
         async def act(move: GameAct) -> Outcome:
@@ -628,9 +577,6 @@ def _view(task: Task) -> TaskView:
         state=task.state,
         note=task.note[:300],
     )
-
-
-# ── The program ──
 
 
 def _now() -> datetime:
@@ -708,7 +654,6 @@ def _routes(config: Config, folder: Path, agent: Agent) -> list[Loop]:
 
 
 def log_to(folder: Path) -> None:
-    """Times, IDs and problems. What was said or seen never goes in here."""
     folder.mkdir(parents=True, exist_ok=True)
     handler = RotatingFileHandler(
         folder / "agent.log", maxBytes=1_000_000, backupCount=3, encoding="utf-8"
@@ -720,7 +665,7 @@ def log_to(folder: Path) -> None:
 
 def main() -> int:
     folder = Path(os.environ.get("PARTNERAI_DATA") or HOME / "data")
-    sink, sys.stdout = sys.stdout.buffer, sys.stderr  # a stray print must not reach the desktop
+    sink, sys.stdout = sys.stdout.buffer, sys.stderr
     log_to(folder / "logs")
     try:
         config = Config.read(folder)
@@ -729,7 +674,7 @@ def main() -> int:
         text = f"設定檔 config.toml 看不懂，修好再說一句話就會重新啟動：{complaint(err)}"
         sink.write(dump(Notice(text=text[:300], level="problem")).encode() + b"\n")
         sink.flush()
-        return BROKEN_SETTINGS
+        return EXIT_BROKEN_SETTINGS
 
     async def run() -> None:
         await serve(config, folder, Desktop(sys.stdin.buffer, sink))
@@ -745,4 +690,4 @@ def main() -> int:
 if __name__ == "__main__":
     code = main()
     logging.shutdown()
-    os._exit(code)  # a thread may still wait for the desktop, and Python would wait for it
+    os._exit(code)

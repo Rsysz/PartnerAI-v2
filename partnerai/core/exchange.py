@@ -1,9 +1,3 @@
-"""X1 to X3 on the way · What waits for the other side and what already arrived.
-
-Both routes share this mailbox. A message stays until the other side confirms it or it expires.
-Its ID makes a second arrival harmless, whichever route it takes.
-"""
-
 import asyncio
 import logging
 from collections.abc import Callable, Iterator
@@ -15,8 +9,7 @@ from .contracts import CrossSide, Envelope, Presence, Side, TaskProgress, TaskRe
 
 log = logging.getLogger(__name__)
 
-MARGIN = timedelta(days=1)
-"""An ID is remembered a little longer than its message may travel."""
+REMEMBER_IDS_LONGER_BY = timedelta(days=1)
 
 
 class Outbox(Protocol):
@@ -24,8 +17,7 @@ class Outbox(Protocol):
 
     def remove(self, message_id: str) -> None: ...
 
-    def all(self) -> list[Envelope]:
-        """Oldest first."""
+    def all(self) -> list[Envelope]: ...
 
 
 class Seen(Protocol):
@@ -37,7 +29,6 @@ class Seen(Protocol):
 
 
 def _replaces(new: CrossSide, old: CrossSide) -> bool:
-    """Only the latest presence and the latest state of a task mean anything."""
     if isinstance(new, Presence):
         return isinstance(old, Presence)
     if isinstance(new, TaskProgress | TaskResult) and isinstance(old, TaskProgress):
@@ -68,7 +59,6 @@ class Exchange:
         self._new_id = new_id
         self._listeners: set[asyncio.Event] = set()
         self.arrivals = 0
-        """How many messages came in. MUSE stays connected until no more follow."""
 
     def post(self, body: CrossSide) -> None:
         now = self._now()
@@ -88,7 +78,6 @@ class Exchange:
             event.set()
 
     def waiting(self) -> list[Envelope]:
-        """Everything still on its way. Expired messages leave now, and their owner hears it."""
         now, fresh = self._now(), []
         for envelope in self._outbox.all():
             if envelope.expires_at > now:
@@ -102,7 +91,6 @@ class Exchange:
         self._outbox.remove(message_id)
 
     def take(self, envelope: Envelope) -> bool:
-        """Process an arrival. True means confirm it, also when it came a second time."""
         if envelope.sender == self._side:
             log.warning("a message came back to its sender")
             return False
@@ -111,8 +99,7 @@ class Exchange:
             return True
         if envelope.expires_at > self._now():
             self._deliver(envelope.body, envelope.sender)
-        # Only now: after a crash in between, the message arrives and is processed again.
-        self._seen.add(envelope.message_id, envelope.expires_at + MARGIN)
+        self._seen.add(envelope.message_id, envelope.expires_at + REMEMBER_IDS_LONGER_BY)
         return True
 
     def tidy(self) -> None:
@@ -121,7 +108,6 @@ class Exchange:
 
     @contextmanager
     def listening(self) -> Iterator[asyncio.Event]:
-        """The event is set whenever there is something new to send."""
         event = asyncio.Event()
         self._listeners.add(event)
         try:

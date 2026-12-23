@@ -1,6 +1,3 @@
-"""The whole program as it runs on the PC: Electron, Python and the real character. Only the
-models are stand-ins. desktop/tests/scenarios.cjs says what happens."""
-
 import json
 import math
 import os
@@ -32,7 +29,6 @@ RUNS = {
     "talk": ["talk"],
     "walk": ["walk"],
 }
-"""What happens one after the other on the same data. The longest runs begin first."""
 AT_ONCE = 3
 
 
@@ -43,7 +39,6 @@ def folder(tmp_path_factory):
 
 @pytest.fixture(scope="module")
 def library(folder):
-    """The character in use, a newer version that a person accepted, and a broken one."""
     library = Library(folder / "library")
     old, newer = library.add(character.SOURCE), library.add(character.SOURCE, ["wave"])
     changed = []
@@ -58,7 +53,6 @@ def library(folder):
 
 
 def broken(library: Library, version: str) -> str:
-    """Every hash is right, but the player cannot read the body."""
     copy = library.folder / "copy"
     shutil.copytree(library.folder / version, copy)
     skeleton, manifest = read(copy / "skeleton.json"), read(copy / "manifest.json")
@@ -73,7 +67,6 @@ def broken(library: Library, version: str) -> str:
 
 @pytest.fixture(scope="module")
 def runs(request, folder, library):
-    """Only those that somebody asks for."""
     chosen = [
         i.callspec.params.get("name") for i in request.session.items if hasattr(i, "callspec")
     ]
@@ -95,7 +88,7 @@ def runs(request, folder, library):
             "speech": fake_speech.command(data).as_posix(),
         }
         write(data / "desktop.json", {"speakAloud": name == "voice"})
-        if name == "question":  # without MUSE there is nobody to share a record with
+        if name == "question":
             remote = data / "remote.git"
             subprocess.run(["git", "init", "--quiet", "--bare", remote], check=True)
             settings["relay"] = remote.as_posix()
@@ -108,7 +101,6 @@ def runs(request, folder, library):
 
 
 def words(file: Path) -> None:
-    """Something like a voice, with a pause before and after it."""
     rate = 16_000
     sound = array("h", bytes(2 * rate * 5))
     for i in range(rate // 2, 2 * rate):

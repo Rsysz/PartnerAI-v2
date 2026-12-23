@@ -1,4 +1,3 @@
-// Each step: [node, text, sheet?]. The sheet is only given when a node appears on two sheets.
 export const views = {
   system: ['M1', 'M3', 'S1', 'M2', 'S0', 'X1', 'X2', 'X3', 'T1', 'T2', 'T3', 'L1', 'L3', 'S2', 'L2'],
   local: ['P1', 'P2', 'P3', 'P4', 'P5', 'A4', 'A1', 'A2', 'A3', 'B1', 'B2', 'B3', 'B5', 'B4', 'B6', 'B7', 'S2'],
@@ -171,7 +170,6 @@ export const flows = {
   ],
 };
 
-// Where the model examples are set. The planned ones still come from v1.
 export const sources = {
   P1: 'app.py · Config.chat_model',
   P3: 'app.py · Config.vision_projector',

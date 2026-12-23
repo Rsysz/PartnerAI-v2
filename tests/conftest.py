@@ -1,5 +1,3 @@
-"""Virtual time: a test that waits for an hour finishes at once, and always in the same order."""
-
 import asyncio
 import functools
 import inspect
@@ -9,12 +7,10 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-START = datetime(2026, 12, 22, 2, 0, tzinfo=UTC)  # 10:00 in Taipei
+START = datetime(2026, 12, 22, 2, 0, tzinfo=UTC)
 
 
 class _Jump(selectors.SelectSelector):
-    """Instead of sleeping until the next timer, move the clock there."""
-
     def __init__(self) -> None:
         super().__init__()
         self.now = 0.0
@@ -38,8 +34,6 @@ class VirtualLoop(asyncio.SelectorEventLoop):
 
 
 class Clock:
-    """Wall-clock time that follows the event loop, so timers and dates always agree."""
-
     def __init__(self, start: datetime = START) -> None:
         self.start = start
 
@@ -48,8 +42,6 @@ class Clock:
 
 
 def virtual[**P](test: Callable[P, object]) -> Callable[P, None]:
-    """Run an async test on virtual time and fail if it leaves a task behind."""
-
     @functools.wraps(test)
     def run(*args: P.args, **kwargs: P.kwargs) -> None:
         async def body() -> None:
@@ -65,7 +57,6 @@ def virtual[**P](test: Callable[P, object]) -> Callable[P, None]:
 
 
 def pytest_pycollect_makeitem(collector, name, obj):
-    """Every `async def test_…` in the quick tests runs on virtual time."""
     if name.startswith("test_") and inspect.iscoroutinefunction(obj):
         real = any(mark.name == "integration" for mark in getattr(obj, "pytestmark", []))
         wrapped = _real(obj) if real else virtual(obj)
@@ -90,7 +81,6 @@ def clock() -> Clock:
 
 @pytest.fixture
 def sides(clock, tmp_path):
-    """The PC and MUSE, each with its own database file."""
     from tests.bench import Side
 
     pc, muse = Side("pc", clock, tmp_path), Side("muse", clock, tmp_path)

@@ -2,9 +2,8 @@ import {
   AtlasAttachmentLoader, FakeTexture, Skeleton, SkeletonJson, TextureAtlas, type SkeletonData,
 } from '@esotericsoftware/spine-webgl';
 import {expect, it} from 'vitest';
-import {Chart, fit, kind} from '../character/chart';
+import {Chart, leastSquaresMap, kindOfSlot} from '../character/chart';
 
-/** A head 100 to the right of the origin that leans, with a face of one unit per four pixels. */
 function data(measured = true): SkeletonData {
   const regions = 'page.png\nsize: 1000, 1000\nfilter: Linear, Linear\npma: false\n'
     + 'face\nbounds: 0, 500, 100, 100\nshape_skin\nbounds: 100, 200, 300, 300\n'
@@ -27,16 +26,15 @@ function data(measured = true): SkeletonData {
 }
 
 it('finds the flat map through more points than it needs', () => {
-  const map = fit([0, 0, 1, 0, 0, 1, 1, 1], [[3, 1], [5, 1], [3, 0], [5, 0]]);
+  const map = leastSquaresMap([0, 0, 1, 0, 0, 1, 1, 1], [[3, 1], [5, 1], [3, 0], [5, 0]]);
   map.forEach((some, i) => expect(some).toBeCloseTo([2, 0, 3, 0, -1, 1][i]!));
 });
 
 it('says for the texture of the face which place on the head it shows', () => {
   const its = data(), chart = Chart.of(its)!;
-  expect(chart.unit).toBeCloseTo(360 / 1440);
-  const [a, b, c, d, e, f] = chart.map(its.defaultSkin!.getAttachment(1, 'face'))!;
+  expect(chart.worldPerHeadUnit).toBeCloseTo(360 / 1440);
+  const [a, b, c, d, e, f] = chart.mapToHead(its.defaultSkin!.getAttachment(1, 'face'))!;
   const at = (u: number, v: number) => [a * u + b * v + c, d * u + e * v + f];
-  // The middle of the square lies below the eyes, and one unit of the rig is four of the head.
   expect(at(0.05, 0.55)[0]).toBeCloseTo(0);
   expect(at(0.05, 0.55)[1]).toBeCloseTo(171.5);
   expect(at(0.1, 0.5)[0]).toBeCloseTo(200);
@@ -45,10 +43,10 @@ it('says for the texture of the face which place on the head it shows', () => {
 
 it('finds both pictures, also one that lies on its side', () => {
   const chart = Chart.of(data())!;
-  const at = ([a, b, c, d, e, f]: Chart['skin'], x: number, y: number) => [a * x + b * y + c, d * x + e * y + f];
-  expect(at(chart.skin, 0, 0).map((some) => some * 1000)).toEqual([100, 200].map((some) => expect.closeTo(some)));
-  expect(at(chart.skin, 1, 1).map((some) => some * 1000)).toEqual([400, 500].map((some) => expect.closeTo(some)));
-  const [left, top] = at(chart.hair, 0, 0), [right, low] = at(chart.hair, 1, 0);
+  const at = ([a, b, c, d, e, f]: Chart['skinPicture'], x: number, y: number) => [a * x + b * y + c, d * x + e * y + f];
+  expect(at(chart.skinPicture, 0, 0).map((some) => some * 1000)).toEqual([100, 200].map((some) => expect.closeTo(some)));
+  expect(at(chart.skinPicture, 1, 1).map((some) => some * 1000)).toEqual([400, 500].map((some) => expect.closeTo(some)));
+  const [left, top] = at(chart.hairPicture, 0, 0), [right, low] = at(chart.hairPicture, 1, 0);
   expect(Math.abs(right! - left!)).toBeCloseTo(0);
   expect(Math.abs(low! - top!)).toBeCloseTo(0.3);
 });
@@ -58,7 +56,7 @@ it('follows the turn and the lean of the head', () => {
   skeleton.setupPose();
   skeleton.updateWorldTransform(0);
   expect(chart.turn(skeleton)).toEqual({yaw: 0, pitch: 0, roll: expect.closeTo(0)});
-  expect(chart.middle(skeleton)).toEqual({x: expect.closeTo(100), y: expect.closeTo(0)});
+  expect(chart.turningPoint(skeleton)).toEqual({x: expect.closeTo(100), y: expect.closeTo(0)});
   skeleton.findBone('head_aim')!.pose.x = 50;
   skeleton.findBone('head_aim')!.pose.y = -300;
   skeleton.findBone('head')!.pose.rotation = 80;
@@ -74,7 +72,7 @@ it('leaves a character alone that was never measured', () => {
 });
 
 it('tells skin, hair and clothes apart', () => {
-  expect(['face', 'mouth', 'ear_l', 'hair_front', 'hair_back', 'iris_r', 'coat_topwear', 'shine', 'earwear_l'].map(kind))
+  expect(['face', 'mouth', 'ear_l', 'hair_front', 'hair_back', 'iris_r', 'coat_topwear', 'shine', 'earwear_l'].map(kindOfSlot))
     .toEqual(['skin', 'skin', 'skin', 'hair', 'nape', 'eye', 'cloth', 'shine', 'earring']);
-  expect(['lash_l', 'brow_r', 'headwear', 'handwear_r', 'legwear'].some((name) => kind(name))).toBe(false);
+  expect(['lash_l', 'brow_r', 'headwear', 'handwear_r', 'legwear'].some((name) => kindOfSlot(name))).toBe(false);
 });

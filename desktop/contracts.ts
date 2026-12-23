@@ -26,17 +26,11 @@ export interface Cancel {
   type: 'Cancel';
   turn_id: string;
 }
-/**
- * The complete current list. A source that is missing here is revoked.
- */
 export interface SourceGrants {
   schema_version: 1;
   type: 'SourceGrants';
   sources: Source[];
 }
-/**
- * Something the user allows the agent to look at.
- */
 export interface Source {
   source_id: string;
   kind: 'screen' | 'window' | 'activity';
@@ -51,9 +45,6 @@ export interface Settings {
   focus_until?: string | null;
   permissions?: string[];
 }
-/**
- * One answer to a SampleRequest. Without an image, `problem` says why.
- */
 export interface Sample {
   schema_version: 1;
   type: 'Sample';
@@ -62,9 +53,6 @@ export interface Sample {
   image?: string | null;
   problem?: ('not_granted' | 'closed' | 'paused' | 'failed') | null;
 }
-/**
- * What the loaded character can really do. Comes again whenever she changes her clothes.
- */
 export interface RigAbilities {
   schema_version: 1;
   type: 'RigAbilities';
@@ -74,26 +62,17 @@ export interface RigAbilities {
   outfits: string[];
   worn: string[];
 }
-/**
- * The user clicked or stroked the character. The desktop already reacted.
- */
 export interface Touched {
   schema_version: 1;
   type: 'Touched';
   animation?: string | null;
 }
-/**
- * Something the user said into the microphone. The answer is a Transcript.
- */
 export interface Recording {
   schema_version: 1;
   type: 'Recording';
   recording_id: string;
   audio: string;
 }
-/**
- * What became of an AudioChunk. Pieces of a turn that was stopped are dropped in silence.
- */
 export interface PlaybackStatus {
   schema_version: 1;
   type: 'PlaybackStatus';
@@ -108,9 +87,6 @@ export interface ApprovalAnswer {
   digest: string;
   approved: boolean;
 }
-/**
- * The user pauses, resumes or cancels a task from the desktop.
- */
 export interface TaskControl {
   schema_version: 1;
   requester: 'pc' | 'muse';
@@ -134,9 +110,6 @@ export type ToDesktop =
   | Tasks
   | FrontWindow;
 
-/**
- * Python finished starting. The desktop may now send a waiting turn.
- */
 export interface Ready {
   schema_version: 1;
   type: 'Ready';
@@ -147,18 +120,12 @@ export interface ChatLine {
   text: string;
   at: string;
 }
-/**
- * Python opened this turn itself. Without the notice the desktop would drop its cues.
- */
 export interface TurnOpened {
   schema_version: 1;
   type: 'TurnOpened';
   turn_id: string;
   source: 'observation' | 'reminder' | 'remark' | 'answer' | 'touch';
 }
-/**
- * The whole text so far. With `final` it is complete.
- */
 export interface Reply {
   schema_version: 1;
   type: 'Reply';
@@ -168,10 +135,6 @@ export interface Reply {
   final: boolean;
   caption: string | null;
 }
-/**
- * One piece of her voice. The desktop plays the pieces of a turn once and in order, and
- * answers each with a PlaybackStatus.
- */
 export interface AudioChunk {
   schema_version: 1;
   type: 'AudioChunk';
@@ -181,9 +144,6 @@ export interface AudioChunk {
   rate: number;
   caption: string;
 }
-/**
- * The words of a Recording. The desktop sends them back as an ordinary UserInput.
- */
 export interface Transcript {
   schema_version: 1;
   type: 'Transcript';
@@ -211,9 +171,6 @@ export interface CharacterCue {
   animation: string | null;
   outfit: OutfitChange | null;
 }
-/**
- * One piece of clothing. Asking for what she already wears changes nothing.
- */
 export interface OutfitChange {
   name: string;
   on: boolean;
@@ -225,9 +182,6 @@ export interface SampleRequest {
   source_id: string;
   capture: boolean;
 }
-/**
- * One exact action. The answer repeats the digest and counts once.
- */
 export interface ApprovalRequest {
   schema_version: 1;
   type: 'ApprovalRequest';
@@ -238,26 +192,17 @@ export interface ApprovalRequest {
   digest: string;
   expires_at: string;
 }
-/**
- * An approval expired or was answered elsewhere, so the prompt can go.
- */
 export interface ApprovalClosed {
   schema_version: 1;
   type: 'ApprovalClosed';
   approval_id: string;
 }
-/**
- * Something the user should know that is not a reply.
- */
 export interface Notice {
   schema_version: 1;
   type: 'Notice';
   text: string;
   level: 'info' | 'problem';
 }
-/**
- * What the agent is doing now, for a small status text.
- */
 export interface Activity {
   schema_version: 1;
   type: 'Activity';
@@ -269,9 +214,6 @@ export interface Tasks {
   type: 'Tasks';
   tasks: TaskView[];
 }
-/**
- * One row of the task list in the tray.
- */
 export interface TaskView {
   requester: 'pc' | 'muse';
   task_id: string;
@@ -288,10 +230,6 @@ export interface TaskView {
     | 'uncertain';
   note: string;
 }
-/**
- * Where the window in front is, whenever that changes, so that she can stand on it. Nothing
- * tells which window it is.
- */
 export interface FrontWindow {
   schema_version: 1;
   type: 'FrontWindow';

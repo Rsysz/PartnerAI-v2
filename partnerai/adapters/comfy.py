@@ -1,5 +1,3 @@
-"""B5 · ComfyUI, which paints the character and splits the paintings into layers."""
-
 import json
 import os
 import secrets
@@ -16,15 +14,12 @@ from typing import Any
 from .process import HIDDEN
 from .windows import end_all, end_with_us
 
-START_LIMIT = 180
-RENDER_LIMIT = 600
+START_LIMIT_S = 180
+RENDER_LIMIT_S = 600
 
 
 class Comfy:
-    """Uses a ComfyUI that already runs, or starts one that ends together with this program."""
-
     def __init__(self, address: str, folder: Path, go_on: Callable[[], None]) -> None:
-        """`go_on` is called while it waits, and raises when it shall not wait any longer."""
         self.address = address.rstrip("/")
         self._folder = folder
         self._go_on = go_on
@@ -45,10 +40,9 @@ class Comfy:
             self._process = None
         else:
             with suppress(OSError):
-                self.free()  # a server he started himself stays up
+                self.free()
 
     def upload(self, picture: bytes, name: str) -> None:
-        """Into the input folder, where `LoadImage` finds it. The same name replaces the old one."""
         mark = f"partnerai{secrets.token_hex(8)}"
         head = (
             f'--{mark}\r\nContent-Disposition: form-data; name="overwrite"\r\n\r\ntrue\r\n'
@@ -59,9 +53,8 @@ class Comfy:
         self._call("/upload/image", body, f"multipart/form-data; boundary={mark}")
 
     def render(self, workflow: dict[str, Any]) -> bytes:
-        """The picture that the node `save` shows."""
         job = json.loads(self._post("/prompt", {"prompt": workflow}))["prompt_id"]
-        end = time.monotonic() + RENDER_LIMIT
+        end = time.monotonic() + RENDER_LIMIT_S
         while time.monotonic() < end:
             try:
                 self._go_on()
@@ -81,10 +74,7 @@ class Comfy:
         raise ConnectionError("出圖逾時")
 
     def free(self) -> None:
-        """The next model needs the memory of the graphics card."""
         self._post("/free", {"unload_models": True, "free_memory": True})
-
-    # ── The program ──
 
     def _start(self) -> None:
         python = self._folder / ".venv/Scripts/python.exe"
@@ -100,7 +90,7 @@ class Comfy:
             stderr=subprocess.DEVNULL,
             creationflags=HIDDEN,
         )  # fmt: skip
-        end = time.monotonic() + START_LIMIT
+        end = time.monotonic() + START_LIMIT_S
         try:
             if os.name == "nt":
                 self._job = end_with_us(self._process.pid)
@@ -119,8 +109,6 @@ class Comfy:
         except OSError:
             return False
         return True
-
-    # ── HTTP ──
 
     def _post(self, path: str, body: dict[str, Any]) -> bytes:
         return self._call(path, json.dumps(body).encode(), "application/json")

@@ -1,5 +1,3 @@
-"""Watch a program or a download until it ends, also across a restart."""
-
 import asyncio
 import re
 from collections.abc import Sequence
@@ -21,7 +19,6 @@ class WatchOutput(Fields):
     name: str
     seconds: int | None
     code: int | None
-    """0 also stands for a download whose file is complete."""
     download: bool
 
 
@@ -79,15 +76,10 @@ WATCH = Skill(
 class Program(Fields):
     name: str
     key: int | str
-    """A process ID or the path of a partial download."""
     started: int
-    """Nanoseconds since the epoch. Keep every digit to recognize a reused process ID."""
     tree: int | None = Field(default=None, exclude=True)
-    """The shell that started this tree. Only needed when choosing."""
     inside: bool = Field(default=False, exclude=True)
-    """It runs in the window in front, for example in the terminal of an editor."""
     file: int | None = None
-    """The number of a partial download. It stays when the file gets its final name."""
 
     def ended(self, at: int | None = None, code: int | None = None) -> WatchOutput:
         seconds = max(0, (at - self.started) // 1_000_000_000) if at is not None else None
@@ -97,11 +89,8 @@ class Program(Fields):
 
 
 class Programs(Protocol):
-    async def candidates(self, *, front: bool) -> tuple[Sequence[Program], Program | None]:
-        """Shell programs and downloads, and separately the program in front if asked for."""
-
-    async def wait(self, program: Program) -> WatchOutput:
-        """Returns at once if it has ended before."""
+    async def candidates(self, *, front: bool) -> tuple[Sequence[Program], Program | None]: ...
+    async def wait(self, program: Program) -> WatchOutput: ...
 
 
 THIS = "這"
@@ -125,7 +114,7 @@ def choose(text: str, found: Sequence[Program], front: Program | None) -> Progra
     choices = named or found
     if not choices:
         raise Refused("no_program")
-    if named or not re.search(r"[a-z]{3}", text):  # or he means one that is not there
+    if named or not re.search(r"[a-z]{3}", text):
         if len(choices) == 1:
             return choices[0]
         tree = choices[0].tree
@@ -153,7 +142,6 @@ class WatchWorker:
             raise Refused("program_unavailable") from None
 
     async def _wait(self, program: Program, context: Context) -> WatchOutput:
-        """While paused the PC can still collect the exit code and go back to sleep."""
         waiting = asyncio.create_task(self._programs.wait(program))
         try:
             while not waiting.done():
@@ -165,5 +153,4 @@ class WatchWorker:
             await asyncio.gather(waiting, return_exceptions=True)
 
     async def recover(self, inputs: WatchInputs, saved: Data | None) -> Continue:
-        """Watching changes nothing, and waiting for what has ended takes no time."""
         return Continue(saved or {})

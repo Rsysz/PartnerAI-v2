@@ -1,11 +1,3 @@
-"""B5 · Which model may work now, and which one has to leave the GPU for it.
-
-One scheduler owns the GPU. The user comes first: an observation stops at once and a long
-background job pauses at its next checkpoint. It goes on when he has been quiet for a while.
-Loaded models never exceed the memory budget. When another program needs the GPU, only the user
-and running tasks may still load a model.
-"""
-
 import asyncio
 import logging
 from collections.abc import AsyncIterator, Callable, Coroutine, Iterable
@@ -17,15 +9,11 @@ from typing import Any, Literal, Protocol, cast
 
 log = logging.getLogger(__name__)
 
-TIDY = timedelta(seconds=15)
-SOON = timedelta(minutes=2)
-"""After a reply his next sentence may follow (v1). A game that needs the GPU leaves the model there
-for so long, and a long job does not begin yet."""
+UNLOAD_IDLE_EVERY = timedelta(seconds=15)
+NEXT_SENTENCE_MAY_FOLLOW = timedelta(minutes=2)
 
 
 class Priority(IntEnum):
-    """Lower goes first. Observations and background work give way to everything else."""
-
     USER = 0
     TASK = 1
     OBSERVATION = 2
@@ -33,34 +21,25 @@ class Priority(IntEnum):
 
 
 class Unavailable(Exception):
-    """No model can answer now. The message is the reason."""
+    pass
 
 
 class Engine(Protocol):
-    """One model program behind its adapter."""
-
     name: str
     abilities: frozenset[str]
     memory: int
-    """MiB of GPU memory while loaded. 0 means that it runs on the CPU, beside the GPU work."""
     slots: int
     keep: timedelta
-    """Unload it after this long without work."""
 
     @property
-    def alive(self) -> bool:
-        """False when a loaded program has crashed."""
-
+    def alive(self) -> bool: ...
     async def load(self) -> None: ...
 
-    async def unload(self) -> None:
-        """Also cleans up after a crash or a load that was cut short."""
+    async def unload(self) -> None: ...
 
 
 @dataclass(frozen=True)
 class Ability[E]:
-    """What a caller needs. The type parameter is the interface that its engines offer."""
-
     name: str
 
 
@@ -75,14 +54,11 @@ class _Room:
 
     @property
     def here(self) -> bool:
-        """Its memory is taken."""
         return self.ready or self.loading is not None
 
 
 @dataclass(eq=False)
 class Lease[E]:
-    """Permission to use one engine until the `async with` block ends."""
-
     _models: "Models"
     ability: str
     priority: Priority
@@ -95,7 +71,6 @@ class Lease[E]:
     loading: asyncio.Task[None] | None = None
     limit: asyncio.Timeout | None = None
     wanted: bool = False
-    """Someone more important waits."""
 
     @property
     def engine(self) -> E:
@@ -103,7 +78,6 @@ class Lease[E]:
         return cast(E, self.room.engine)
 
     async def checkpoint(self) -> None:
-        """A safe place for a long job to give way. It continues when the GPU is free again."""
         if self.wanted:
             await self._models._pause(cast("Lease[object]", self))
 
@@ -126,11 +100,10 @@ class Models:
         self._changed = changed
         self._status: Status = "idle"
         self._waiting: list[Lease[object]] = []
-        self._moving = asyncio.Lock()  # one model moves at a time, so memory is never counted twice
+        self._moving = asyncio.Lock()
         self._chores: set[asyncio.Task[None]] = set()
         self._orders = 0
-        self._talked = -SOON.total_seconds()
-        """When the user or a task last needed a model."""
+        self._talked = -NEXT_SENTENCE_MAY_FOLLOW.total_seconds()
         self._later: asyncio.TimerHandle | None = None
         self._closed = asyncio.Event()
         self.pressure: str | None = None
@@ -148,10 +121,6 @@ class Models:
         pausable: bool = False,
         expires_at: datetime | None = None,
     ) -> AsyncIterator[Lease[E]]:
-        """Wait for a turn on a suitable engine. Raises Unavailable, also when it has to stop.
-
-        `load=False` only uses a model that is loaded anyway. A `pausable` job is never stopped,
-        but it has to call `checkpoint()` between its steps."""
         self._orders += 1
         lease = Lease[object](
             self,
@@ -178,7 +147,6 @@ class Models:
             self._leave(lease)
 
     def step_back(self, reason: str | None) -> None:
-        """P5 reports a program that needs the GPU, or None when it is gone."""
         if reason == self.pressure:
             return
         self.pressure = reason
@@ -192,19 +160,17 @@ class Models:
         self._dispatch()
 
     async def run(self) -> None:
-        """Unload what nobody has used for a while."""
         while True:
-            await asyncio.sleep(TIDY.total_seconds())
+            await asyncio.sleep(UNLOAD_IDLE_EVERY.total_seconds())
             now = asyncio.get_running_loop().time()
             for room in self._rooms:
                 keep = room.engine.keep
                 if self.pressure and room.engine.memory:
-                    keep = min(keep, SOON)
+                    keep = min(keep, NEXT_SENTENCE_MAY_FOLLOW)
                 if self._idle(room) and now - room.used >= keep.total_seconds():
                     self._send_away(room)
 
     async def until_closed(self) -> None:
-        """An outside borrower may still hold a lease when she quits."""
         await self._closed.wait()
 
     async def close(self) -> None:
@@ -217,7 +183,7 @@ class Models:
         for task in loading:
             task.cancel()
         await asyncio.gather(*loading, *self._chores, return_exceptions=True)
-        await asyncio.sleep(0)  # let holders leave
+        await asyncio.sleep(0)
         for room in self._rooms:
             if room.here:
                 await self._empty(room)
@@ -229,19 +195,14 @@ class Models:
         return any(r.ready and ability.name in r.engine.abilities for r in self._rooms)
 
     def prepare(self, ability: Ability[Any], priority: Priority) -> None:
-        """Load it already, because somebody needs it in a moment."""
-
         async def go() -> None:
-            with suppress(Unavailable):  # whoever needs it hears the reason
+            with suppress(Unavailable):
                 async with self.use(ability, priority):
                     pass
 
         self._start_chore(go())
 
-    # ── Order ──
-
     def _dispatch(self) -> None:
-        """Start every waiting lease that may start now. Nobody passes a more important one."""
         for gpu in (True, False):
             active = min((x.priority for x in self._active() if self._on_gpu(x) == gpu), default=9)
             for lease in sorted(self._waiting, key=lambda x: (x.priority, x.order)):
@@ -252,7 +213,7 @@ class Models:
                         self._refuse(lease, "yielding")
                     continue
                 if gpu and lease.priority == Priority.OBSERVATION and self._long_job():
-                    self._refuse(lease, "yielding")  # a look is not worth hours of work
+                    self._refuse(lease, "yielding")
                     continue
                 if gpu and lease.pausable and not self._quiet():
                     continue
@@ -272,9 +233,8 @@ class Models:
         return any(lease.pausable for lease in self._active())
 
     def _quiet(self) -> bool:
-        """He has said nothing for a while. Otherwise this looks again when that is so."""
         loop = asyncio.get_running_loop()
-        end = self._talked + SOON.total_seconds()
+        end = self._talked + NEXT_SENTENCE_MAY_FOLLOW.total_seconds()
         if loop.time() >= end:
             return True
         if self._later:
@@ -287,7 +247,7 @@ class Models:
             if room.leaving or len(room.leases) >= room.engine.slots:
                 continue
             if room.ready and not room.engine.alive:
-                if room.leases:  # they are about to fail and leave
+                if room.leases:
                     continue
                 room.ready = False
             if not room.here:
@@ -305,7 +265,6 @@ class Models:
         return False
 
     def _to_unload(self, memory: int) -> list[_Room] | None:
-        """The idle models that have to go, least recently used first. None means not possible."""
         taken = sum(r.engine.memory for r in self._rooms if r.here and not r.leaving)
         missing = taken + memory - self._budget
         out: list[_Room] = []
@@ -315,7 +274,7 @@ class Models:
             if self._idle(room):
                 out.append(room)
                 missing -= room.engine.memory
-        for room in list(out):  # a small one may stay if a large one went after it
+        for room in list(out):
             if missing + room.engine.memory <= 0:
                 out.remove(room)
                 missing += room.engine.memory
@@ -334,8 +293,6 @@ class Models:
         lease.wanted = True
         if lease.limit and not lease.pausable:
             lease.limit.reschedule(asyncio.get_running_loop().time())
-
-    # ── One lease ──
 
     async def _enter(self, lease: Lease[object]) -> None:
         if self._closed.is_set():
@@ -357,7 +314,6 @@ class Models:
 
     @staticmethod
     async def _loaded(lease: Lease[object]) -> None:
-        """Loading goes on if this lease has to leave, because the next one often needs it too."""
         if lease.loading:
             try:
                 await asyncio.shield(lease.loading)
@@ -390,8 +346,6 @@ class Models:
     def _refuse(lease: Lease[object], reason: str) -> None:
         if not lease.go.done():
             lease.go.set_exception(Unavailable(reason))
-
-    # ── Loading ──
 
     async def _bring(self, room: _Room, idle: list[_Room]) -> None:
         engine = room.engine
@@ -438,8 +392,6 @@ class Models:
         finally:
             room.ready = room.leaving = False
 
-    # ── Views ──
-
     def _rooms_for(self, lease: Lease[object]) -> list[_Room]:
         return [r for r in self._rooms if lease.ability in r.engine.abilities]
 
@@ -457,7 +409,6 @@ class Models:
         return [lease for room in self._rooms for lease in room.leases]
 
     def _report(self) -> None:
-        """What the desktop shows. Observations stay invisible."""
         busy = [x for x in self._active() if x.priority <= Priority.TASK]
         status: Status = "idle"
         if any(x.room and x.room.loading for x in busy):

@@ -1,39 +1,24 @@
-/**
- * A3 · Shadows and scene light, added while she is drawn. Her pictures have even light, because a
- * painted shadow stays where it is while the head goes round below it.
- *
- * Every pixel of the head knows how deep it lies and where its surface points (`chart.ts`). The
- * surface turns with the head and the light stays in the room. First the hair in front, the face
- * and the whites of the eyes go into small pictures of their depth. Then each part is drawn: a
- * pixel looks along the way to the light, and where something stands in front, it lies in shadow.
- * Shadows on skin are warm and have the edge of a drawing. The hair gets a band of light that
- * stays where the light is.
- */
 import {
   type ManagedWebGLRenderingContext, type SceneRenderer, Shader, type Skeleton,
 } from '@esotericsoftware/spine-webgl';
-import {type Chart, kind, type Kind} from './chart';
+import {type AffineMap, type Chart, kindOfSlot, type Kind} from './chart';
 
 export interface Light {
-  /** Direction towards the light: to the right of the viewer, up, and towards the viewer. */
-  from: readonly [number, number, number];
-  /** 0 leaves her as she is painted, 1 is the full light and shadow. */
-  much: number;
-  /** Colour of the whole scene. White changes nothing. */
+  towardsTheLight: readonly [number, number, number];
+  strength: number;
   tint: readonly [number, number, number];
-  /** What the sky adds along the edges of the hair. */
-  sky: readonly [number, number, number];
+  skyOnHair: readonly [number, number, number];
 }
 
-export const EVEN: Light = {from: [-0.5, 0.62, 0.75], much: 1, tint: [1, 1, 1], sky: [0.45, 0.5, 0.8]};
+export const DEFAULT_LIGHT: Light = {
+  towardsTheLight: [-0.5, 0.62, 0.75], strength: 1, tint: [1, 1, 1], skyOnHair: [0.45, 0.5, 0.8],
+};
 
-const NUMBER: Record<Kind | 'plain', number> = {
+const KIND_IN_THE_SHADER: Record<Kind | 'plain', number> = {
   skin: 0, hair: 1, eye: 2, neck: 3, cloth: 4, nape: 5, shine: 6, earring: 7, plain: 9,
 };
-/** Share of the turn, as in `shape.py`. */
-const FOLLOW: Partial<Record<Kind, number>> = {neck: 0.55, shine: 0.42, cloth: 0};
-/** Side of the depth pictures in pixels, and of the square around the head that they show. */
-const PIXELS = 512, ROOM = 1500;
+const SHARE_OF_THE_TURN: Partial<Record<Kind, number>> = {neck: 0.55, shine: 0.42, cloth: 0};
+const DEPTH_PICTURE_PIXELS = 512, DEPTH_PICTURE_ROOM = 1500;
 
 const VERTEX = `#version 300 es
 in vec4 a_position; in vec4 a_color; in vec4 a_color2; in vec2 a_texCoords;
@@ -45,8 +30,7 @@ void main() {
   v_at = vec2(dot(u_x, vec3(a_texCoords, 1.)), dot(u_y, vec3(a_texCoords, 1.)));
   gl_Position = u_deep == 1 ? vec4(v_seen * 2. - 1., 0., 1.) : u_projTrans * a_position;
 }`;
-/** Depth and direction of a pixel. x goes to the right, y down from the eyes. */
-const FORM = `#version 300 es
+const DEPTH_AND_DIRECTION = `#version 300 es
 precision highp float; precision highp int;
 in vec4 v_light; in vec4 v_dark; in vec2 v_uv; in vec2 v_seen; in vec2 v_at; out vec4 o;
 uniform sampler2D u_texture; uniform int u_kind; uniform vec3 u_turn; uniform mat3x2 u_skin, u_hair;
@@ -61,9 +45,9 @@ float depth() {
   float down = v_at.y - 171.5, a = u_turn.x, b = u_turn.y;
   return (z * cos(b) + down * sin(b) * .35) * cos(a) - v_at.x * sin(a);
 }`;
-const DEPTH = `${FORM}
+const DEPTH = `${DEPTH_AND_DIRECTION}
 void main() { if (texture(u_texture, v_uv).a < .35) discard; o = vec4(depth() / 1000. + .5, 1., 0., 1.); }`;
-const LIT = `${FORM}
+const LIT = `${DEPTH_AND_DIRECTION}
 uniform sampler2D u_front, u_face, u_white; uniform vec4 u_view; uniform float u_unit, u_much;
 uniform vec3 u_from, u_tint, u_sky;
 vec3 turned(vec3 n) {
@@ -118,7 +102,6 @@ void main() {
     return;
   }
   if (u_kind == 6) {
-    // The shine that was painted. It only lies on hair, and it fades as the light goes away.
     float glow = smoothstep(.55, .95, dot(direction(u_hair), normalize(u_from + vec3(0., 0., 1.))));
     o = vec4(plain * mix(1., (.2 + .9 * glow) * smoothstep(.3, .9, texture(u_front, v_seen).g), u_much), 0.);
     return;
@@ -137,7 +120,6 @@ void main() {
     vec3 n = direction(u_hair), big = crown(), half_ = normalize(u_from * vec3(.55, 1., 1.) + vec3(0., 0., 1.1));
     float d = dot(n, u_from), s = 1. - smoothstep(-.15, .8, d);
     c *= mix(vec3(1.18, 1.18, 1.22), vec3(.56, .52, .66), s);
-    // Each strand catches the light a little higher or lower.
     float wide = 388. * sqrt(max(1. - pow(min(v_at.y + 158.5, 0.) / 370., 2.), .011)), q = v_at.x / wide * 64.;
     float jag = mix(strand(q), strand(q + 1.), smoothstep(.3, .7, fract(q))) - .5, lock = strand(q * .31 + 7.) - .5;
     float up = atan(big.y, big.z) - atan(half_.y, half_.z) + jag * .13 + lock * .12;
@@ -161,8 +143,7 @@ void main() {
   o = vec4(mix(paint, c * u_tint, u_much) * a, a);
 }`;
 
-/** The depth pictures, in the order of their texture units from 1 on, and what each shows. */
-const PICTURES: [uniform: string, slots: RegExp][] = [
+const DEPTH_PICTURES: [uniform: string, slots: RegExp][] = [
   ['u_front', /^hair_front/], ['u_face', /^face$/], ['u_white', /^eyewhite_/],
 ];
 
@@ -172,7 +153,7 @@ interface Picture {
 }
 
 export class Lighting {
-  light = EVEN;
+  light = DEFAULT_LIGHT;
   private readonly deep: Shader;
   private readonly lit: Shader;
   private readonly pictures: Picture[];
@@ -182,10 +163,11 @@ export class Lighting {
     if (!gl.getExtension('EXT_color_buffer_float')) throw new Error('no pictures of depth on this graphics card');
     this.deep = new Shader(context, VERTEX, DEPTH);
     this.lit = new Shader(context, VERTEX, LIT);
-    this.pictures = PICTURES.map(() => {
+    this.pictures = DEPTH_PICTURES.map(() => {
       const texture = gl.createTexture(), frame = gl.createFramebuffer();
       gl.bindTexture(gl.TEXTURE_2D, texture);
-      gl.texStorage2D(gl.TEXTURE_2D, Math.log2(PIXELS) + 1, gl.RGBA16F, PIXELS, PIXELS);
+      const side = DEPTH_PICTURE_PIXELS;
+      gl.texStorage2D(gl.TEXTURE_2D, Math.log2(side) + 1, gl.RGBA16F, side, side);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
       for (const way of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, way, gl.CLAMP_TO_EDGE);
       gl.bindFramebuffer(gl.FRAMEBUFFER, frame);
@@ -197,16 +179,16 @@ export class Lighting {
 
   draw(renderer: SceneRenderer, skeleton: Skeleton, chart: Chart): void {
     const gl = this.context.gl as WebGL2RenderingContext, {canvas, camera, batcher, skeletonRenderer} = renderer;
-    const {light} = this, turn = chart.turn(skeleton), middle = chart.middle(skeleton);
-    const long = Math.hypot(...light.from) || 1, room = ROOM * chart.unit;
-    const parts = this.parts(skeleton, chart);
+    const {light} = this, turn = chart.turn(skeleton), middle = chart.turningPoint(skeleton);
+    const long = Math.hypot(...light.towardsTheLight) || 1, room = DEPTH_PICTURE_ROOM * chart.worldPerHeadUnit;
+    const parts = this.partsInDrawingOrder(skeleton, chart);
     const pass = (shader: Shader, set: (name: string, ...values: number[]) => void, some: typeof parts) => {
       for (const {its, first, last, map} of some) {
-        const much = its === 'plain' ? 0 : FOLLOW[its] ?? 1;
+        const much = its === 'plain' ? 0 : SHARE_OF_THE_TURN[its] ?? 1;
         set('u_turn', turn.yaw * much, turn.pitch * much, turn.roll * much);
         set('u_x', ...(map?.slice(0, 3) ?? [0, 0, 0]));
         set('u_y', ...(map?.slice(3) ?? [0, 0, 0]));
-        gl.uniform1i(gl.getUniformLocation(shader.getProgram()!, 'u_kind'), NUMBER[its]);
+        gl.uniform1i(gl.getUniformLocation(shader.getProgram()!, 'u_kind'), KIND_IN_THE_SHADER[its]);
         batcher.begin(shader);
         skeletonRenderer.draw(batcher, skeleton, first, last);
         batcher.end();
@@ -225,7 +207,8 @@ export class Lighting {
       gl.uniform1i(at('u_texture'), 0);
       gl.uniform1i(at('u_deep'), deep ? 1 : 0);
       set('u_view', middle.x - room / 2, middle.y - room / 2, room, room);
-      for (const [name, [a, b, c, d, e, f]] of [['u_skin', chart.skin], ['u_hair', chart.hair]] as const) {
+      const pictures = [['u_skin', chart.skinPicture], ['u_hair', chart.hairPicture]] as const;
+      for (const [name, [a, b, c, d, e, f]] of pictures) {
         gl.uniformMatrix3x2fv(at(name), false, [a, d, b, e, c, f]);
       }
       return {set, at};
@@ -233,12 +216,12 @@ export class Lighting {
     renderer.end();
 
     const depth = start(this.deep, true);
-    gl.viewport(0, 0, PIXELS, PIXELS);
+    gl.viewport(0, 0, DEPTH_PICTURE_PIXELS, DEPTH_PICTURE_PIXELS);
     gl.clearColor(0, 0, 0, 0);
     this.pictures.forEach(({frame, texture}, i) => {
       gl.bindFramebuffer(gl.FRAMEBUFFER, frame);
       gl.clear(gl.COLOR_BUFFER_BIT);
-      pass(this.deep, depth.set, parts.filter(({name}) => PICTURES[i]![1].test(name)));
+      pass(this.deep, depth.set, parts.filter(({name}) => DEPTH_PICTURES[i]![1].test(name)));
       gl.activeTexture(gl.TEXTURE1 + i);
       gl.bindTexture(gl.TEXTURE_2D, texture);
       gl.generateMipmap(gl.TEXTURE_2D);
@@ -249,23 +232,22 @@ export class Lighting {
     gl.viewport(0, 0, canvas.width, canvas.height);
 
     const {set, at} = start(this.lit, false);
-    PICTURES.forEach(([name], i) => gl.uniform1i(at(name), 1 + i));
-    set('u_unit', chart.unit);
-    set('u_much', light.much);
-    set('u_from', ...light.from.map((some) => some / long));
+    DEPTH_PICTURES.forEach(([name], i) => gl.uniform1i(at(name), 1 + i));
+    set('u_unit', chart.worldPerHeadUnit);
+    set('u_much', light.strength);
+    set('u_from', ...light.towardsTheLight.map((some) => some / long));
     set('u_tint', ...light.tint);
-    set('u_sky', ...light.sky);
+    set('u_sky', ...light.skyOnHair);
     pass(this.lit, set, parts);
     this.lit.unbind();
     renderer.begin();
   }
 
-  /** In drawing order. Neighbours that only take the colour of the light go together. */
-  private parts(skeleton: Skeleton, chart: Chart) {
-    const found: {name: string; its: Kind | 'plain'; first: number; last: number; map?: ReturnType<Chart['map']>}[] = [];
+  private partsInDrawingOrder(skeleton: Skeleton, chart: Chart) {
+    const found: {name: string; its: Kind | 'plain'; first: number; last: number; map?: AffineMap}[] = [];
     for (const slot of skeleton.drawOrder.appliedPose) {
-      const {name, index} = slot.data, map = chart.map(slot.appliedPose.attachment);
-      const its = map ? kind(name)! : 'plain', before = found.at(-1);
+      const {name, index} = slot.data, map = chart.mapToHead(slot.appliedPose.attachment);
+      const its = map ? kindOfSlot(name)! : 'plain', before = found.at(-1);
       if (its === 'plain' && before?.its === 'plain') before.last = index;
       else found.push({name, its, first: index, last: index, map});
     }

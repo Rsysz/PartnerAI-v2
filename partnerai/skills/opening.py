@@ -1,5 +1,3 @@
-"""Open a named Start menu entry, a known folder or a web page."""
-
 import re
 from collections.abc import Awaitable, Callable, Sequence
 from datetime import datetime, timedelta, tzinfo
@@ -57,8 +55,7 @@ HOST = re.compile(r"(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}", re.
 BARE = re.compile(r"\.(?:com|tw|org|net|io|ai|tv|cc|dev|gov|edu|app|me|jp)$", re.I)
 
 
-def address(name: str) -> str | None:
-    """A whole web address. Never pick a domain out of a path or another scheme."""
+def whole_web_address(name: str) -> str | None:
     if not name.isprintable() or re.search(r'[\s\\<>"|]', name):
         return None
     url = name if re.match(r"https?://", name, re.I) else "https://" + name
@@ -71,7 +68,7 @@ def address(name: str) -> str | None:
             return None
     except ValueError:
         return None
-    if url != name and not BARE.search(host):  # report.pdf is a file, not a website
+    if url != name and not BARE.search(host):
         return None
     return url
 
@@ -85,7 +82,7 @@ class OpenInputs(Fields):
         name = self.name
         if name != name.strip() or not name.isprintable():
             raise ValueError("expected one line")
-        if self.on or address(name):
+        if self.on or whole_web_address(name):
             return self
         if (
             not re.fullmatch(r"\w[\w +()（）'-]*", name)
@@ -101,8 +98,6 @@ class OpenOutput(Fields):
 
 
 class Target(Fields):
-    """The tool accepts a menu name, never an AppID from the requester."""
-
     kind: Literal["app", "folder", "web"]
     value: str
 
@@ -183,8 +178,7 @@ def flat(name: str) -> str:
     return re.sub(r"[\s\-_.()（）]", "", name).casefold()
 
 
-def best(want: str, names: Sequence[str]) -> str | None:
-    """A nickname first, then an exact match, a prefix or a part. Shorter wins a tie."""
+def best_match(want: str, names: Sequence[str]) -> str | None:
     names = [name for name in names if not EXCLUDE.search(name)]
     for known in NICKNAMES.get(want.casefold(), ()):
         if known in names:
@@ -229,18 +223,18 @@ class OpenWorker:
         name = inputs.name
         if inputs.on:
             return Target(kind="web", value=SEARCH[inputs.on][1] + quote(name, safe=""))
-        if url := address(name):
+        if url := whole_web_address(name):
             return Target(kind="web", value=url)
         folder = re.sub(r"的?資料夾$", "", name)
         if folder in FOLDERS:
             return Target(kind="folder", value=folder)
         names = [n for n in await self._pc.apps(name) if not EXCLUDE.search(n)]
-        app = best(name, names)
+        app = best_match(name, names)
         if app and (flat(app) == flat(name) or app in NICKNAMES.get(name.casefold(), ())):
             return Target(kind="app", value=app)
         if site := SITES.get(name.casefold()):
             return Target(kind="web", value=site)
-        if not local:  # A partial match could open a different app from the one he approved.
+        if not local:
             raise Refused("no_app")
         if not app and names:
             app = await self._choose(name, names)

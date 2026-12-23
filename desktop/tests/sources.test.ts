@@ -82,12 +82,12 @@ test('one question at a time, and the answer names exactly what was shown', () =
   ask('a1', 'memory.share');
   ask('a2', 'game.play', 'muse');
   expect(shown[0]).toMatchObject({title: '這件事可以告訴 MUSE 嗎？', text: '做 a1', no: '只留在這台電腦'});
-  it.reply('a2', true); // not on the screen yet
+  it.reply('a2', true);
   expect(answer).not.toHaveBeenCalled();
   it.reply('a1', false);
   expect(answer).toHaveBeenCalledWith({schema_version: 1, type: 'ApprovalAnswer', approval_id: 'a1', digest: 'a1'.padEnd(64, '0'), approved: false});
   expect(shown[1]?.title).toBe('MUSE 那邊想請我做一件事。可以做這件事嗎？');
-  it.reply('a1', true); // the same button twice
+  it.reply('a1', true);
   expect([answer.mock.calls.length, ids()]).toEqual([1, ['a1', 'a2']]);
 });
 

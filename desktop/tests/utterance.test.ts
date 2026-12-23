@@ -43,7 +43,6 @@ test('when he starts at once even the first samples survive the gain settling', 
   samples[0] = 1.1;
   samples[1] = -1.1;
   samples.fill(0.5, 100 * 16, 550 * 16);
-  // The worklet delivers 128 samples at a time.
   let audio;
   for (let at = 0; at < samples.length; at += 128) {
     audio = it.take(samples.subarray(at, at + 128));

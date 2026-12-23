@@ -1,38 +1,26 @@
-/**
- * A4 · Keeps the Python program alive. The character stays on the screen while it restarts.
- *
- * It holds one thing from the conversation: the sentence that has no answer yet. After a crash
- * that sentence is sent once more. If the program dies on it again, the sentence is dropped.
- */
 import type {Cancel, FromDesktop, ToDesktop, UserInput} from '../contracts';
 
-const RESTARTS = 3;
-const WITHIN = 5 * 60_000;
-const PAUSE = 1_000;
-const PATIENCE = 10_000;
-/** Exit code of partnerai.app. Starting again would not help, so the user has to act first. */
-export const BROKEN_SETTINGS = 2;
+const MOST_CRASHES = 3;
+const CRASHES_COUNT_FOR_MS = 5 * 60_000;
+const RESTART_AFTER_MS = 1_000;
+const KILL_AFTER_MS = 10_000;
+export const EXIT_BROKEN_SETTINGS = 2;
 
 export interface Program {
   write(message: FromDesktop): void;
-  /** Close the line. The program then stops its models and ends by itself. */
   hangUp(): void;
   kill(): void;
 }
 
 export interface Host {
-  /** Must not call back before it returns. */
   start(on: {message(message: ToDesktop): void; exit(code: number | null): void}): Program;
   now(): number;
-  /** Returns a function that cancels the call. */
   after(milliseconds: number, then: () => void): () => void;
 }
 
 export interface Listener {
-  /** What the program has to know after every start. */
   hello(): FromDesktop[];
   message(message: ToDesktop): void;
-  /** The program is gone, and its questions with it. `kept`: the open sentence is sent again. */
   lost(kept: boolean): void;
   problem(text: string): void;
 }
@@ -41,66 +29,62 @@ export class Supervisor {
   private program: Program | null = null;
   private ready = false;
   private crashes: number[] = [];
-  private open: {input: UserInput; sent: number} | null = null;
-  private dropRestart: (() => void) | null = null;
-  private left: (() => void) | null = null;
+  private unanswered: {input: UserInput; sent: number} | null = null;
+  private cancelRestart: (() => void) | null = null;
+  private whenEnded: (() => void) | null = null;
 
   constructor(
     private readonly host: Host,
     private readonly listener: Listener,
   ) {}
 
-  /** Neither ready nor given up. */
   get starting(): boolean {
-    return !this.ready && Boolean(this.program ?? this.dropRestart);
+    return !this.ready && Boolean(this.program ?? this.cancelRestart);
   }
 
   start(): void {
-    this.dropRestart?.();
-    this.dropRestart = null;
-    if (this.program || this.left) return;
+    this.cancelRestart?.();
+    this.cancelRestart = null;
+    if (this.program || this.whenEnded) return;
     const program: Program = this.host.start({
       message: (message) => {
         if (this.program === program) this.receive(message);
       },
       exit: (code) => {
-        if (this.program === program) this.ended(code);
+        if (this.program === program) this.programEnded(code);
       },
     });
     this.program = program;
   }
 
-  /** The sentence waits here until the program is ready. Writing also ends a longer pause. */
   say(input: UserInput): void {
-    this.open = {input, sent: 0};
+    this.unanswered = {input, sent: 0};
     if (this.ready) this.deliver();
     else this.start();
   }
 
   cancel(message: Cancel): void {
-    if (this.open?.input.turn_id === message.turn_id) this.open = null;
+    if (this.unanswered?.input.turn_id === message.turn_id) this.unanswered = null;
     this.send(message);
   }
 
-  /** Settings and grants need no queue, because `hello` repeats them after every start. */
   send(message: FromDesktop): void {
     if (this.ready) this.program?.write(message);
   }
 
-  /** Resolves when the program has ended. */
   close(): Promise<void> {
-    this.dropRestart?.();
+    this.cancelRestart?.();
     const {program} = this;
     return new Promise((done) => {
       if (!program) {
-        this.left = done;
+        this.whenEnded = done;
         return done();
       }
-      const giveUp = this.host.after(PATIENCE, () => {
+      const giveUp = this.host.after(KILL_AFTER_MS, () => {
         program.kill();
         done();
       });
-      this.left = () => {
+      this.whenEnded = () => {
         giveUp();
         done();
       };
@@ -109,9 +93,9 @@ export class Supervisor {
   }
 
   private deliver(): void {
-    if (!this.open) return;
-    this.open.sent += 1;
-    this.send(this.open.input);
+    if (!this.unanswered) return;
+    this.unanswered.sent += 1;
+    this.send(this.unanswered.input);
   }
 
   private receive(message: ToDesktop): void {
@@ -120,34 +104,34 @@ export class Supervisor {
       for (const known of this.listener.hello()) this.send(known);
       this.deliver();
     } else if (message.type === 'Reply' && message.final) {
-      if (message.turn_id === this.open?.input.turn_id) this.open = null;
+      if (message.turn_id === this.unanswered?.input.turn_id) this.unanswered = null;
     }
     this.listener.message(message);
   }
 
-  private ended(code: number | null): void {
+  private programEnded(code: number | null): void {
     this.program = null;
     this.ready = false;
-    if (this.left) return this.left();
-    if (code === BROKEN_SETTINGS) return this.rest();
+    if (this.whenEnded) return this.whenEnded();
+    if (code === EXIT_BROKEN_SETTINGS) return this.forgetSentence();
     const now = this.host.now();
-    this.crashes = [...this.crashes.filter((at) => now - at < WITHIN), now];
-    if (this.crashes.length > RESTARTS) {
-      this.rest();
+    this.crashes = [...this.crashes.filter((at) => now - at < CRASHES_COUNT_FOR_MS), now];
+    if (this.crashes.length > MOST_CRASHES) {
+      this.forgetSentence();
       this.listener.problem('我這邊一直出錯，先不自己重開了。再跟我說一句話，我就會重新啟動');
       return;
     }
-    this.dropRestart = this.host.after(PAUSE, () => this.start());
-    if (this.open && this.open.sent > 1) {
-      this.rest();
+    this.cancelRestart = this.host.after(RESTART_AFTER_MS, () => this.start());
+    if (this.unanswered && this.unanswered.sent > 1) {
+      this.forgetSentence();
       this.listener.problem('剛剛那句一直弄不出來，換個說法試試');
     } else {
-      this.listener.lost(this.open !== null);
+      this.listener.lost(this.unanswered !== null);
     }
   }
 
-  private rest(): void {
-    this.open = null;
+  private forgetSentence(): void {
+    this.unanswered = null;
     this.listener.lost(false);
   }
 }

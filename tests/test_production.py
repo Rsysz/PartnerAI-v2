@@ -1,5 +1,3 @@
-"""C1 and C2 · The real queue, paintings, masks and files with small pretend outside tools."""
-
 import json
 import shutil
 from contextlib import contextmanager, redirect_stderr, redirect_stdout
@@ -16,7 +14,13 @@ from partnerai.spine.extras import EXTRAS, Extras
 from partnerai.spine.production import accessories, dressing, portrait
 from partnerai.spine.production.jobs import BUSY, Queue, load
 from partnerai.spine.production.judging import Score
-from partnerai.spine.production.painting import AGE_LOCK, Drawing, Painter, picture, png
+from partnerai.spine.production.painting import (
+    AGE_LOCK_ON_EVERY_PICTURE,
+    Drawing,
+    Painter,
+    picture,
+    png,
+)
 from partnerai.spine.production.pipeline import make, run
 from partnerai.spine.production.restore import save_run
 from partnerai.spine.production.work import Tools, Work
@@ -29,9 +33,8 @@ DRAWING = Drawing(checkpoint="paper", who="a woman", body="standing")
 
 @pytest.fixture(autouse=True)
 def small_heads(monkeypatch):
-    """The pretend person is far too small to stand in the real pose."""
     head = portrait.Head(middle=60, eyes=20, line=40, box=HEAD)
-    monkeypatch.setattr(portrait, "find", lambda figure, pose: head)
+    monkeypatch.setattr(portrait, "find_head", lambda figure, pose: head)
 
 
 def test_a_redirected_list_keeps_the_names_in_utf8(tmp_path):
@@ -58,7 +61,6 @@ class Studio:
         self.where = where
         self.seeds = []
         self.finished = []
-        """Seeds of the chosen draft: once for all of her and once for her head."""
         self.freed = 0
         self.holding = False
         self.recall = False
@@ -189,8 +191,6 @@ class Studio:
 
 
 class Jeweller(Studio):
-    """Paint over everything, even her face. Only the mask can save it."""
-
     def __init__(self, where, layers):
         super().__init__(where)
         self.layers = layers
@@ -223,8 +223,8 @@ def jewellery():
 
 
 def test_the_head_fits_in_the_painting_with_room_for_antlers():
-    assert accessories.raised((642, 160, 1033, 551)) == (16, (642, 176, 1033, 567))
-    assert accessories.raised((40, 20, 80, 60)) == (0, (40, 20, 80, 60))
+    assert accessories.room_above((642, 160, 1033, 551)) == (16, (642, 176, 1033, 567))
+    assert accessories.room_above((40, 20, 80, 60)) == (0, (40, 20, 80, 60))
     assert accessories.crop((642, 160, 1033, 551), (1664, 2432)) == (497, 0, 1177, 680)
     assert accessories.crop((80, 160, 120, 200), SIZE) == (50, 130, 120, 200)
 
@@ -235,7 +235,6 @@ def test_only_the_head_is_split_and_the_pieces_go_straight_on_the_finished_perso
     studio = Studio(person)
     assert studio.make()
     studio.commands.clear()
-    # Both ears are there, but the fringe hides one of them.
     config = read(person / "config.json")
     config["seethrough"]["head_box"] = [40, 20, 80, 60]
     config["assemble"]["plan"] += [
@@ -263,7 +262,7 @@ def test_only_the_head_is_split_and_the_pieces_go_straight_on_the_finished_perso
     assert artist.uploads["partnerai_mask.png"] == (1024, 1024)
     expected = ("best quality", DRAWING.who, f"({words}:1.2)", "navy sweater", "white background")
     assert all(word in artist.positive for word in expected)
-    assert AGE_LOCK in artist.negative and "hat" in artist.negative
+    assert AGE_LOCK_ON_EVERY_PICTURE in artist.negative and "hat" in artist.negative
     sheet = picture(where / "choices.png")
     assert sheet.size == (4 * 840, 900)
     original = picture(person / "painting.png")
@@ -271,7 +270,7 @@ def test_only_the_head_is_split_and_the_pieces_go_straight_on_the_finished_perso
     queue.pick(where.name, 3)
     before = np.asarray(original)
     after = np.asarray(picture(where / "painting.png"))
-    mask = dressing.region(person, "accessories")
+    mask = dressing.paintable_region(person, "accessories")
     assert mask[12, 60] and mask[44, 42] and not mask[44, 78]
     assert np.array_equal(after[~mask], before[~mask])
     assert tuple(after[16, 60]) == (255, 0, 0) and after[44, 42, 1] < before[44, 42, 1]
@@ -487,7 +486,7 @@ def test_a_longer_skirt_is_sketched_before_it_is_painted(in_a_short_skirt, tint,
     assert sketch.getpixel((60, 104)) == (colour or own)
     assert sketch.getpixel((60, 118)) == (colour or own) != before.getpixel((60, 118))
     assert sketch.getpixel((60, 126)) == before.getpixel((60, 126))
-    mask = dressing.region(person, "skirt")
+    mask = dressing.paintable_region(person, "skirt")
     assert np.array_equal(np.asarray(sketch)[~mask], np.asarray(before)[~mask])
 
 
@@ -541,8 +540,6 @@ def test_only_her_own_body_is_measured_again(tmp_path):
 
 
 class Portraits(Studio):
-    """The head is six times as large as its square in the figure."""
-
     plan = (*PLAN, ("iris_l", "head", "irides-l"))
 
     def render(self, workflow):
@@ -552,7 +549,7 @@ class Portraits(Studio):
         if "fit" in workflow:
             with Image.open(BytesIO(made)) as crop:
                 head = crop.resize((360, 360))
-            head.paste("blue", (0, 0, 24, 24))  # outside the part copied into the figure
+            head.paste("blue", (0, 0, 24, 24))
         else:
             head = Image.new("RGB", (360, 360), (235, 110 + self.seeds[-1] % 100, 150))
         if "closed eyes" not in workflow["pos"]["inputs"]["text"]:
@@ -564,7 +561,6 @@ class Portraits(Studio):
             return super().split(out)
         head = picture(self.where / self.images[-1])
         assert head.size == (360, 360)
-        # The layer is paler than the painting. Cleaning takes back the colour that shows.
         skin = np.full((180, 180, 4), (190, 205, 235, 255), np.uint8)
         parts = {"face": (90, 72, skin)}
         if head.getpixel((216, 138)) == (0, 0, 128):
@@ -617,9 +613,9 @@ def test_a_face_ordered_later_is_as_large_as_the_others_even_when_he_replaces_it
         assert all(path.read_bytes() == data for path, data in before.items())
         assert load(person).drawing.faces["shy"] == words
         assert (face / "split").is_file() and (face / "layers/clean/layers.json").is_file()
-        head = portrait.mole(chosen, (216, 138), "left", 360)
-        small = portrait.into(picture(person / "painting.png"), chosen, HEAD)
-        small = portrait.mole(small, (66, 23), "left", 60)
+        head = portrait.draw_mole(chosen, (216, 138), "left", 360)
+        small = portrait.with_small_copy(picture(person / "painting.png"), chosen, HEAD)
+        small = portrait.draw_mole(small, (66, 23), "left", 60)
         assert picture(face / "head.png") == head and picture(face / "painting.png") == small
         assert picture(face / "layers/head/parts/face.png").getpixel((135, 83))[0] < 140
         assert picture(close / "shy_face.png").getpixel((92, 110)) == chosen.getpixel((180, 180))
@@ -647,7 +643,6 @@ def test_he_can_still_order_faces_for_a_person_without_a_large_head(tmp_path):
         "layers/full": False, "layers/head": False,
         "alt/happy/layers/head": True, "alt/calm/layers/head": True,
     }  # fmt: skip
-    # A person made before heads were painted on their own.
     for head in person.rglob("head.png"):
         head.unlink()
     shutil.rmtree(person / "close")

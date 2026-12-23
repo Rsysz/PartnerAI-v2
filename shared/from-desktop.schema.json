@@ -61,7 +61,6 @@
     },
     "PlaybackStatus": {
       "additionalProperties": false,
-      "description": "What became of an AudioChunk. Pieces of a turn that was stopped are dropped in silence.",
       "properties": {
         "schema_version": {
           "const": 1,
@@ -101,7 +100,6 @@
     },
     "Recording": {
       "additionalProperties": false,
-      "description": "Something the user said into the microphone. The answer is a Transcript.",
       "properties": {
         "schema_version": {
           "const": 1,
@@ -131,7 +129,6 @@
     },
     "RigAbilities": {
       "additionalProperties": false,
-      "description": "What the loaded character can really do. Comes again whenever she changes her clothes.",
       "properties": {
         "schema_version": {
           "const": 1,
@@ -189,7 +186,6 @@
     },
     "Sample": {
       "additionalProperties": false,
-      "description": "One answer to a SampleRequest. Without an image, `problem` says why.",
       "properties": {
         "schema_version": {
           "const": 1,
@@ -300,7 +296,6 @@
     },
     "Source": {
       "additionalProperties": false,
-      "description": "Something the user allows the agent to look at.",
       "properties": {
         "source_id": {
           "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$",
@@ -328,7 +323,6 @@
     },
     "SourceGrants": {
       "additionalProperties": false,
-      "description": "The complete current list. A source that is missing here is revoked.",
       "properties": {
         "schema_version": {
           "const": 1,
@@ -356,7 +350,6 @@
     },
     "TaskControl": {
       "additionalProperties": false,
-      "description": "The user pauses, resumes or cancels a task from the desktop.",
       "properties": {
         "schema_version": {
           "const": 1,
@@ -399,7 +392,6 @@
     },
     "Touched": {
       "additionalProperties": false,
-      "description": "The user clicked or stroked the character. The desktop already reacted.",
       "properties": {
         "schema_version": {
           "const": 1,

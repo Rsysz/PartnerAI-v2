@@ -1,5 +1,3 @@
-"""The PC's speakers and the player Windows knows about."""
-
 import re
 from datetime import datetime, timedelta, tzinfo
 from typing import Annotated, Literal, Protocol, Self
@@ -13,7 +11,7 @@ from ..core.tasks import Context, Refused, Unknown
 from ..core.tools import Tools
 
 Percent = Annotated[int, Field(strict=True, ge=0, le=100)]
-STEP = 15
+VOLUME_STEP = 15
 VOICE = r"[你妳](?:的?(?:聲音|音量)|講話?|說話?|出聲)|[說講]話|[大小]聲[說講喊罵]"
 VOLUME_CUE = re.compile(
     rf"^(?!.*(?:{VOICE}))(?=.*(?:音量|大聲|小聲|太吵|靜音|聲音[太調開關大小]|[關調開].{{0,3}}聲音"
@@ -80,7 +78,7 @@ def volume(text: str, now: datetime) -> VolumeInputs:
         if exact or not (up or down):
             return VolumeInputs(action="set", amount=step)
     else:
-        step = 30 if re.search(r"很多|超|大幅", text) else STEP
+        step = 30 if re.search(r"很多|超|大幅", text) else VOLUME_STEP
     if down or up:
         return VolumeInputs(action="down" if down else "up", amount=step)
     raise Refused("which_volume")
@@ -131,8 +129,6 @@ VOLUME = Skill(
 )
 
 
-# ── The player ──
-
 Action = Literal["pause", "play", "next", "previous", "what"]
 ACTIONS: dict[Action, str] = {
     "pause": "暫停正在播的音樂或影片",
@@ -164,7 +160,6 @@ class Player(Fields):
 class MediaOutput(Fields):
     player: Player | None
     changed: bool = False
-    """Whether the playback state or, for a skip, the track really changed."""
 
 
 def media(text: str, now: datetime) -> MediaInputs:

@@ -1,4 +1,3 @@
-/** A3 · Draws the character with WebGL. A new one replaces the old one only when it is complete. */
 import {
   AtlasAttachmentLoader, Color, GLTexture, ManagedWebGLRenderingContext, SceneRenderer,
   SkeletonJson, TextureAtlas, TextureFilter,
@@ -9,16 +8,14 @@ import {fixture} from './fixture';
 import {Lighting} from './light';
 import {Rig, type Frame} from './rig';
 
-/** The outline of the built-in figure, which has no pictures to measure. */
-const FIGURE: Frame = {center: 9, bottom: -56, width: 176, height: 164, figure: 160, reach: 88, rise: 164};
+const BUILT_IN_OUTLINE: Frame = {center: 9, bottom: -56, width: 176, height: 164, figure: 160, reach: 88, rise: 164};
 const ICE = new Color(0.83, 0.94, 1, 1);
 const TEAL = new Color(0.25, 0.92, 0.8, 1);
 const DARK = new Color(0.05, 0.13, 0.22, 1);
-const SOLID = 40;
+const COVERS_FROM_ALPHA = 40;
 
 interface Actor {
   rig: Rig;
-  /** Pixels from the soles to the top of the head, at zoom 1. */
   tall: number;
   draw(renderer: SceneRenderer): void;
   dispose(): void;
@@ -28,7 +25,6 @@ export class Stage {
   actor: Actor | null = null;
   private readonly context: ManagedWebGLRenderingContext;
   private readonly renderer: SceneRenderer;
-  /** Where the light comes from. The scene may change it at any time. */
   readonly lighting: Lighting;
 
   constructor(private readonly canvas: HTMLCanvasElement) {
@@ -37,16 +33,12 @@ export class Stage {
     this.lighting = new Lighting(this.context);
   }
 
-  /**
-   * Throws and keeps the old character when the new one is not usable. Measuring her takes most
-   * of the time, so whoever loads the same one again may pass her `frame`.
-   */
   async load(bundle: Bundle | null, frame?: Frame): Promise<Rig> {
     const next = bundle ? await this.published(bundle, frame) : builtIn();
     try {
       next.rig.update(0);
-      this.size(next, 1);
-      next.draw(this.renderer); // a broken mesh shows up here
+      this.fitCamera(next, 1);
+      next.draw(this.renderer);
     } catch (error) {
       next.dispose();
       throw error;
@@ -56,26 +48,24 @@ export class Stage {
     return next.rig;
   }
 
-  /** The canvas is as wide as the window. `scale` counts device pixels per unit of zoom. */
   draw(delta: number, scale: number): void {
     const {actor, context: {gl}, canvas} = this;
     if (!actor) return;
     actor.rig.update(delta);
-    this.size(actor, scale);
+    this.fitCamera(actor, scale);
     gl.viewport(0, 0, canvas.width, canvas.height);
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT);
     actor.draw(this.renderer);
   }
 
-  /** Whether she covers this point. Only valid in the frame that was just drawn. */
-  solid(x: number, y: number): boolean {
+  coversPoint(x: number, y: number): boolean {
     const {gl} = this.context, pixel = new Uint8Array(4);
     gl.readPixels(Math.round(x), this.canvas.height - Math.round(y), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
-    return pixel[3]! > SOLID;
+    return pixel[3]! > COVERS_FROM_ALPHA;
   }
 
-  private size({rig: {frame}, tall}: Actor, scale: number): void {
+  private fitCamera({rig: {frame}, tall}: Actor, scale: number): void {
     const {canvas, renderer: {camera}} = this;
     const unit = frame.figure / (tall * scale);
     camera.setViewport(canvas.width * unit, canvas.height * unit);
@@ -93,8 +83,6 @@ export class Stage {
       await image.decode();
       const texture = new GLTexture(this.context, image, page.pma);
       page.setTexture(texture);
-      // The figure is usually drawn at about a third of its size. Without mipmaps thin lines
-      // flicker and the edges of the parts look jagged. The atlas asks for a plain filter.
       texture.setFilters(TextureFilter.MipMapLinearLinear, TextureFilter.Linear);
     } finally {
       URL.revokeObjectURL(url);
@@ -125,11 +113,11 @@ export class Stage {
 
 function builtIn(): Actor {
   const data = new SkeletonJson(new AtlasAttachmentLoader(new TextureAtlas(''))).readSkeletonData(fixture);
-  const rig = new Rig(data, {frame: FIGURE});
-  return {rig, tall: 240, draw: (renderer) => robot(renderer, rig), dispose() {}};
+  const rig = new Rig(data, {frame: BUILT_IN_OUTLINE});
+  return {rig, tall: 240, draw: (renderer) => drawBuiltIn(renderer, rig), dispose() {}};
 }
 
-function robot(r: SceneRenderer, {skeleton}: Rig): void {
+function drawBuiltIn(r: SceneRenderer, {skeleton}: Rig): void {
   const at = (name: string) => skeleton.findBone(name)!.appliedPose;
   const body = at('body'), head = at('head'), elbow = at('elbow'), hand = at('palm');
   const {worldX: x, worldY: y} = body;

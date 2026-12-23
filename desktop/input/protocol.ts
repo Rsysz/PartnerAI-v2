@@ -1,4 +1,3 @@
-/** A1 · Every line between Python and the desktop is checked against the shared schemas. */
 import addFormats from 'ajv-formats';
 import Ajv from 'ajv/dist/2020';
 import fromDesktop from '../../shared/from-desktop.schema.json';
@@ -8,7 +7,6 @@ import type {FromDesktop, ToDesktop} from '../contracts';
 const ajv = new Ajv({strict: false});
 addFormats(ajv);
 
-/** Names the field and the rule, never the content. */
 function checker<M extends {type: string}>(name: string, schema: {$defs: object}) {
   ajv.addSchema(schema, name);
   return (value: unknown): M => {

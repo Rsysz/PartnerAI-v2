@@ -1,5 +1,3 @@
-"""C2 · Joint placement, draw order and outlines on small painted parts."""
-
 import json
 from pathlib import Path
 from typing import Any
@@ -8,7 +6,13 @@ import numpy as np
 import pytest
 from PIL import Image, ImageDraw
 
-from partnerai.spine.production.anatomy import arm_joints, body, bust_points, limbs, rims
+from partnerai.spine.production.anatomy import (
+    arm_joints,
+    bust_points,
+    joint_outlines,
+    set_up_body,
+    set_up_limbs,
+)
 
 POSE = Path(__file__).resolve().parents[1] / "partnerai/spine/production/pose.json"
 
@@ -32,7 +36,6 @@ def drawn(
 
 
 def test_the_wrist_turns_where_the_arm_is_narrow(tmp_path: Path) -> None:
-    """The palm widens only at the thumb. A pivot there leaves a gap when the hand turns."""
     arm = Image.new("RGBA", (200, 400))
     ImageDraw.Draw(arm).polygon(
         [(80, 0), (120, 0), (112, 290), (150, 320), (150, 390), (88, 390), (88, 290)],
@@ -59,7 +62,7 @@ def test_boots_stay_in_front_of_the_shins_and_ears_turn_with_the_face(tmp_path: 
         "limbs": {"leg_r": {"segments": leg}},
         "turn": {"depths": {"face": 0.32, "ear_r": 0.88, "hair_front": 1}},
     }
-    limbs(cfg, drawn(tmp_path / "rig"))
+    set_up_limbs(cfg, drawn(tmp_path / "rig"))
     assert cfg["limbs"]["leg_r"]["layout"] == {"parts": ["foot_r"], "after": {"part": "shin_r"}}
     assert [s.get("cap_shape") for s in leg] == [None, "disc", "disc"]
     assert cfg["turn"]["depths"] == {"face": 0.32, "ear_r": 0.32, "hair_front": 1}
@@ -78,7 +81,7 @@ def test_knees_keep_the_side_they_were_painted_on(tmp_path: Path, off: int) -> N
         for side, x in (("r", 25.5), ("l", 37.5))
     ]
     cfg: dict[str, Any] = {"bones": bones, "motion": {}}
-    body(cfg, tmp_path, pose)
+    set_up_body(cfg, tmp_path, pose)
     assert [c["bendPositive"] for c in cfg["constraints"]] == [off < 0] * 2
 
 
@@ -87,7 +90,6 @@ def test_a_short_top_is_measured_at_the_chest(tmp_path: Path) -> None:
     shoulder, hip = (
         4 * (pose["points"][f"r_{joint}"][1] * 64 / pose["width"]) for joint in ("shoulder", "hip")
     )
-    # The hem ends above the waist.
     chest, end = round(0.25 * (hip - shoulder)), round(0.6 * (hip - shoulder))
     top = Image.new("RGBA", (160, 160))
     ImageDraw.Draw(top).polygon(
@@ -98,13 +100,11 @@ def test_a_short_top_is_measured_at_the_chest(tmp_path: Path) -> None:
     found = bust_points(rig, pose)
     assert found is not None
     assert abs(found["apex_r"][1] - (round(shoulder) + chest)) <= 2
-    # At 128 px wide each apex lies halfway from the centre to the edge.
     assert (found["apex_r"][0], found["apex_l"][0]) == (96, 160)
     assert found["size"] > 0.5
 
 
 def test_a_bent_elbow_shows_an_outline(tmp_path: Path) -> None:
-    # A hanging sleeve 60 px wide with a 4 px outline.
     art = np.zeros((300, 100, 4), np.uint8)
     art[:, 20:80], art[:, 24:76] = (20, 20, 40, 255), (200, 180, 160, 255)
     image = Image.fromarray(art)
@@ -122,16 +122,16 @@ def test_a_bent_elbow_shows_an_outline(tmp_path: Path) -> None:
     ]
     caps = tmp_path / "caps"
     rig = drawn(tmp_path / "rig", ("handwear_r", 0, 0, image), ("legwear", 0, 0, image))
-    rims(
+    joint_outlines(
         {"bones": bones, "limbs": {"arm_r": {"segments": arm}, "leg_r": {"segments": leg}}},
         rig,
         caps,
     )
-    assert [p.name for p in caps.iterdir()] == ["forearm_r.png"]  # No line over the boot.
+    assert [p.name for p in caps.iterdir()] == ["forearm_r.png"]
     assert (arm[1]["cap"], "cap" in leg[1]) == ("caps/forearm_r.png", False)
     with Image.open(caps / "forearm_r.png") as im:
         cap = np.array(im)
-    assert cap.shape[:2] == (60, 60)  # rig-c rejects even a 1 px error for a 30 px radius.
-    assert cap[1, 30, :3].max() < 60  # The upper arc takes the outline colour.
-    assert cap[..., 3].max() < 255  # Opaque pixels show through when straight.
-    assert not (cap[12:, 30, 3].any() or cap[32:, :, 3].any())  # Keep the centre and lower half.
+    assert cap.shape[:2] == (60, 60)
+    assert cap[1, 30, :3].max() < 60
+    assert cap[..., 3].max() < 255
+    assert not (cap[12:, 30, 3].any() or cap[32:, :, 3].any())

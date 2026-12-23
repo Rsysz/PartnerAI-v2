@@ -1,5 +1,3 @@
-"""Desktop actions on a pretended PC. The real PC is only ever read."""
-
 import asyncio
 import json
 import os

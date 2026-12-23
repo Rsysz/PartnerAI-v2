@@ -1,7 +1,3 @@
-/**
- * The desktop program without its windows. It connects Python, the conversation, the grants,
- * the questions and the character. main.ts gives it real windows, the tests give it lists.
- */
 import type {Abilities, Bundle, FromChat, FromPet, ToChat, ToPet} from './bridge';
 import {Casting} from './character/casting';
 import type {
@@ -28,11 +24,8 @@ export interface Parts {
   store: {readonly saved: Saved; save(): void};
   pet(message: ToPet): void;
   chat(message: ToChat): void;
-  /** Bring the character out, because she has something to say or to ask. */
   appear(): void;
-  /** Step aside while the user concentrates, and come back. */
   aside(on: boolean): void;
-  /** An omitted box is unchanged. Null means there is no ledge. */
   wander(attention: Attention, box?: Rect | null): void;
   capture(source: Source): Promise<string | null>;
   versions(): Promise<string[]>;
@@ -119,8 +112,6 @@ export class Desk {
     return this.agent.close();
   }
 
-  // ── What the user does ──
-
   get listening(): boolean {
     return this.input.active;
   }
@@ -161,7 +152,6 @@ export class Desk {
     }
   }
 
-  /** The window itself handles everything that has to do with its place and size. */
   fromPet(message: FromPet): void {
     switch (message.type) {
       case 'ready':
@@ -191,7 +181,6 @@ export class Desk {
     }
   }
 
-  /** D2 switched `current.json`. */
   published(): void {
     void this.casting.refresh();
   }
@@ -204,7 +193,6 @@ export class Desk {
     if (Object.keys(change).some((key) => key !== 'wander')) this.agent.send(this.settings);
   }
 
-  /** Null ends it early. */
   focus(minutes: number | null): void {
     if (!minutes && this.focusUntil === null) return;
     this.endFocus?.();
@@ -227,8 +215,6 @@ export class Desk {
   wear(name: string, on: boolean): void {
     this.parts.pet({type: 'wear', name, on});
   }
-
-  // ── Turns ──
 
   private say(text: string, spoken: boolean, image = this.preview): void {
     const input = this.conversation.say(text, spoken, image);
@@ -258,7 +244,6 @@ export class Desk {
     this.parts.pet({type: 'note', text});
   }
 
-  /** She answers, or her voice can still be heard. */
   private get busy(): boolean {
     return this.conversation.busy || this.activity === 'speaking';
   }
@@ -273,8 +258,6 @@ export class Desk {
     const text = this.agent.starting ? '正在啟動…' : this.input.status ?? STATUS[this.activity];
     this.parts.chat({type: 'status', text, busy: this.busy, listening: this.listening});
   }
-
-  // ── What Python says ──
 
   private take(message: ToDesktop): void {
     switch (message.type) {

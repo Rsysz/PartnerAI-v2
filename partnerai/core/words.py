@@ -1,5 +1,3 @@
-"""Times and dates in everyday Chinese. The program does the arithmetic, never the model."""
-
 import re
 from datetime import date, datetime, time, timedelta
 
@@ -20,14 +18,12 @@ DAY = re.compile(
     r"|(?P<which>[上下這每]個?月)?(?P<only>\d{1,2})\s?[號日]"
 )
 LATER_DAY = re.compile(r"明天|明早|明晚|後天|下週|下星期|下禮拜|禮拜|星期|\d+月|\d+/\d+")
-SOME = re.compile(
+VAGUE_AMOUNT = re.compile(
     r"(?:[買有快慢多少大小好差這那喝吃帶拿加留]|(?<![今明昨每當])[早晚])一點|一點[點也都兒]"
 )
-"""「買一點牛奶」 and 「晚一點」 are no times."""
 
 
 def number(word: str) -> float:
-    """「二十五」「十」「3.5」"""
     if word[0].isdigit():
         return float(word)
     tens, _, ones = word.rpartition("十")
@@ -35,7 +31,6 @@ def number(word: str) -> float:
 
 
 def length(text: str) -> timedelta | None:
-    """「一個半小時」「二十分鐘」「30 秒」"""
     minutes = 0.0
     for part in LENGTH.finditer(text):
         value = 0.5 if part["n"] == "半" else number(part["n"])
@@ -47,12 +42,11 @@ def length(text: str) -> timedelta | None:
 
 
 def _plain(text: str) -> str:
-    return SOME.sub(lambda some: "＿" * len(some[0]), text)
+    return VAGUE_AMOUNT.sub(lambda some: "＿" * len(some[0]), text)
 
 
-def without(text: str) -> str:
-    """The sentence without its times: 「二十分鐘後關火」 becomes 「關火」."""
-    text = SOME.sub(lambda some: some[0].replace("一點", "\0"), text)
+def without_times(text: str) -> str:
+    text = VAGUE_AMOUNT.sub(lambda some: some[0].replace("一點", "\0"), text)
     for pattern in (LENGTH, SECONDS):
         text = re.sub(rf"(?:再過?|過)?(?:{pattern.pattern})(?:[之以]?後|以內|內)?", "", text)
     for pattern in (DAY, CLOCK):
@@ -61,11 +55,10 @@ def without(text: str) -> str:
     return text.replace("\0", "一點").strip(" 　，,。.、")
 
 
-def soon(text: str, now: datetime) -> datetime | None:
-    """「二十分鐘後」「三點半」「晚上九點」 to a moment within a day. Later days are to-dos."""
+def within_a_day(text: str, now: datetime) -> datetime | None:
     if LATER_DAY.search(text):
         return None
-    clock = CLOCK.search(_plain(text))  # before a length: 「五點十五分」 holds no 十五分
+    clock = CLOCK.search(_plain(text))
     if clock is None:
         wait = length(text)
         return now + wait if wait else None
@@ -92,11 +85,10 @@ def _clock(match: re.Match[str], day: datetime) -> datetime | None:
     return day.replace(hour=hour % 24, minute=minute, second=0, microsecond=0)
 
 
-def day_in(text: str, today: date) -> date | None:
-    """The one date a sentence names. Past, repeated or conflicting dates give None."""
+def only_day_in(text: str, today: date) -> date | None:
     found = list(DAY.finditer(text))
     exact = {_day(match, today) for match in found if match["day"] or match["only"]}
-    if len(exact) == 1 and (day := next(iter(exact))):  # 「12/25（週五）」 names one day
+    if len(exact) == 1 and (day := next(iter(exact))):
         named = WEEK[day.weekday()]
         found = [m for m in found if not (m["week"] and m["week"].replace("天", "日") == named)]
     days = {_day(match, today) for match in found}
@@ -116,7 +108,7 @@ def _day(match: re.Match[str], today: date) -> date | None:
             ahead += 7
         return today + timedelta(days=ahead) if ahead >= 0 else None
     start = 1 if match["which"] and match["which"][0] == "下" else 0
-    for step in range(start, 13):  # a day that has passed means next month or next year
+    for step in range(start, 13):
         year, month = divmod(today.year * 12 + today.month - 1 + step, 12)
         if match["month"] and month + 1 != int(match["month"]):
             continue
@@ -130,10 +122,9 @@ def _day(match: re.Match[str], today: date) -> date | None:
 
 
 def moment(text: str, now: datetime) -> datetime | None:
-    """A day and, when given, a time: 「下週三下午兩點」. Without a time the day ends at 23:59."""
-    day = day_in(text, now.date())
+    day = only_day_in(text, now.date())
     if day is None:
-        return soon(text, now)
+        return within_a_day(text, now)
     clock = CLOCK.search(DAY.sub(" ", _plain(text)))
     start = datetime.combine(day, time(0), now.tzinfo)
     if clock:
@@ -146,12 +137,10 @@ def moment(text: str, now: datetime) -> datetime | None:
 
 
 def day_name(at: datetime) -> str:
-    """12/25（五）"""
     return f"{at:%m/%d}（{WEEK[at.weekday()]}）"
 
 
 def when(at: datetime, now: datetime) -> str:
-    """「10:20」 today, otherwise 「12/25（五）10:20」. 23:59 stands for a whole day."""
     clock = "" if (at.hour, at.minute) == (23, 59) else f"{at:%H:%M}"
     if at.date() == now.date():
         return clock or "今天"
@@ -159,8 +148,7 @@ def when(at: datetime, now: datetime) -> str:
 
 
 def span(text: str, now: datetime) -> tuple[datetime, datetime]:
-    """The range a calendar question means. Without a day it is from now until a week ahead."""
-    day = day_in(text, now.date())
+    day = only_day_in(text, now.date())
     midnight = datetime.combine(day or now.date(), time(0), now.tzinfo)
     if day is not None:
         return max(midnight, now) if day == now.date() else midnight, midnight + timedelta(days=1)

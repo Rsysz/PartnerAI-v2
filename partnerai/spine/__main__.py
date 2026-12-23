@@ -1,6 +1,3 @@
-"""The commands for the character, from a description to the version in use:
-`python -m partnerai.spine --help`."""
-
 import argparse
 import asyncio
 import json
@@ -24,13 +21,13 @@ from ..core.contracts import Emotion
 from .build import read
 from .library import SHEET, Library
 from .motion import GESTURES as DRAWN
-from .production.dressing import HEMS, PARTS
+from .production.dressing import HEM_ON_THE_SHIN, PARTS
 from .production.hands import SHAPES
 from .production.jobs import PERSON, Busy, Queue, load, state, wear
 from .production.judging import Score, judge
 from .production.painting import Drawing, Painter
 from .production.pipeline import run
-from .production.rigc import Runner, bun
+from .production.rigc import Runner, real_bun_exe
 from .production.stops import Stopped
 from .production.work import Tools, Work
 from .review import CHANGES, ROOT, open_window, review
@@ -51,9 +48,6 @@ def main(words: list[str] | None = None) -> int:
         print(f"沒有完成：{err}", file=sys.stderr)
         return BUSY_EXIT if isinstance(err, Busy) else 1
     return 0
-
-
-# ── C1 and C2 · Making ──
 
 
 def _new(given: argparse.Namespace, _: Library, queue: Queue) -> None:
@@ -109,7 +103,6 @@ def _retry(_: argparse.Namespace, __: Library, queue: Queue) -> None:
 
 
 def _run(given: argparse.Namespace, library: Library, queue: Queue) -> None:
-    """Everything that waits. A finished person becomes a version with pictures to look at."""
     stopping = threading.Event()
     signal.signal(signal.SIGINT, lambda *_: stopping.set())
     if given.report:
@@ -124,15 +117,12 @@ def _run(given: argparse.Namespace, library: Library, queue: Queue) -> None:
 
 
 def _reported(library: Library, queue: Queue, data: Path, stopping: threading.Event) -> None:
-    """For the desktop companion, which starts this in the background: a JSON object per line.
-    She closes the input when it shall stop."""
     out, sys.stdout = sys.stdout, sys.stderr
 
     def say(**fields: object) -> None:
         print(json.dumps(fields, ensure_ascii=False), file=out, flush=True)
 
     def listen() -> None:
-        # A daemon holding the buffered reader's lock can hang Python on exit.
         while os.read(sys.stdin.fileno(), 1024):
             pass
         stopping.set()
@@ -145,7 +135,6 @@ def _reported(library: Library, queue: Queue, data: Path, stopping: threading.Ev
 
 
 def _once(say: Callable[[str], None]) -> Callable[[str], None]:
-    """While it waits, the same thing comes again and again."""
     last = ""
 
     def tell(text: str) -> None:
@@ -164,7 +153,6 @@ def _make(
     stopping: threading.Event,
     tell: Callable[[str], None],
 ) -> list[dict[str, str]]:
-    """What became of each job, as `Made` in partnerai/skills/making.py wants it."""
     config = Config.read(data)
     card = Borrowed(door(data))
 
@@ -185,7 +173,7 @@ def _make(
             run=Runner(where, stop, comfy.address),
             rigc=config.rigc,
             comfy=comfy.address,
-            bun=bun(),
+            bun=real_bun_exe(),
         )
         return Work(where, tools, stopping.is_set, tell)
 
@@ -194,8 +182,6 @@ def _make(
 
 
 def _judge(config: Config, go_on: Callable[[], None]) -> Callable[[Sequence[Path]], list[Score]]:
-    """The model only stays loaded while it looks, because everything else here needs its room."""
-
     async def look(paintings: Sequence[Path]) -> list[Score]:
         model = config.eyes()
         if model is None:
@@ -220,9 +206,6 @@ def _judge(config: Config, go_on: Callable[[], None]) -> Callable[[Sequence[Path
             await model.unload()
 
     return lambda paintings: asyncio.run(look(paintings))
-
-
-# ── C2, C3, D1 and D2 · Versions ──
 
 
 def _build(given: argparse.Namespace, library: Library, queue: Queue) -> None:
@@ -258,7 +241,6 @@ def _try(given: argparse.Namespace, library: Library, queue: Queue) -> None:
     if not project.is_dir():
         open_window(library, library.find(given.version), names)
         return
-    # While somebody works on a gesture, no version of each attempt shall stay.
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
         own = Library(Path(folder))
         open_window(own, own.add(project), names)
@@ -352,7 +334,9 @@ def _parser() -> argparse.ArgumentParser:
     dress.add_argument("costume", help="用英文描述整身穿搭，配件只要描述頭飾和耳環")
     dress.add_argument("--avoid", default="", help="不要出現的東西")
     dress.add_argument("--as", dest="alias", help="選單上的名稱，最多 20 個字，同名會取代舊的")
-    dress.add_argument("--hem", choices=HEMS, help="裙子蓋到膝蓋、小腿或腳踝，沒寫就是原本的長度")
+    dress.add_argument(
+        "--hem", choices=HEM_ON_THE_SHIN, help="裙子蓋到膝蓋、小腿或腳踝，沒寫就是原本的長度"
+    )
     dress.add_argument("--tint", help="長裙的底色，例如 #a02030，沒寫就用她現在裙子的顏色")
 
     face = commands.add_parser("face", help="替做好的角色多畫一種表情，或重畫一種")

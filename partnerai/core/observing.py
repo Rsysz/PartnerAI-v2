@@ -1,9 +1,3 @@
-"""P1 to P3 · Decide when to look at which granted source, read it once, and interpret it.
-
-Staying quiet still leads to another plan, so the agent looks again even if nothing happens.
-Text inside a sample is data. It can become a remark, never a command.
-"""
-
 import asyncio
 import logging
 from collections import deque
@@ -19,7 +13,7 @@ from .policy import Proposal
 
 log = logging.getLogger(__name__)
 
-SHORTEST, LONGEST = timedelta(seconds=15), timedelta(minutes=30)
+SHORTEST_WAIT, LONGEST_WAIT = timedelta(seconds=15), timedelta(minutes=30)
 HOURLY_IMAGES = 60
 READ_LIMIT = timedelta(seconds=10)
 RULE_GAPS = {"activity": timedelta(minutes=1), "window": timedelta(minutes=10)}
@@ -28,22 +22,16 @@ RULE_GAPS["screen"] = RULE_GAPS["window"]
 
 @dataclass(frozen=True)
 class Seen:
-    """The foreground program without its content. Private windows have no name here."""
-
     app: str
     title: str
     idle: timedelta
     full: bool
     locked: bool = False
-    """The lock screen or a screen saver is on, so nobody sees the character."""
     box: Rect | None = None
-    """The window's frame, if the character can stand on it."""
 
 
 @dataclass(frozen=True)
 class Look:
-    """One sample. It is dropped after one inference and never stored."""
-
     observation_id: str
     source: Source
     at: datetime
@@ -52,25 +40,20 @@ class Look:
 
 
 State = Literal["running", "done", "failed", "waiting", "plain"]
-"""What a picture shows. The model only names it, and the program decides what is news."""
 
 
 @dataclass(frozen=True)
 class Memo:
-    """What stays from a look: enough to plan the next one, nothing to reconstruct it."""
-
     source_id: str
     at: datetime
     note: str
     state: State | None = None
 
 
-# ── P1 · Observation planner ──
-
-
 class PlanModel(Protocol):
-    async def plan(self, sources: Sequence[Source], memos: Sequence[Memo]) -> tuple[str, timedelta]:
-        """(source ID, wait). Raise Unavailable instead of loading a model for this."""
+    async def plan(
+        self, sources: Sequence[Source], memos: Sequence[Memo]
+    ) -> tuple[str, timedelta]: ...
 
 
 class Planner:
@@ -96,7 +79,7 @@ class Planner:
         except Unavailable as err:
             log.debug("planning by rule: %s", err)
             source_id, wait = self._rule(sources)
-        wait = min(max(wait, SHORTEST), LONGEST)
+        wait = min(max(wait, SHORTEST_WAIT), LONGEST_WAIT)
         if by_id[source_id].kind != "activity":
             wait = max(wait, self._budget())
         return ObservationPlan(
@@ -106,13 +89,11 @@ class Planner:
         )
 
     def read(self, source: Source) -> None:
-        """Remember a completed read for the budget and the fixed rules."""
         self._last_read[source.source_id] = self._now()
         if source.kind != "activity":
             self._images.append(self._now())
 
     def _rule(self, sources: Sequence[Source]) -> tuple[str, timedelta]:
-        """Structured activity is cheap and private, so it comes first."""
         oldest = datetime.min.replace(tzinfo=self._now().tzinfo)
         source = min(
             sources,
@@ -129,21 +110,13 @@ class Planner:
         return self._images[0] - hour_ago
 
 
-# ── P2 · Source access ──
-
-
 class DesktopView(Protocol):
-    """What Python itself can ask Windows. It hides private windows (v1's `watch.hide`)."""
-
     def look(self) -> Seen: ...
 
-    def is_private(self, source: Source) -> bool:
-        """True while the source would show a window from the private list."""
+    def is_private(self, source: Source) -> bool: ...
 
 
 class Reader:
-    """Reads exactly the planned source, or nothing."""
-
     def __init__(
         self,
         *,
@@ -173,7 +146,6 @@ class Reader:
         return None
 
     def _accept(self, plan: ObservationPlan, source: Source, sample: Sample) -> Look | None:
-        """Check again: the user may have revoked the source while it was being read."""
         same = (sample.observation_id, sample.source_id) == (plan.observation_id, plan.source_id)
         if not same or sample.problem or self._grants().get(plan.source_id) != source:
             return None
@@ -185,9 +157,6 @@ class Reader:
         return replace(look, image=sample.image)
 
 
-# ── P3 · Interpretation ──
-
-
 @dataclass(frozen=True)
 class Judgement:
     note: str
@@ -195,8 +164,7 @@ class Judgement:
 
 
 class JudgeModel(Protocol):
-    async def judge(self, look: Look) -> Judgement:
-        """Describe one image. Raise Unavailable while the GPU belongs to another program."""
+    async def judge(self, look: Look) -> Judgement: ...
 
 
 NEWS: dict[State, str] = {
@@ -204,17 +172,14 @@ NEWS: dict[State, str] = {
     "failed": "失敗了",
     "waiting": "停下來等他回應",
 }
-"""Worth telling after the same source was seen running. Asked directly whether to speak, a small
-model said yes to almost every picture."""
 
 
-AWAY = timedelta(minutes=15)  # v1 watch.py: gone this long means "came back" afterwards
-LONG = timedelta(minutes=90)  # the same program without a real break
-BREAK = timedelta(minutes=5)  # a shorter visit elsewhere does not end the stretch
+GONE_AFTER = timedelta(minutes=15)
+LONG_STRETCH = timedelta(minutes=90)
+REAL_BREAK = timedelta(minutes=5)
 LATE_HOURS = range(1, 5)
-GAP_IN_SAMPLES = timedelta(minutes=2, seconds=30)  # longer means the PC slept
-KEEP = timedelta(minutes=10)
-"""What was worth saying loses its point after this long."""
+PC_SLEPT_IF_LONGER = timedelta(minutes=2, seconds=30)
+REMARK_LIFE = timedelta(minutes=10)
 SYSTEM_APPS = frozenset(
     {
         "",
@@ -233,8 +198,6 @@ SYSTEM_APPS = frozenset(
 
 
 class ActivityRules:
-    """v1's `watch.Watcher.notice` without its timing, which is P4's job now."""
-
     def __init__(self, user: str) -> None:
         self._user = user
         self._app = ""
@@ -246,9 +209,8 @@ class ActivityRules:
         self._late: object = None
 
     def notice(self, seen: Seen, at: datetime) -> tuple[str, str] | None:
-        """(topic, what happened) in words for the model, or None."""
         self._count(seen, at)
-        if seen.idle >= AWAY:
+        if seen.idle >= GONE_AFTER:
             self._away = max(self._away, seen.idle)
             return None
         if self._away:
@@ -259,7 +221,7 @@ class ActivityRules:
         if fresh := self._new_app(seen, at):
             return fresh
         used, _ = self._used.get(seen.app, (timedelta(0), at))
-        if used >= LONG and seen.app not in self._told:
+        if used >= LONG_STRETCH and seen.app not in self._told:
             self._told.add(seen.app)
             hours, minutes = divmod(int(used.total_seconds() // 60), 60)
             return "long", f"{self._user} 已經連續用 {_named(seen)} {hours} 小時 {minutes} 分了。"
@@ -278,23 +240,25 @@ class ActivityRules:
         if seen.app in apps:
             return None
         apps.add(seen.app)
-        if len(apps) == 1:  # the first program after a start is no news
+        if len(apps) == 1:
             return None
         return "new", f"{self._user} 打開了今天第一次用的 {_named(seen)}。"
 
     def _count(self, seen: Seen, at: datetime) -> None:
-        """Add up the time in the foreground. Leaving or a long visit elsewhere starts over."""
         passed = at - self._last if self._last else timedelta(0)
         self._last = at
-        if seen.idle >= AWAY:
+        if seen.idle >= GONE_AFTER:
             self._used, self._told = {}, set()
             return
-        self._used = {a: u for a, u in self._used.items() if at - u[1] <= BREAK}
+        self._used = {a: u for a, u in self._used.items() if at - u[1] <= REAL_BREAK}
         self._told &= set(self._used)
         if seen.app in SYSTEM_APPS:
             return
         used, _ = self._used.get(seen.app, (timedelta(0), at))
-        self._used[seen.app] = (used + (passed if passed <= GAP_IN_SAMPLES else timedelta(0)), at)
+        self._used[seen.app] = (
+            used + (passed if passed <= PC_SLEPT_IF_LONGER else timedelta(0)),
+            at,
+        )
 
 
 def _named(seen: Seen) -> str:
@@ -304,12 +268,9 @@ def _named(seen: Seen) -> str:
 
 
 class Interpreter:
-    """What happened, in plain words. The character's own words come later, if P4 agrees."""
-
     def __init__(
         self, user: str, model: JudgeModel, *, local: Callable[[datetime], datetime]
     ) -> None:
-        """`local` turns a moment into the user's own time, for "late at night"."""
         self._user = user
         self._rules = ActivityRules(user)
         self._model = model
@@ -339,17 +300,14 @@ class Interpreter:
             kind="observation",
             topic=topic,
             once=True,
-            expires_at=look.at + KEEP,
+            expires_at=look.at + REMARK_LIFE,
             about=about,
             source=look.observation_id,
         )
 
 
-# ── The loop ──
-
-MEMOS = 12
-EVENT_GAP = timedelta(seconds=5)
-"""A burst of window changes causes one read, not ten."""
+MEMOS_KEPT = 12
+JOIN_EVENTS_WITHIN = timedelta(seconds=5)
 
 
 class Observer:
@@ -371,20 +329,18 @@ class Observer:
         self._offer = offer
         self._now = now
         self._new_id = new_id
-        self._memos: deque[Memo] = deque(maxlen=MEMOS)
+        self._memos: deque[Memo] = deque(maxlen=MEMOS_KEPT)
         self._wake = asyncio.Event()
         self._changed: set[str] = set()
         self._cycle: asyncio.Task[None] | None = None
 
     def reconsider(self) -> None:
-        """Grants or settings changed: forget the plan and drop whatever is being read."""
         if self._cycle:
             self._cycle.cancel()
         self._changed.clear()
         self._wake.set()
 
     def changed(self, source_id: str) -> None:
-        """P5: something happened there. Reading it still needs its grant."""
         self._changed.add(source_id)
         self._wake.set()
 
@@ -404,7 +360,7 @@ class Observer:
                     await asyncio.gather(cycle, return_exceptions=True)
                 if not cycle.cancelled() and (err := cycle.exception()):
                     log.error("observation failed", exc_info=err)
-                    await asyncio.sleep(SHORTEST.total_seconds())
+                    await asyncio.sleep(SHORTEST_WAIT.total_seconds())
         finally:
             self._cycle = None
 
@@ -424,7 +380,6 @@ class Observer:
             self._offer(proposal)
 
     async def _wait(self, plan: ObservationPlan) -> ObservationPlan:
-        """Until the plan is due, or a granted source reports a change."""
         due = self._now() + timedelta(milliseconds=plan.after_ms)
         while (left := (due - self._now()).total_seconds()) > 0:
             try:
@@ -437,7 +392,7 @@ class Observer:
             early = sorted(self._changed & granted)
             self._changed.clear()
             if early:
-                await asyncio.sleep(EVENT_GAP.total_seconds())
+                await asyncio.sleep(JOIN_EVENTS_WITHIN.total_seconds())
                 self._changed.clear()
                 self._wake.clear()
                 return ObservationPlan(

@@ -1,5 +1,3 @@
-"""What he wants to know about the PC right now."""
-
 import re
 from datetime import datetime, timedelta, tzinfo
 from typing import Literal, Protocol
@@ -45,17 +43,14 @@ class Graphics(Fields):
     temperature: int
     used: int
     total: int
-    """MiB of video memory."""
 
 
 class StatusOutput(Fields):
     cpu: int | None = None
     used: int | None = None
     total: int | None = None
-    """Bytes of main memory."""
     gpu: Graphics | None = None
     drives: dict[str, int] = Field(default_factory=dict)
-    """Free bytes by drive letter."""
     battery: int | None = None
 
 

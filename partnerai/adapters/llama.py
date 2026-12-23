@@ -1,5 +1,3 @@
-"""One llama-server process with one model. The settings are those that v1 measured on this PC."""
-
 import asyncio
 import json
 import logging
@@ -18,24 +16,21 @@ from .windows import end_with_us
 
 log = logging.getLogger(__name__)
 
-CONTEXT = 12288
-START_LIMIT = 120
-FIRST_WORD_LIMIT = 180
-# Without DRY the model repeats its own earlier sentences (measured in v1 on 16 December 2026).
-DRY = {
+CONTEXT_TOKENS = 12288
+START_LIMIT_S = 120
+FIRST_WORD_LIMIT_S = 180
+AGAINST_REPETITION = {
     "dry_multiplier": 0.8,
     "dry_base": 1.75,
     "dry_allowed_length": 3,
-    "dry_penalty_last_n": CONTEXT,
+    "dry_penalty_last_n": CONTEXT_TOKENS,
 }
-# Saves about 200 MB, which decides whether pictures and speech fit together (v1).
-LEAN = ("-ub", "256", "-ctk", "q8_0", "-ctv", "q8_0", "-fa", "on")
+SAVES_GPU_MEMORY = ("-ub", "256", "-ctk", "q8_0", "-ctv", "q8_0", "-fa", "on")
 
 Message = dict[str, Any]
 
 
 def form(**fields: Any) -> dict[str, Any]:
-    """The schema of one object. The model writes the fields in this order."""
     return {
         "type": "object",
         "additionalProperties": False,
@@ -54,7 +49,6 @@ class LlamaServer:
         memory: int,
         keep: timedelta = timedelta(minutes=10),
     ) -> None:
-        """`projector` adds the ability to read pictures. `memory` is what it takes in MiB."""
         self.name = "vision" if projector else "chat"
         self.abilities = frozenset({"chat", "vision"} if projector else {"chat"})
         self.memory = memory
@@ -76,14 +70,14 @@ class LlamaServer:
         for file in filter(None, (self._program, self._model, self._projector)):
             if not file.exists():
                 raise FileNotFoundError(file)
-        with socket.socket() as probe:  # a fresh port never meets a server that is still closing
+        with socket.socket() as probe:
             probe.bind(("127.0.0.1", 0))
             self._port = probe.getsockname()[1]
         began = time.monotonic()
         self._process = await asyncio.create_subprocess_exec(
             str(self._program), "-m", str(self._model),
             "--host", "127.0.0.1", "--port", str(self._port),
-            "-ngl", "99", "-c", str(CONTEXT), "-np", str(self.slots), "-kvu", "--jinja",
+            "-ngl", "99", "-c", str(CONTEXT_TOKENS), "-np", str(self.slots), "-kvu", "--jinja",
             *self._eyes(),
             env={**os.environ, "LLAMA_API_KEY": self._key},
             stdin=asyncio.subprocess.DEVNULL,
@@ -93,7 +87,7 @@ class LlamaServer:
         )  # fmt: skip
         if os.name == "nt":
             self._job = end_with_us(self._process.pid)
-        async with asyncio.timeout(START_LIMIT):
+        async with asyncio.timeout(START_LIMIT_S):
             while not await self._healthy():
                 if not self.alive:
                     raise RuntimeError(f"llama-server ended with {self._process.returncode}")
@@ -115,7 +109,6 @@ class LlamaServer:
         on_text: Callable[[str], None] = lambda text: None,
         **options: Any,
     ) -> str:
-        """The whole answer. `on_text` gets everything so far while it grows."""
         body: dict[str, Any] = {
             "messages": list(messages),
             "stream": True,
@@ -139,7 +132,7 @@ class LlamaServer:
                 if more:
                     text += more
                     on_text(text)
-        if not done:  # half a sentence is not an answer
+        if not done:
             raise ConnectionError("the model stopped in the middle")
         log.info(
             "%s model: %.2f s, read %s, cached %s, wrote %s",
@@ -147,8 +140,6 @@ class LlamaServer:
             timings.get("prompt_n"), timings.get("cache_n"), timings.get("predicted_n"),
         )  # fmt: skip
         return text
-
-    # ── HTTP, just enough for a server on this PC ──
 
     async def _healthy(self) -> bool:
         try:
@@ -159,7 +150,6 @@ class LlamaServer:
         return True
 
     async def _post(self, path: str, body: dict[str, Any]) -> AsyncIterator[bytes]:
-        """The answer line by line. Leaving early closes the connection, which stops the model."""
         rest = b""
         async for data in self._request("POST", path, json.dumps(body).encode()):
             *lines, rest = (rest + data).split(b"\n")
@@ -178,7 +168,7 @@ class LlamaServer:
                 f"Content-Length: {len(data)}\r\n\r\n".encode()
                 + data
             )
-            async with asyncio.timeout(FIRST_WORD_LIMIT):
+            async with asyncio.timeout(FIRST_WORD_LIMIT_S):
                 await writer.drain()
                 status = (await reader.readline()).split()
                 headers = {}
@@ -187,7 +177,6 @@ class LlamaServer:
                     headers[name.lower()] = value.strip().lower()
             chunks = _body(reader, headers.get("transfer-encoding") == "chunked")
             if len(status) < 2 or status[1] != b"200":
-                # The server can repeat part of the request in its explanation.
                 if b"data:image/jpeg;base64," in data:
                     raise ConnectionError(f"the model rejected the picture: {status[1:2]}")
                 problem = b"".join([part async for part in chunks])[:300]
@@ -202,7 +191,7 @@ class LlamaServer:
     def _eyes(self) -> tuple[str, ...]:
         if self._projector is None:
             return ()
-        return ("--mmproj", str(self._projector), "--image-max-tokens", "2048", *LEAN)
+        return ("--mmproj", str(self._projector), "--image-max-tokens", "2048", *SAVES_GPU_MEMORY)
 
 
 async def _body(reader: asyncio.StreamReader, chunked: bool) -> AsyncIterator[bytes]:

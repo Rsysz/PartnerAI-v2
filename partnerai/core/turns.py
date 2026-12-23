@@ -1,9 +1,3 @@
-"""B2 · One turn at a time, from the first cue to the last word, also to the last one heard.
-
-The user always comes first and may cut in. The agent opens a turn of its own only when it really
-has something to show, and announces it to the desktop before anything else.
-"""
-
 import asyncio
 import logging
 import re
@@ -29,24 +23,21 @@ from .contracts import (
 )
 from .models import Priority, Unavailable
 from .policy import Proposal
-from .recall import PAST, Memory, Recall
+from .recall import SPEAKS_OF_THE_PAST, Memory, Recall
 from .records import Record
 from .speech import Playback, Scene, Sound, Speech, Voice
 from .touch import Quip
 
 log = logging.getLogger(__name__)
 
-REMEMBER = 24  # messages, as in v1
-STEP = 8
-"""Old messages leave eight at a time. The model can then reuse its cache for most turns (v1)."""
-MOOD_OF = 8
+REMEMBERED_MESSAGES = 24
+FORGET_AT_ONCE = 8
+MOOD_OF_LAST_LINES = 8
 CLOTHES = re.compile(r"穿|脫|換上|換裝|衣服|換衣|外套|裙子|聖誕裝|配件|飾品|鹿角|耳環|戴上|拿掉")
 
 
 @dataclass(frozen=True)
 class Said:
-    """One line of the private conversation. It stays on this PC."""
-
     role: Literal["user", "assistant"]
     text: str
     at: datetime
@@ -54,88 +45,55 @@ class Said:
 
 
 class History(Protocol):
-    def add(self, said: Said) -> int:
-        """The number of messages so far."""
-
-    def amend(self, text: str) -> None:
-        """Give his newest message another text."""
-
-    def recent(self, limit: int) -> list[Said]:
-        """Oldest first."""
-
-    def after(self, lines: int) -> list[Said]:
-        """Everything behind the first so many lines."""
-
+    def add(self, said: Said) -> int: ...
+    def amend(self, text: str) -> None: ...
+    def recent(self, limit: int) -> list[Said]: ...
+    def after(self, lines: int) -> list[Said]: ...
     def count(self) -> int: ...
 
 
 @dataclass(frozen=True)
 class Clothes:
-    """For a sentence about clothes, so that her words fit what he sees."""
-
     worn: Mapping[str, bool]
-    """Every piece that she can change, and whether she had it on when he spoke."""
     change: OutfitChange | None
-    """What he asked for. The program does it with her first word."""
 
 
 @dataclass(frozen=True)
 class Talk:
-    """Everything the model may know for one turn."""
-
     now: datetime
     priority: Priority
     history: Sequence[Said]
     records: Sequence[Record]
     mood: Emotion | None = None
     text: str | None = None
-    """The user's words, or None when the agent starts."""
     spoken: bool = False
-    """He said them aloud."""
     image: str | None = field(default=None, repr=False)
     about: str | None = None
-    """What happened, when the agent starts."""
     facts: str | None = None
-    """The program adds this text after the words. They lead to it and may not contradict it."""
     deed: Deed | None = None
-    """What the program just did for this sentence."""
     clothes: Clothes | None = None
     memories: Sequence[Memory] | None = None
-    """What she found when he spoke of the past. None when he did not."""
     animations: Sequence[str] = ()
 
 
 @dataclass(frozen=True)
 class Draft:
-    """The reply so far. Everything but the text is settled in the first one."""
-
     text: str
     emotion: Emotion = "calm"
     animation: str | None = None
     picture: str = ""
-    """What she saw in his picture."""
 
 
 class Speaker(Protocol):
-    async def wanted(self, text: str, skills: Mapping[str, Spoken[Any, Any]]) -> str | None:
-        """The skill that the user asks for, or None when the sentence only mentions it."""
-
-    async def dress(self, text: str, outfits: Sequence[str]) -> OutfitChange | None:
-        """The piece that she shall put on or take off, or None when he only talks about it."""
-
-    async def related(self, text: str) -> Sequence[str]:
-        """Other words for what he means, for example 「拉麵」 when he says 「那間麵店」."""
-
-    async def meant(self, text: str, memories: Sequence[Memory]) -> Sequence[Memory]:
-        """Which of them he speaks of. Often it is none."""
-
-    async def speak(self, talk: Talk, show: Callable[[Draft], None]) -> Draft:
-        """Call `show` while the text grows. Raises Unavailable when no model can answer."""
+    async def wanted(self, text: str, skills: Mapping[str, Spoken[Any, Any]]) -> str | None: ...
+    async def dress(self, text: str, outfits: Sequence[str]) -> OutfitChange | None: ...
+    async def related(self, text: str) -> Sequence[str]: ...
+    async def meant(self, text: str, memories: Sequence[Memory]) -> Sequence[Memory]: ...
+    async def speak(self, talk: Talk, show: Callable[[Draft], None]) -> Draft: ...
 
 
 def mood(said: Sequence[Said]) -> Emotion | None:
-    """The feeling that lasted: at least two and 40 % of the last eight lines (v1)."""
-    felt = [s.emotion for s in said if s.role == "assistant" and s.emotion][-MOOD_OF:]
+    felt = [s.emotion for s in said if s.role == "assistant" and s.emotion][-MOOD_OF_LAST_LINES:]
     lasting = [e for e in felt if e not in ("calm", "surprised")]
     best = max(set(lasting), key=lasting.count, default=None)
     return best if best and lasting.count(best) >= max(2, 0.4 * len(felt)) else None
@@ -145,19 +103,15 @@ def mood(said: Sequence[Said]) -> Emotion | None:
 class _Turn:
     turn_id: str
     source: TurnSource | None
-    """None for a turn that the user started."""
     send: Callable[[ToDesktop], None]
     scene: Sequence[tuple[Literal["user", "assistant"], str]] = ()
-    """What was said before her answer."""
     patient: bool = True
-    """Her voice may load a model first."""
     seq: int = 0
     cued: bool = False
     outfit: OutfitChange | None = None
     shown: str = ""
     emotion: Emotion = "calm"
     told: bool = False
-    """Everything is written, and the history has what it shall have."""
     speech: Speech | None = None
     work: asyncio.Task[bool] | None = None
 
@@ -171,7 +125,6 @@ class _Turn:
         return Priority.TASK if self.source in ("reminder", "answer") else Priority.OBSERVATION
 
     def number(self) -> int:
-        """Every message of the turn has its own, whoever sends it."""
         self.seq += 1
         return self.seq - 1
 
@@ -199,8 +152,6 @@ class Turns:
         now: Callable[[], datetime],
         new_id: Callable[[], str],
     ) -> None:
-        """`changed` hears when a turn begins and ends, and `speaking` when she has written
-        everything but can still be heard."""
         self._speaker = speaker
         self._commands = commands
         self._history = history
@@ -215,10 +166,7 @@ class Turns:
         self._new_id = new_id
         self._turn: _Turn | None = None
 
-    # ── The user ──
-
     def hear(self, message: UserInput) -> None:
-        """Whatever is being said stops, and this sentence gets its answer."""
         self._stop()
         turn = _Turn(message.turn_id, None, self._send)
         self._begin(turn, self._answer(turn, message))
@@ -232,33 +180,27 @@ class Turns:
             self._turn.playback.heard(message.seq, message.state)
 
     def touched(self, quip: Quip, sound: Sound | None) -> None:
-        """A click gets its answer when nothing else is going on."""
         if self._turn is None:
             turn = _Turn(self._new_id(), "touch", self._send, told=True)
             self._begin(turn, self._react(turn, quip, sound))
 
     def hush(self) -> None:
-        """He does not want to hear her any more. What she writes goes on."""
         if self._turn and self._turn.speech:
             self._turn.speech.hush()
 
-    # ── The agent ──
-
     async def deliver(self, proposal: Proposal) -> bool:
-        """Say what P4 let through. False when the user speaks or there is nothing to show."""
         if self._turn:
             silent = self._turn.source is not None and not self._turn.cued
             if proposal.kind != "reminder" or not (silent or self._turn.told):
                 return False
-            self._stop()  # a remark that has not begun yet can wait, and so can her voice
-        # Words that are ready are shown at once, and heard only if her voice is ready too.
+            self._stop()
         patient = proposal.about is not None
         turn = _Turn(self._new_id(), proposal.kind, self._send, patient=patient)
         work = self._begin(turn, self._volunteer(turn, proposal))
         try:
             return await asyncio.shield(work)
         except asyncio.CancelledError:
-            if not work.cancelled():  # P4 itself was stopped
+            if not work.cancelled():
                 self._stop()
                 raise
             return turn.cued
@@ -268,8 +210,6 @@ class Turns:
         self._stop()
         if work:
             await asyncio.gather(work, return_exceptions=True)
-
-    # ── One turn ──
 
     def _begin(self, turn: _Turn, body: Coroutine[Any, Any, bool]) -> asyncio.Task[bool]:
         self._turn = turn
@@ -300,7 +240,7 @@ class Turns:
             return
         if turn.work:
             turn.work.cancel()
-        if turn.shown and not turn.told:  # the user read this much
+        if turn.shown and not turn.told:
             self._history.add(Said("assistant", turn.shown, self._now(), turn.emotion))
         self._changed(False)
 
@@ -339,20 +279,18 @@ class Turns:
             log.warning("no model for a reply: %s", err)
             self._apologize(turn, PROBLEMS.get(code, "聊天模型現在不能用"))
             return False
-        if draft.picture:  # His next question may be about it, and by then the picture is gone.
+        if draft.picture:
             self._history.amend(f"{text}（附了一張圖片：{draft.picture}）")
         self._show(turn, draft)
         await self._finish(turn, draft)
         return True
 
     async def _skill(self, text: str) -> Deed | None:
-        """Decide first and act, then speak. The words can then never promise something else."""
         maybe = self._commands.cues(text)
         wanted = await self._speaker.wanted(text, maybe) if maybe else None
         return await self._commands.start(wanted, text) if wanted else None
 
     async def _dress(self, text: str) -> Clothes | None:
-        """The same for clothes. None when the sentence has nothing to do with them."""
         rig = self._abilities()
         if rig is None or not rig.outfits:
             return None
@@ -362,8 +300,7 @@ class Turns:
         return Clothes({name: name in rig.worn for name in rig.outfits}, change)
 
     async def _remember(self, text: str, known: int) -> Sequence[Memory] | None:
-        """His own words first. The model only has to think of others when they lead nowhere."""
-        if not PAST.search(text):
+        if not SPEAKS_OF_THE_PAST.search(text):
             return None
         found = self._recall.find(text, known=known, least=2)
         if not found:
@@ -416,8 +353,6 @@ class Turns:
             self._speaking(False)
         return True
 
-    # ── Output. Nothing leaves for a turn that is over ──
-
     def _show(self, turn: _Turn, draft: Draft) -> None:
         if self._turn is not turn:
             return
@@ -450,8 +385,6 @@ class Turns:
         )
 
     async def _finish(self, turn: _Turn, draft: Draft, facts: str = "") -> None:
-        """The text is complete, and the turn lasts until she has said it. The program adds
-        `facts` behind her words. They are only shown, because a translation could change them."""
         if self._turn is not turn:
             return
         caption = turn.speech.write(draft.text, final=True) if turn.speech else None
@@ -488,5 +421,5 @@ class Turns:
         )
 
     def _recent(self) -> list[Said]:
-        extra = self._history.count() % STEP
-        return self._history.recent(REMEMBER - STEP + extra)
+        extra = self._history.count() % FORGET_AT_ONCE
+        return self._history.recent(REMEMBERED_MESSAGES - FORGET_AT_ONCE + extra)

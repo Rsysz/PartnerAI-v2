@@ -1,5 +1,3 @@
-"""C2 · Meshes and their pictures, in the coordinates of the skeleton."""
-
 import math
 from collections.abc import Callable, Iterator
 from pathlib import Path
@@ -9,7 +7,7 @@ import numpy as np
 from numpy.typing import NDArray
 from PIL import Image
 
-from .head import CHEEK, LINE, Face
+from .head import DRAWN_LINE_SHARE, HAIR_MEASURED_DOWN_TO, Face
 from .weights import Document, Placed
 
 Array = NDArray[np.float64]
@@ -17,9 +15,8 @@ Mask = NDArray[np.uint8]
 Triangle = tuple[int, int, int]
 Weights = dict[int, float]
 Coarse = Callable[[Array, Array], NDArray[np.bool_]]
-"""Which edges need another point, given the places of their ends."""
 
-EDGE = 4  # Rig units beyond the outline of the face that still belong to it.
+FACE_RIM = 4
 
 
 def turning(angle: float) -> Array:
@@ -36,7 +33,6 @@ def _edges(t: Triangle) -> Iterator[tuple[int, int]]:
 
 
 def _cells(rows: int, columns: int) -> list[Triangle]:
-    """Two triangles for every cell of a grid."""
     wide = columns + 1
     return [
         t
@@ -47,8 +43,6 @@ def _cells(rows: int, columns: int) -> list[Triangle]:
 
 
 class Mesh:
-    """An attachment in world coordinates (y up), with UVs, triangles and bone weights."""
-
     def __init__(self, item: Document, bone: int, places: list[Placed]) -> None:
         self.triangles: list[Triangle]
         self.weights: list[Weights]
@@ -85,7 +79,6 @@ class Mesh:
         return local @ turning(place.degrees).T + [place.x, place.y]
 
     def grid(self, cell: float) -> None:
-        """Divide a region into cells."""
         w, h = self.item["width"], self.item["height"]
         nx, ny = max(1, round(w / cell)), max(1, round(h / cell))
         u, v = (
@@ -96,37 +89,33 @@ class Mesh:
         self.uvs, self.weights = np.stack([u, v], 1), [self.weights[0]] * len(u)
         self.triangles = _cells(ny, nx)
 
-    def follow(self, face: Face, cell: float) -> None:
-        """Lay the columns along the outline of the face, so that its line stays smooth."""
-        wide, edge = face.wide, EDGE / face.wide
+    def follow_face(self, face: Face, cell: float) -> None:
+        wide, edge = face.wide, FACE_RIM / face.wide
         _, v = face.seat(self.at)
         low = face.chin + edge
         rows = np.linspace(v.min(), low, max(2, round((low - v.min()) * wide / cell)) + 1)
-        inner = np.linspace(-1 + LINE, 1 - LINE, max(2, round(2 * wide / cell)) + 1)
+        inner = np.linspace(
+            -1 + DRAWN_LINE_SHARE, 1 - DRAWN_LINE_SHARE, max(2, round(2 * wide / cell)) + 1
+        )
         t = np.r_[-1, -1, inner, 1, 1]
         out = np.r_[-edge, np.zeros(len(t) - 2), edge]
-        mid, half = (some[:, None] for some in face.rows(rows))
-        self._lay(face, rows, mid + t * half + out)
+        mid, half = (some[:, None] for some in face.middle_and_half_width(rows))
+        self._lay_columns(face, rows, mid + t * half + out)
 
-    def drape(self, face: Face, cell: float) -> None:
-        """The same along the outline of the hair, or the crown gets waves when she turns."""
+    def follow_hair(self, face: Face, cell: float) -> None:
         u, v = face.seat(self.at)
         rows = np.linspace(v.min(), v.max(), max(2, round(np.ptp(v) * face.wide / cell)) + 1)
-        left, right = face.hair.at(np.minimum(rows, CHEEK))
+        left, right = face.hair.at(np.minimum(rows, HAIR_MEASURED_DOWN_TO))
         t = np.linspace(0, 1, max(2, round(float((right - left).max()) * face.wide / cell)) + 1)
         across = left[:, None] + t * (right - left)[:, None]
-        # Loose locks hang outside of it, up to the edges of the picture.
         edges = np.minimum(u.min(), left), np.maximum(u.max(), right)
-        self._lay(face, rows, np.c_[edges[0], across, edges[1]])
+        self._lay_columns(face, rows, np.c_[edges[0], across, edges[1]])
 
-    def _lay(self, face: Face, rows: Array, across: Array) -> None:
-        """A grid with these columns in every row."""
+    def _lay_columns(self, face: Face, rows: Array, across: Array) -> None:
         at = face.place(across.ravel(), np.repeat(rows, across.shape[1]))
         self.lay(at.reshape(*across.shape, 2))
 
     def lay(self, grid: Array, cut: int | None = None) -> None:
-        """Rows and columns of world positions, on the same picture. Below the row `cut` the mesh
-        is parted. The next row lies at the same place and may go another way."""
         high, wide = grid.shape[:2]
         at = grid.reshape(-1, 2)
         flat, *_ = np.linalg.lstsq(np.c_[self.at, np.ones(len(self.at))], self.uvs, rcond=None)
@@ -137,9 +126,7 @@ class Mesh:
         cells = _cells(high - 1, wide - 1)
         self.triangles = [t for t in cells if cut is None or min(t) // wide != cut]
 
-    def split(self, longest: float, coarse: Coarse | None = None) -> None:
-        """Bisect long edges, and those that are too `coarse`. Averaging both ends preserves the
-        setup pose."""
+    def bisect_long_edges(self, longest: float, coarse: Coarse | None = None) -> None:
         at, uvs, weights = list(self.at), list(self.uvs), list(self.weights)
         for _ in range(4):
             edges = sorted({(min(e), max(e)) for t in self.triangles for e in _edges(t)})
@@ -168,7 +155,6 @@ class Mesh:
                     made.append(t)
                 else:
                     ring = [p for pair in zip(t, cut, strict=True) for p in pair if p is not None]
-                    # Fan out from a midpoint to avoid flat triangles.
                     start = ring.index(next(p for p in cut if p is not None))
                     ring = ring[start:] + ring[:start]
                     made += [(ring[0], ring[k], ring[k + 1]) for k in range(1, len(ring) - 1)]
@@ -176,7 +162,6 @@ class Mesh:
         self.at, self.uvs, self.weights = np.array(at), np.array(uvs), weights
 
     def json(self) -> Document:
-        """Convert back to a Spine mesh."""
         item = {k: v for k, v in self.item.items() if k in ("path", "color", "width", "height")}
         local = {
             b: (self.at - xy(self.places[b])) @ turning(self.places[b].degrees)
@@ -197,11 +182,10 @@ class Mesh:
             "uvs": [round(float(v), 5) for v in self.uvs.ravel()],
             "triangles": [int(i) for t in self.triangles for i in t],
             "vertices": [v if isinstance(v, int) else round(float(v), 5) for v in rows],
-            "hull": len(np.unique(self.rim())),
+            "hull": len(np.unique(self.boundary_points())),
         }
 
-    def rim(self) -> list[tuple[int, int]]:
-        """Only one triangle uses each boundary edge."""
+    def boundary_points(self) -> list[tuple[int, int]]:
         seen: dict[tuple[int, int], int] = {}
         for t in self.triangles:
             for a, b in _edges(t):
@@ -209,12 +193,10 @@ class Mesh:
                 seen[key] = seen.get(key, 0) + 1
         return [key for key, count in seen.items() if count == 1]
 
-    def near(self, z: Array) -> None:
-        """Draw nearer triangles last so they cover farther ones where the mesh overlaps itself."""
+    def draw_near_last(self, z: Array) -> None:
         self.triangles.sort(key=lambda t: z[list(t)].sum())
 
-    def deform(self, move: Array) -> Array:
-        """Convert world displacements to local displacements for each influencing bone."""
+    def local_offsets(self, move: Array) -> Array:
         if all(list(some) == [self.bone] for some in self.weights):
             return move @ turning(self.places[self.bone].degrees)
         turned = {
@@ -225,11 +207,8 @@ class Mesh:
 
 
 class Sheet:
-    """An atlas region whose coverage can be queried in world coordinates."""
-
     def __init__(self, picture: Mask, mesh: Mesh) -> None:
         h, w = picture.shape
-        # Other pictures may be packed into the gaps of this one.
         own = np.zeros((h, w), np.uint8)
         for t in mesh.triangles:
             cv2.fillConvexPoly(own, (mesh.uvs[list(t)] * [w, h] - 0.5).round().astype(np.int32), 1)
@@ -243,22 +222,19 @@ class Sheet:
             np.c_[mesh.uvs * [w, h] - 0.5, np.ones(len(mesh.uvs))], mesh.at, rcond=None
         )
 
-    def share(self, at: Array) -> float:
-        """How many of these world positions are opaque."""
+    def opaque_share(self, at: Array) -> float:
         x, y = (np.c_[at, np.ones(len(at))] @ self.map).round().astype(int).T
         high, wide = self.solid.shape
         inside = (x >= 0) & (x < wide) & (y >= 0) & (y < high)
         return float(self.solid[y[inside], x[inside]].sum() / max(len(at), 1))
 
-    def points(self) -> Array:
-        """World positions of opaque pixels."""
+    def opaque_points(self) -> Array:
         ys, xs = np.nonzero(self.solid)
         pixels: Array = np.c_[xs, ys, np.ones(len(xs))]
         return pixels @ self.back
 
 
 def pictures(atlas: str, picture: Path, channel: str = "A") -> dict[str, Mask]:
-    """One channel of each region. The atlas has one page."""
     with Image.open(picture) as image:
         page = np.asarray(image.convert("RGBA").getchannel(channel))
     found: dict[str, dict[str, list[str]]] = {}

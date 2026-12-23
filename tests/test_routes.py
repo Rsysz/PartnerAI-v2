@@ -1,5 +1,3 @@
-"""T1 and T2: a dropped connection, a side that sleeps, and somebody else's box."""
-
 import asyncio
 import contextlib
 import subprocess
@@ -18,12 +16,8 @@ from partnerai.skills.game import GameInputs
 from tests.bench import Side
 from tests.support import settle, until
 
-# ── T1 with a simulated connection ──
-
 
 class Wire:
-    """One end of a connection in memory."""
-
     def __init__(self):
         self.arrived: asyncio.Queue = asyncio.Queue()
         self.far: Wire
@@ -59,7 +53,7 @@ async def test_a_dropped_connection_loses_nothing(sides):
     muse.end.requests.start("game.play", GameInputs(rounds=2))
     async with connected(pc.end, muse.end) as (to_muse, _):
         await asyncio.sleep(0.001)
-        to_muse.far = Wire()  # the PC still sends, but nothing arrives any more
+        to_muse.far = Wire()
         await settle()
     assert pc.db.tasks.open() == [] and muse.finished == []
     async with connected(pc.end, muse.end):
@@ -122,12 +116,7 @@ async def test_she_says_once_why_muse_cannot_connect_and_gives_tailscale_time_to
         await asyncio.gather(work, return_exceptions=True)
 
 
-# ── T2 with simulated boxes ──
-
-
 class Shelf:
-    """Both branches in memory."""
-
     def __init__(self):
         self.boxes = {}
         self.writes = 0
@@ -242,16 +231,12 @@ async def test_a_failing_network_is_said_once_and_tried_again(sides, clock):
     await asyncio.gather(work, return_exceptions=True)
 
 
-# ── Real sockets and real git ──
-
-
 def real_now() -> datetime:
     return datetime.now(UTC)
 
 
 @contextlib.asynccontextmanager
 async def closed_door():
-    """An address that hangs up at once. A closed port would take two seconds on Windows."""
     server = await asyncio.start_server(lambda _, writer: writer.close(), "127.0.0.1", 0)
     async with server:
         yield f"127.0.0.1:{server.sockets[0].getsockname()[1]}"

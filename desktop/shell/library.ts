@@ -1,9 +1,3 @@
-/**
- * A3 · Reads the published character. D2 is the only writer of `current.json`.
- *
- * A version is a folder named after the SHA-256 of its manifest, and the manifest holds the hash
- * of each file. A folder that does not match is not used.
- */
 import {createHash} from 'node:crypto';
 import {watch} from 'node:fs';
 import {mkdir, readFile} from 'node:fs/promises';
@@ -11,9 +5,8 @@ import {join} from 'node:path';
 import type {Bundle} from '../bridge';
 
 const VERSION = /^[0-9a-f]{64}$/;
-const SETTLE = 300;
+const WRITTEN_AFTER_MS = 300;
 
-/** Newest first. Empty while nothing was published. */
 export async function published(library: string): Promise<string[]> {
   let pointer: {version?: unknown; previous?: unknown};
   try {
@@ -52,14 +45,13 @@ export async function read(library: string, version: string): Promise<Bundle> {
   };
 }
 
-/** Calls once after each switch. D2 replaces the file, so the folder is watched. */
-export async function follow(library: string, changed: () => void): Promise<() => void> {
+export async function callAfterEachSwitch(library: string, changed: () => void): Promise<() => void> {
   await mkdir(library, {recursive: true});
   let timer: NodeJS.Timeout | undefined;
   const watcher = watch(library, (_event, name) => {
     if (name !== 'current.json') return;
     clearTimeout(timer);
-    timer = setTimeout(changed, SETTLE);
+    timer = setTimeout(changed, WRITTEN_AFTER_MS);
   });
   return () => {
     clearTimeout(timer);

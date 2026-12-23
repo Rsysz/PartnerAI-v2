@@ -1,7 +1,3 @@
-/**
- * Runs the window to try a version for tests/test_desktop.py:
- * `electron trial.cjs <library> <version> <folder> <names>`. Nobody sees it, and it takes no focus.
- */
 const {deepEqual, equal, notDeepEqual, ok} = require('node:assert/strict');
 const {writeFileSync} = require('node:fs');
 const Module = require('node:module');

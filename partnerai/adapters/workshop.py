@@ -1,5 +1,3 @@
-"""Run the character queue in its own process, with its own standard streams."""
-
 import asyncio
 import json
 import os
@@ -48,7 +46,7 @@ class Workshop:
                     tell(message["note"])
                 else:
                     made = MakeOutput.model_validate(message).made
-                    child.stdin.close()  # release its listener before Python shuts down
+                    child.stdin.close()
             code = await child.wait()
             if code == BUSY_EXIT:
                 raise Refused("already_making")
@@ -69,7 +67,6 @@ class Workshop:
 
 
 async def _lines(stream: asyncio.StreamReader) -> AsyncIterator[bytes]:
-    """The list of finished jobs may be longer than StreamReader's line limit."""
     pending = bytearray()
     while chunk := await stream.read(65536):
         parts = chunk.split(b"\n")

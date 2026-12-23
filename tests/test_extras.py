@@ -1,5 +1,3 @@
-"""C2 · Other hand shapes and accessories on a compiled rig."""
-
 import json
 import math
 from pathlib import Path
@@ -43,7 +41,6 @@ def rig() -> Document:
 
 
 def put(tmp_path: Path, *pieces: dict[str, Any], **more: Any) -> tuple[Path, Path]:
-    """A project with these pieces, and a stage with the texture that rig-c packed."""
     project, stage = tmp_path / "project", tmp_path / "stage"
     (project / "extras").mkdir(parents=True)
     stage.mkdir()

@@ -1,5 +1,3 @@
-"""Who is calling over the private network. Tailscale proves the device, X1 decides the rest."""
-
 import json
 import os
 import shutil
@@ -27,7 +25,6 @@ async def _ask(*args: str) -> str | None:
 
 
 async def own_address() -> str | None:
-    """This PC's address in the private network, or None while Tailscale is off."""
     return next(iter((await _ask("ip", "-4") or "").split()), None)
 
 

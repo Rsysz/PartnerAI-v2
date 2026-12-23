@@ -1,5 +1,3 @@
-"""Small fakes shared by the quick tests."""
-
 import asyncio
 import base64
 import json
@@ -8,7 +6,7 @@ from pathlib import Path
 
 from partnerai.adapters.tictactoe import TicTacToe
 from partnerai.core.contracts import AudioChunk, PlaybackStatus, TaskRequest
-from partnerai.core.speech import SAMPLE, Sound
+from partnerai.core.speech import BYTES_PER_SAMPLE, Sound
 from partnerai.core.tasks import Requests, Runner, Task
 from partnerai.skills import CATALOG
 from partnerai.skills.calendar import CalendarWorker, Denied, Event
@@ -49,14 +47,11 @@ class FakeCalendar:
 
 
 async def first_free(position, trouble):
-    """A player without a model."""
     cells = position.actions[0].schema["properties"]["cell"]["enum"]
     return Move("place", {"cell": cells[0]})
 
 
 class Desk:
-    """One side with its runner and its requests. `sent` holds what would go to the other side."""
-
     def __init__(self, side, clock, *, journal=None, catalog=CATALOG, workers=None, **options):
         self.side = side
         self.clock = clock
@@ -125,8 +120,6 @@ def muse(clock, calendar: FakeCalendar | None = None, **options) -> Desk:
 
 
 class FakeEngine:
-    """A model that needs no time to load."""
-
     name, memory, slots, keep, alive = "fake", 100, 3, timedelta(minutes=10), True
     abilities: frozenset[str] = frozenset()
 
@@ -144,8 +137,6 @@ JAPANESE = "ああ、そうではないだろう？"
 
 
 class Brain(FakeEngine):
-    """A model that answers every kind of question the prompts ask, without understanding any."""
-
     abilities = frozenset({"chat", "vision"})
 
     def __init__(self) -> None:
@@ -153,7 +144,6 @@ class Brain(FakeEngine):
         self.words = "嗯"
         self.skill = "none"
         self.states: list[str] = []
-        """What the next pictures show."""
         self.asked: list = []
 
     async def write(self, messages, *, schema, on_text=lambda text: None, **options) -> str:
@@ -182,8 +172,6 @@ class Brain(FakeEngine):
 
 
 class Mouth(FakeEngine):
-    """Her voice. Each letter lasts 0.2 seconds, and a sentence is ready after 0.3 seconds."""
-
     name, slots, abilities = "voice", 1, frozenset({"speak"})
 
     def __init__(self) -> None:
@@ -198,7 +186,7 @@ class Mouth(FakeEngine):
             raise self.fails
         self.said.append(text)
         self.styles.append((style, seed))
-        return Sound(bytes(SAMPLE * 200 * len(text.rpartition("]")[2])), 1000)
+        return Sound(bytes(BYTES_PER_SAMPLE * 200 * len(text.rpartition("]")[2])), 1000)
 
 
 class Ears(FakeEngine):
@@ -218,15 +206,11 @@ class Ears(FakeEngine):
 
 
 class Player:
-    """The desktop's side of her voice: it plays one piece after the other and reports each."""
-
     def __init__(self, report) -> None:
         self.report = report
         self.heard: list[str] = []
-        """The captions, each from its first sound on."""
         self.waiting = 0
         self.most = 0
-        """The largest number of pieces that waited at the same time."""
         self.broken = False
         self._free = 0.0
         self._timers: list[asyncio.TimerHandle] = []
@@ -237,7 +221,7 @@ class Player:
         loop = asyncio.get_running_loop()
         self.waiting += 1
         begin = max(loop.time(), self._free)
-        self._free = begin + len(base64.b64decode(piece.audio)) / SAMPLE / piece.rate
+        self._free = begin + len(base64.b64decode(piece.audio)) / BYTES_PER_SAMPLE / piece.rate
         self._timers += [
             loop.call_at(begin, self._tell, piece, "started"),
             loop.call_at(self._free, self._tell, piece, "finished"),
@@ -257,13 +241,11 @@ class Player:
 
 
 async def until(check, limit=20.0) -> None:
-    """Wait for something real, such as another program."""
     async with asyncio.timeout(limit):
         while not check():  # noqa: ASYNC110
             await asyncio.sleep(0.02)
 
 
 async def settle() -> None:
-    """Let everything that can run without waiting run."""
     for _ in range(50):
         await asyncio.sleep(0)

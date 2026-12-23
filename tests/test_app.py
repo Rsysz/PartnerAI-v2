@@ -1,5 +1,3 @@
-"""The whole PC side at once, with a fake desktop, a fake model and simulated time."""
-
 import asyncio
 import json
 import os
@@ -18,7 +16,7 @@ from partnerai.adapters.database import Database
 from partnerai.adapters.dialogue import Character
 from partnerai.adapters.shelf import Shelf
 from partnerai.adapters.tictactoe import TicTacToe
-from partnerai.app import BROKEN_SETTINGS, Agent, Config
+from partnerai.app import EXIT_BROKEN_SETTINGS, Agent, Config
 from partnerai.core.approvals import seal
 from partnerai.core.contracts import (
     ApprovalAnswer,
@@ -52,8 +50,6 @@ BUILD = Source(source_id="window:7", kind="window", label="build")
 
 
 class Screen:
-    """The desktop program: it shows what it gets and answers with what the test sends."""
-
     def __init__(self):
         self.shown = []
         self.inbox: asyncio.Queue = asyncio.Queue()
@@ -114,8 +110,6 @@ class Desk:
 
     @asynccontextmanager
     async def running(self):
-        """The program from its start to the moment the desktop hangs up."""
-
         async def game():
             return TicTacToe(self.folder / "game.json")
 
@@ -530,12 +524,6 @@ async def test_a_task_can_be_stopped_from_the_tray(desk):
         assert desk.database.tasks.get(("muse", "m-1")).state == "cancelled"
 
 
-# ── The real program ──
-
-
-# ── Her voice and the microphone ──
-
-
 async def test_she_is_heard_and_the_desktop_knows_until_when(desk):
     desk.aloud, desk.brain.words = True, "我在這裡等你很久了。" * 4
     async with desk.running() as screen:
@@ -635,9 +623,6 @@ async def test_a_click_is_answered_aloud_after_the_first_conversation(desk):
         assert screen.of("AudioChunk") and len(desk.mouth.said) == asked, "kept for the next start"
 
 
-# ── The program itself ──
-
-
 def start(folder, text=b""):
     env = {**os.environ, "PARTNERAI_DATA": str(folder)}
     command = [sys.executable, "-m", "partnerai.app"]
@@ -657,7 +642,7 @@ def test_the_program_starts_and_ends_with_the_desktop(tmp_path):
 def test_broken_settings_are_explained(tmp_path):
     (tmp_path / "config.toml").write_text('chat_modle = "x"', encoding="utf-8")
     code, lines = start(tmp_path)
-    assert code == BROKEN_SETTINGS and "chat_modle" in lines[0]["text"]
+    assert code == EXIT_BROKEN_SETTINGS and "chat_modle" in lines[0]["text"]
 
 
 def test_the_routes_stay_closed_until_they_are_set_up(tmp_path):

@@ -1,10 +1,9 @@
-/** One microphone or one outstanding recording at a time, for as long as he wants to talk. */
 import type {FromPet} from '../bridge';
 import type {Recording, Transcript} from '../contracts';
 
-const REST = 400;
-const LIMIT = 60_000;
-const PROBLEM = {
+const OPEN_AFTER_HER_WORDS_MS = 400;
+const NOTHING_SAID_FOR_MS = 60_000;
+const WORDS_FOR_A_PROBLEM = {
   denied: '請到「設定 → 隱私權與安全性 → 麥克風」，允許桌面應用程式存取麥克風',
   missing: '找不到麥克風，接好後再試一次',
   failed: '麥克風沒辦法用，檢查一下連線再試一次',
@@ -13,7 +12,7 @@ const PROBLEM = {
 export class Listening {
   private state: 'off' | 'waiting' | 'open' | {id: string} = 'off';
   private busy = false;
-  private since: number | null = null;
+  private waitingSince: number | null = null;
   private cancel: (() => void) | null = null;
 
   constructor(
@@ -52,13 +51,12 @@ export class Listening {
     this.state = 'off';
   }
 
-  /** Her turn interrupts a recording, but never its transcript. */
   setBusy(on: boolean): void {
     if (on === this.busy) return;
     this.busy = on;
     if (!this.active) return;
     if (on) return this.pause();
-    this.cancel = this.parts.after(REST, () => {
+    this.cancel = this.parts.after(OPEN_AFTER_HER_WORDS_MS, () => {
       this.cancel = null;
       this.next();
       this.parts.changed();
@@ -69,8 +67,8 @@ export class Listening {
     if (!this.microphone) return;
     if (message.problem) {
       this.state = 'off';
-      this.since = null;
-      if (message.problem !== 'silence') this.parts.tell(PROBLEM[message.problem]);
+      this.waitingSince = null;
+      if (message.problem !== 'silence') this.parts.tell(WORDS_FOR_A_PROBLEM[message.problem]);
     } else {
       const id = this.parts.newId();
       this.state = {id};
@@ -88,7 +86,7 @@ export class Listening {
       this.end();
       this.parts.tell('現在沒辦法聽寫，先打字跟我說吧');
     } else if (!problem && text.trim()) {
-      this.since = null;
+      this.waitingSince = null;
       return this.parts.say(text);
     } else {
       if (problem) this.parts.tell('剛剛那句聽寫失敗了，再說一次好嗎？');
@@ -99,7 +97,7 @@ export class Listening {
 
   private pause(): void {
     this.cancel?.();
-    this.cancel = this.since = null;
+    this.cancel = this.waitingSince = null;
     if (this.microphone) {
       this.state = 'waiting';
       this.parts.listen(false);
@@ -108,9 +106,8 @@ export class Listening {
 
   private next(): void {
     if (this.state !== 'waiting' || this.busy || this.cancel) return;
-    // Noise can sound like sentence after sentence. All of it shares one minute.
-    this.since ??= this.parts.now();
-    if (this.parts.now() - this.since >= LIMIT) return this.end();
+    this.waitingSince ??= this.parts.now();
+    if (this.parts.now() - this.waitingSince >= NOTHING_SAID_FOR_MS) return this.end();
     this.state = 'open';
     this.parts.listen(true);
   }

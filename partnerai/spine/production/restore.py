@@ -1,16 +1,3 @@
-"""C2 · Restore See-through layers so they stack back into the original painting.
-
-See-through misses fine strands, misplaces outlines and picks up grey-white background
-at seams. rig-c only restores pixels close in colour, so seams show when parts move.
-Use the masks to choose owners, take visible colours from the painting and remove
-white from the silhouette so it stays clean on a dark desktop. Keep hidden folds and
-outlines from See-through, match their colours and extend uncovered seams so motion
-doesn't expose the desktop.
-
-Adapted from PeelRig (Apache-2.0, visible pixels from source and hidden underlap)
-for two runs in painting coordinates. save_run writes a single run for rig-c.
-"""
-
 import hashlib
 import json
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
@@ -21,7 +8,7 @@ import cv2
 import numpy as np
 from numpy.typing import NDArray
 
-from .anatomy import centre
+from .anatomy import limb_centre
 
 Pixels = NDArray[np.uint8]
 Mask = NDArray[np.bool_]
@@ -30,45 +17,32 @@ Labels = NDArray[np.int16]
 View = tuple[slice, slice]
 Size = tuple[int, int]
 Layer = tuple[View, Field, Field]
-"""Bounds, BGR colour and alpha in painting coordinates."""
 Part = tuple[int, int, Pixels]
-"""Left, top and BGRA pixels."""
 Discs = Mapping[str, Sequence[Sequence[float]]]
-"""Joint centres and radii, grouped by part."""
 
-SOLID = 128  # A layer covers a pixel above this alpha.
-EDGE = 3  # Width to clear of white, in original pixels throughout.
-STRAND = 14  # White this close to the silhouette can be a gap between strands.
-SEAM = 7
-"""Recheck both sides for 2–3 pixels of mask error plus 4–5 of outline."""
-WIDE = 34
-"""A mask can take a whole strip of the part behind, like the shadow on a waistband."""
-UNDER = 26
-"""Cover resampling at about a third scale on the desktop and a few degrees of rotation."""
-FINE = ("hair", "eye", "iris", "lash", "mouth", "brow")  # Fine lines belong here.
-HEAD = (*FINE, "face", "ear")
-"""These swing apart and reveal their true shape. Allow just 3 pixels for sampling."""
-NECK = 9
-CRUMB = 60  # Merge smaller isolated pieces into a neighbour.
-INSET = 16  # Keep hidden art inside the silhouette so it stays hidden as parts move.
-CHIN = 3  # The line of the jaw is this wide outside the face that See-through drew.
-FAINT = 14  # Colours this close count as the same.
-LIFT = {("bottomwear", "topwear"): 44}
-"""The hem rises about 31 pixels with the chest in a jump. Extend the waistband
-straight up so it stays inside the waist."""
-APART = {("legwear", "shoes")}
-"""rig-c adds a disc at the ankle. Extra stocking under the shoe would cover the boot rim."""
+COVERED_ABOVE = 128
+WHITE_RIM = 3
+GAP_NEAR_SILHOUETTE = 14
+SEAM_ERROR = 7
+WIDEST_STRIP = 34
+UNDERLAP = 26
+FINE_LINES = ("hair", "eye", "iris", "lash", "mouth", "brow")
+HEAD_PARTS = (*FINE_LINES, "face", "ear")
+THINNEST_ATTACHMENT = 9
+LARGEST_CRUMB = 60
+HIDDEN_INSET = 16
+JAW_LINE_WIDTH = 3
+SAME_COLOUR_WITHIN = 14
+HEM_RISES_BY = {("bottomwear", "topwear"): 44}
+NEVER_UNDERLAP = {("legwear", "shoes")}
 
 
 def read(path: Path) -> Pixels | None:
-    """Read through NumPy because cv2.imread misses Chinese paths."""
     data = np.fromfile(str(path), np.uint8)
     return cast(Pixels | None, cv2.imdecode(data, cv2.IMREAD_UNCHANGED))
 
 
 def read_run(folder: Path, size: Size, box: Sequence[float] | None = None) -> dict[str, Layer]:
-    """Place a run in painting coordinates. The full run scales a padded square,
-    the head run enlarges a crop and corrected layers already fit the painting."""
     meta = json.loads((folder / "layers.json").read_text(encoding="utf-8"))
     w, h = size
     if box:
@@ -82,12 +56,15 @@ def read_run(folder: Path, size: Size, box: Sequence[float] | None = None) -> di
     for layer in meta["layers"]:
         path = folder / "parts" / f"{layer['name']}.png"
         raw = read(path) if path.exists() else None
-        if raw is None or raw.ndim != 3 or raw.shape[2] != 4 or not (raw[..., 3] > SOLID).any():
+        if (
+            raw is None
+            or raw.ndim != 3
+            or raw.shape[2] != 4
+            or not (raw[..., 3] > COVERED_ABOVE).any()
+        ):
             continue
         art = raw.astype(np.float32)
-        # Premultiply before scaling. Stray colours in transparent pixels leave a white fringe.
         art[..., :3] *= art[..., 3:] / 255
-        # Average before a large reduction.
         if k < 0.6:
             art = cast(Field, cv2.blur(art, (round(1 / k),) * 2))
         x, y = k * layer["left"] + dx, k * layer["top"] + dy
@@ -96,7 +73,6 @@ def read_run(folder: Path, size: Size, box: Sequence[float] | None = None) -> di
         high = min(h, int(y + k * art.shape[0]) + 1) - top
         if wide <= 0 or high <= 0:
             continue
-        # Align pixel centres.
         turn = np.array(
             [[k, 0, x + 0.5 * k - 0.5 - left], [0, k, y + 0.5 * k - 0.5 - top]], np.float32
         )
@@ -110,8 +86,7 @@ def read_run(folder: Path, size: Size, box: Sequence[float] | None = None) -> di
     return found
 
 
-def whole(layer: Layer, size: Size) -> Pixels:
-    """Lay one layer's alpha over the whole painting."""
+def on_whole_canvas(layer: Layer, size: Size) -> Pixels:
     out = np.zeros((size[1], size[0]), np.uint8)
     out[layer[0]] = np.clip(np.round(layer[2]), 0, 255)
     return out
@@ -125,8 +100,6 @@ def save_run(
     source: bytes,
     square: bool = False,
 ) -> None:
-    """Crop parts from back to front and save a single run with See-through tags.
-    rig-c requires square alternates, with the painting centred."""
     w, h = (max(size),) * 2 if square else size
     dx, dy = (w - size[0]) // 2, (h - size[1]) // 2
     (folder / "parts").mkdir(parents=True, exist_ok=True)
@@ -163,9 +136,6 @@ def save_run(
 
 
 def spread(colour: Field, known: Mask) -> Field:
-    """Fill missing colours with a pull-push pyramid. Nearby samples weigh more,
-    and distant pixels approach the local average."""
-
     def level(art: Field, w: Field) -> Field:
         h, k = w.shape
         if min(h, k) <= 2 or w.min() >= 1:
@@ -192,8 +162,7 @@ def _box(mask: Mask, pad: int) -> View:
     )
 
 
-def _far(mask: Mask) -> Field:
-    """Distance to the nearest pixel in the mask."""
+def _distance_to(mask: Mask) -> Field:
     if not mask.any():
         return np.full(mask.shape, 1e6, np.float32)
     return cast(Field, cv2.distanceTransform((~mask).astype(np.uint8), cv2.DIST_L2, 5))
@@ -207,9 +176,7 @@ def _close(mask: Mask) -> Mask:
     return cv2.morphologyEx(mask.astype(np.uint8), cv2.MORPH_CLOSE, np.ones((5, 5), np.uint8)) > 0
 
 
-def _touching(mask: Mask, base: Mask) -> Mask:
-    """Keep components touching base. Diagonal steps could slip through a slanted
-    outline only one or two pixels wide, so use four neighbours."""
+def _connected_to(mask: Mask, base: Mask) -> Mask:
     _, label = cv2.connectedComponents(mask.astype(np.uint8), connectivity=4)
     cross = cv2.getStructuringElement(cv2.MORPH_CROSS, (3, 3))
     joined = np.unique(label[mask & (cv2.dilate(base.astype(np.uint8), cross) > 0)])
@@ -217,7 +184,6 @@ def _touching(mask: Mask, base: Mask) -> Mask:
 
 
 def _nearest(mask: Mask, owner: Labels) -> tuple[Labels, Field]:
-    """Owner and distance of the closest masked pixel."""
     far, label = cv2.distanceTransformWithLabels(
         (~mask).astype(np.uint8), cv2.DIST_L2, 5, labelType=cv2.DIST_LABEL_PIXEL
     )
@@ -226,11 +192,7 @@ def _nearest(mask: Mask, owner: Labels) -> tuple[Labels, Field]:
     return names[label], cast(Field, far)
 
 
-def matte(painting: Pixels, held: Mask, hairy: Mask) -> tuple[Field, Field, Mask]:
-    """Remove the flat, nearly white ground and return alpha, colour and silhouette.
-
-    Enclosed white also belongs to the ground if no layer claims it. In hair,
-    white near the edge can be a gap. Further in it is a highlight."""
+def cut_out(painting: Pixels, held: Mask, hairy: Mask) -> tuple[Field, Field, Mask]:
     ink = (255 - painting.astype(np.int16)).max(-1)
     count, label, stats, _ = cv2.connectedComponentsWithStats(
         (ink <= 10).astype(np.uint8), connectivity=4
@@ -251,14 +213,12 @@ def matte(painting: Pixels, held: Mask, hairy: Mask) -> tuple[Field, Field, Mask
     )
     alpha, colour = figure.astype(np.float32), painting.astype(np.float32)
     dark = (255 - colour).max(-1)
-    # Estimate the darkest nearby line and the share of ink against white.
     full = 255 - cv2.erode(
-        painting, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * EDGE + 1,) * 2)
+        painting, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * WHITE_RIM + 1,) * 2)
     ).astype(np.float32)
     share = ((255 - colour) * full).sum(-1) / np.maximum((full * full).sum(-1), 1)
     solid = np.zeros_like(figure)
-    # Work inwards. Only a rim lighter than its interior is soft. Stop at solid ink.
-    for depth in range(1, EDGE + 1):
+    for depth in range(1, WHITE_RIM + 1):
         ring = figure & (deep == depth)
         inner = cv2.dilate(
             np.where(figure & (deep > depth), dark, 0).astype(np.float32), np.ones((3, 3), np.uint8)
@@ -266,13 +226,12 @@ def matte(painting: Pixels, held: Mask, hairy: Mask) -> tuple[Field, Field, Mask
         soft = ring & ~_grow(solid) & (inner > dark + 8) & (full.max(-1) > 40)
         alpha[soft] = np.clip(share[soft], 0.02, 1)
         solid |= (ring & ~soft) | (soft & (alpha > 0.9))
-    # Include the two blended pixels beside a pale gap, but spare tinted streaks
-    # and coloured reflections.
     pale = max(10, 0.25 * float(np.median(ink[hairy & figure]))) if (hairy & figure).any() else 10
     tint = np.abs(255 - colour - share[..., None] * full).max(-1)
-    gap = figure & ~held & (ink <= pale) & (tint < 30) & (_far(ground) <= STRAND)
-    # Follow connected white all the way in from the outside.
-    gap |= _touching(figure & ~held & (ink <= 10), gap)
+    gap = (
+        figure & ~held & (ink <= pale) & (tint < 30) & (_distance_to(ground) <= GAP_NEAR_SILHOUETTE)
+    )
+    gap |= _connected_to(figure & ~held & (ink <= 10), gap)
     gap = _grow(gap, 5) & figure & (share < 0.75) & (tint < 30)
     alpha[gap] = np.minimum(alpha, np.clip(share, 0.02, 1))[gap]
     alpha[alpha > 0.97] = 1
@@ -283,8 +242,6 @@ def matte(painting: Pixels, held: Mask, hairy: Mask) -> tuple[Field, Field, Mask
 
 
 class Owners:
-    """Index of the frontmost part at each pixel in back-to-front order. Ground is -1."""
-
     def __init__(
         self,
         order: Sequence[str],
@@ -295,27 +252,25 @@ class Owners:
     ) -> None:
         self.order, self.map = order, np.full(figure.shape, -1, np.int16)
         for i, name in enumerate(order):
-            self.map[(cover[name] > SOLID) & figure] = i
+            self.map[(cover[name] > COVERED_ABOVE) & figure] = i
         self.lab = cv2.cvtColor(painting, cv2.COLOR_BGR2LAB).astype(np.float32)
         self.middle = {
             i: np.median(self.lab[self.map == i], axis=0)
             for i in range(len(order))
             if (self.map == i).sum() > 30
         }
-        # Give missed pixels to the same tag in the other run first, then ask neighbours.
         for i, name in enumerate(order):
             if name in spare:
-                missed = figure & (self.map < 0) & (spare[name] > SOLID)
-                self.map[_touching(missed, self.map == i)] = i
+                missed = figure & (self.map < 0) & (spare[name] > COVERED_ABOVE)
+                self.map[_connected_to(missed, self.map == i)] = i
         for _ in range(3):
-            self.merge(figure & (self.map < 0), lambda stat: True)
-        self.crumbs(CRUMB)
+            self.give_to_best_neighbour(figure & (self.map < 0), lambda stat: True)
+        self.merge_crumbs(LARGEST_CRUMB)
         self.map[figure & (self.map < 0)] = 0
 
-    def merge(
+    def give_to_best_neighbour(
         self, mask: Mask, chosen: Callable[[NDArray[np.int32]], bool | np.bool_], skip: int = -1
     ) -> None:
-        """Give each chosen patch to the best neighbour by shared edge length times colour match."""
         count, label, stats, _ = cv2.connectedComponentsWithStats(
             mask.astype(np.uint8), connectivity=8
         )
@@ -337,11 +292,9 @@ class Owners:
             if best >= 0:
                 self.map[view][mine] = best
 
-    def crumbs(self, limit: int) -> None:
-        """Merge isolated specks and strips one or two pixels wide so they don't
-        fly off with a different bone."""
+    def merge_crumbs(self, limit: int) -> None:
         for i in self.middle:
-            mask, thin = self.map == i, 0 if self.order[i].startswith(FINE) else 2.5
+            mask, thin = self.map == i, 0 if self.order[i].startswith(FINE_LINES) else 2.5
             count, _, stats, _ = cv2.connectedComponentsWithStats(
                 mask.astype("uint8"), connectivity=8
             )
@@ -351,7 +304,7 @@ class Owners:
                 def small(stat: NDArray[np.int32], top: int = top, thin: float = thin) -> np.bool_:
                     return cast(np.bool_, stat[4] < min(top, max(limit, thin * max(stat[2:4]))))
 
-                self.merge(mask, small, skip=i)
+                self.give_to_best_neighbour(mask, small, skip=i)
 
 
 def _overlap(view: View, box: View) -> View:
@@ -369,23 +322,19 @@ def _relative(area: View, origin: View) -> View:
 
 
 class Tone:
-    """Extend a part's colours to fill hidden areas and judge which seam pixels belong to it."""
-
     def __init__(
-        self, seen: Mask, extent: Mask, colour: Field, outside: Field, rim: int = SEAM - 1
+        self, seen: Mask, extent: Mask, colour: Field, outside: Field, rim: int = SEAM_ERROR - 1
     ) -> None:
-        self.box = _box(extent, max(UNDER, *LIFT.values()) + 4)
+        self.box = _box(extent, max(UNDERLAP, *HEM_RISES_BY.values()) + 4)
         mine, art, edge = seen[self.box], colour[self.box], outside[self.box]
-        # Avoid seams and outlines unless the part is too thin.
-        for near, line, least in ((rim, EDGE + 2, 60), (2, EDGE, 30), (0, 0, 0)):
-            inner = mine & (edge > line) & (_far(~mine) > near)
+        for near, line, least in ((rim, WHITE_RIM + 2, 60), (2, WHITE_RIM, 30), (0, 0, 0)):
+            inner = mine & (edge > line) & (_distance_to(~mine) > near)
             if inner.sum() >= least:
                 break
         self.clean, self.field = inner, spread(art, inner)
         smooth = cv2.GaussianBlur(self.field, (0, 0), 6)
         rough = np.where(inner, np.abs(self.field - smooth).max(-1), 0)[..., None]
-        # Allow more variation on patterned parts.
-        self.rough = np.clip(spread(rough, inner)[..., 0] * 2.5, FAINT, 70)
+        self.rough = np.clip(spread(rough, inner)[..., 0] * 2.5, SAME_COLOUR_WITHIN, 70)
 
     def _shared(self, view: View) -> tuple[View, View] | None:
         area = _overlap(view, self.box)
@@ -394,37 +343,31 @@ class Tone:
             return None
         return _relative(area, view), _relative(area, self.box)
 
-    def on(self, view: View, default: Field) -> Field:
-        """Extended colours within the view, with default outside the field."""
+    def colour_on(self, view: View, default: Field) -> Field:
         out, shared = default.copy(), self._shared(view)
         if shared:
             out[shared[0]] = self.field[shared[1]]
         return out
 
-    def seen_in(self, view: View) -> Mask:
-        """Pixels sampled for colour in this view."""
+    def samples_in(self, view: View) -> Mask:
         out, shared = np.zeros([s.stop - s.start for s in view], bool), self._shared(view)
         if shared:
             out[shared[0]] = self.clean[shared[1]]
         return out
 
-    def gap(self, view: View, colour: Field) -> Field:
-        """Colour difference from the part in this view."""
+    def difference(self, view: View, colour: Field) -> Field:
         out, shared = np.full(colour.shape[:2], 1e3, np.float32), self._shared(view)
         if shared:
             out[shared[0]] = np.abs(colour[shared[0]] - self.field[shared[1]]).max(-1)
         return out
 
-    def off(self, view: View, colour: Field) -> Field:
-        """Scale the difference by texture. Above one, the pixel looks out of place."""
-        out, shared = self.gap(view, colour), self._shared(view)
+    def out_of_place(self, view: View, colour: Field) -> Field:
+        out, shared = self.difference(view, colour), self._shared(view)
         if shared:
             out[shared[0]] /= self.rough[shared[1]]
         return out
 
-    def seen_near(self, view: View, colour: Field, asked: Mask) -> Mask:
-        """A colour found in clean samples within 18 pixels is part of the pattern,
-        so keep it even if it looks like another part's outline."""
+    def belongs_to_pattern(self, view: View, colour: Field, asked: Mask) -> Mask:
         ys, xs = np.nonzero(asked)
         found = np.zeros(len(ys), bool)
         top, left = view[0].start - self.box[0].start, view[1].start - self.box[1].start
@@ -436,19 +379,15 @@ class Tone:
                 inside[inside] = self.clean[y[inside], x[inside]]
                 sample = self.field[y[inside], x[inside]]
                 target = colour[ys[inside], xs[inside]]
-                found[inside] = np.abs(sample - target).max(-1) < FAINT * 0.8
+                found[inside] = np.abs(sample - target).max(-1) < SAME_COLOUR_WITHIN * 0.8
         out = np.zeros_like(asked)
         out[ys, xs] = found
         return out
 
 
-def recut(owner: Labels, far: dict[int, Tone], near: dict[int, Tone], colour: Field) -> None:
-    """Return whole strips taken by a foreground mask. Sample far from the seam
-    for the foreground and at the usual distance for the background.
-
-    A strip runs along the rear part with a line only on the foreground side.
-    A line on the other side suggests a shadow in the same cloth. A short contact
-    could be a collar that happens to match the sleeve."""
+def return_taken_strips(
+    owner: Labels, far: dict[int, Tone], near: dict[int, Tone], colour: Field
+) -> None:
     for i, tone in far.items():
         view = _box(owner == i, 2)
         here, art, seen = owner[view], colour[view], owner[view] == i
@@ -456,16 +395,15 @@ def recut(owner: Labels, far: dict[int, Tone], near: dict[int, Tone], colour: Fi
         if not others.any():
             continue
         who, gap = _nearest(others, here)
-        difference = tone.gap(view, art)
-        odd, taken = seen & (gap <= WIDE) & (difference > 45), np.zeros_like(seen)
+        difference = tone.difference(view, art)
+        odd, taken = seen & (gap <= WIDEST_STRIP) & (difference > 45), np.zeros_like(seen)
         for j in np.unique(who[odd]):
             if j in near:
-                taken |= odd & (who == j) & (near[j].gap(view, art) < 0.5 * difference)
-        # Keep thin lines running inwards. They are folds in the cloth.
+                taken |= odd & (who == j) & (near[j].difference(view, art) < 0.5 * difference)
         thick = (
             cv2.morphologyEx(taken.astype(np.uint8), cv2.MORPH_OPEN, np.ones((9, 9), np.uint8)) > 0
         )
-        taken = _touching(taken & (_grow(thick, 5) | (gap <= 10)), others)
+        taken = _connected_to(taken & (_grow(thick, 5) | (gap <= 10)), others)
         line = cv2.morphologyEx(art.mean(-1), cv2.MORPH_GRADIENT, np.ones((7, 7), np.uint8))
         outer, inner = taken & _grow(others), taken & _grow(seen & ~taken)
         count, label = cv2.connectedComponents(taken.astype(np.uint8), connectivity=8)
@@ -479,80 +417,72 @@ def recut(owner: Labels, far: dict[int, Tone], near: dict[int, Tone], colour: Fi
                 and line[mine & inner].mean() > 1.5 * line[mine & outer].mean()
             ):
                 give |= mine
-        # Colour identifies the strip. Cut along the strongest nearby edge.
         if give.any():
             sure = np.full(seen.shape, 3, np.int32)
-            sure[seen] = np.where(_far(give) > 10, 2, 0)[seen]
-            sure[others | (give & (_far(seen & ~give) > 6))] = 1
+            sure[seen] = np.where(_distance_to(give) > 10, 2, 0)[seen]
+            sure[others | (give & (_distance_to(seen & ~give) > 6))] = 1
             cv2.watershed(np.ascontiguousarray(art.astype(np.uint8)), sure)
             give = seen & (_nearest(sure > 0, sure.astype(np.int16))[0] == 1)
             here[give] = who[give]
 
 
-def edges(
+def give_outlines_to_front(
     owner: Labels, order: Sequence[str], tones: dict[int, Tone], colour: Field, outside: Field
 ) -> None:
-    """Peel excess mask back in rings, then give outlines and their edges to the front.
-
-    Use distance from the silhouette to protect a part's own line against white,
-    like a hair tip touching a shoulder or the edge of a collar."""
     for back in (True, True, True, True, False):
         for i, tone in tones.items():
             seen = owner == i
             if not seen.any():
                 continue
-            view = _box(seen, SEAM + 2)
+            view = _box(seen, SEAM_ERROR + 2)
             here, art = owner[view], colour[view]
             others = (here >= 0) & (here < i) if back else here > i
-            # There is no outline between hair layers. Keep dark strands on their own side.
             if order[i].startswith("hair"):
                 others &= ~np.isin(here, [j for j in tones if order[j].startswith("hair")])
             if not others.any():
                 continue
             who, far = _nearest(others, here)
-            off, free = tone.off(view, art), outside[view] > EDGE + 2
+            off, free = tone.out_of_place(view, art), outside[view] > WHITE_RIM + 2
             if back:
-                free |= _far(seen[view] & free & (off < 1)) > EDGE + 3
-            rim = seen[view] & (far <= SEAM) & (off > (1.4 if back else 1)) & free
-            wrong, like = rim & ~tone.seen_near(view, art, rim), np.zeros_like(rim)
+                free |= _distance_to(seen[view] & free & (off < 1)) > WHITE_RIM + 3
+            rim = seen[view] & (far <= SEAM_ERROR) & (off > (1.4 if back else 1)) & free
+            wrong, like = rim & ~tone.belongs_to_pattern(view, art, rim), np.zeros_like(rim)
             for j in np.unique(who[wrong]):
                 if j not in tones:
                     continue
-                # Give it back only if it matches the part behind.
                 if back:
-                    like |= (who == j) & (tones[j].off(view, art) < 1)
+                    like |= (who == j) & (tones[j].out_of_place(view, art) < 1)
                 else:
-                    # Lines darker than both sides and closer matches go to the front.
-                    # Intermediate shades are shadows cast on the part behind.
                     light, own, front = (
                         picture.mean(-1)
-                        for picture in (art, tone.on(view, art), tones[j].on(view, art))
+                        for picture in (
+                            art,
+                            tone.colour_on(view, art),
+                            tones[j].colour_on(view, art),
+                        )
                     )
                     line = (light < own - 12) & (light < front + 12)
-                    like |= (who == j) & (line | (tones[j].gap(view, art) < tone.gap(view, art)))
-            wrong = _touching(wrong & like, others)
-            # Take blended pixels and any gap between the line and its part too.
+                    like |= (who == j) & (
+                        line | (tones[j].difference(view, art) < tone.difference(view, art))
+                    )
+            wrong = _connected_to(wrong & like, others)
             if not back:
-                wide = others & ~np.isin(here, [j for j in tones if order[j].startswith(FINE)])
+                wide = others & ~np.isin(
+                    here, [j for j in tones if order[j].startswith(FINE_LINES)]
+                )
                 wrong |= _grow(wrong | wide) & rim
                 wrong |= _close(wide | wrong) & ~_close(wide) & seen[view]
-            # Reject a match that would take nearly the entire part.
             if wrong.sum() < 0.8 * seen.sum():
                 here[wrong] = who[wrong]
 
 
-def smooth(owner: Labels, order: Sequence[str], alpha: Field) -> None:
-    """Vote locally to smooth seams. Pixel votes on dark lines over dark cloth
-    can leave a sawtooth edge that shows when a hand moves away.
-
-    Smooth between hair layers too, preserving hair tips against other parts,
-    facial features and thin pieces like necklaces."""
+def smooth_seams(owner: Labels, order: Sequence[str], alpha: Field) -> None:
     masks = {i: (owner == i).astype(np.uint8) for i in range(len(order))}
     hair = [i for i, name in enumerate(order) if name.startswith("hair")]
     wide = [
         i
         for i, name in enumerate(order)
-        if not name.startswith(FINE)
+        if not name.startswith(FINE_LINES)
         and cv2.morphologyEx(masks[i], cv2.MORPH_OPEN, np.ones((5, 5), np.uint8)).sum()
         > 0.5 * masks[i].sum()
     ]
@@ -565,16 +495,11 @@ def smooth(owner: Labels, order: Sequence[str], alpha: Field) -> None:
         owner[mine] = who[mine]
     top = np.argwhere(np.isin(owner, hair))
     crown = top[top[:, 0] == top[0, 0], 1].mean() if len(top) else 0
-    # Small holes and a thin rim detached from the main back hair belong to the front.
-    # Otherwise turning the head opens holes or breaks a lock where the rim ends.
     for i in hair[:-1]:
         front, back = owner == hair[-1], owner == i
-        # Ignore gaps between strands.
         opaque = (back & (alpha > 0.5)).astype(np.uint8)
         disc = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (17, 17))
         thick = cv2.morphologyEx(opaque, cv2.MORPH_OPEN, disc) > 0
-        # Split at the flat crown so a turn won't expose a corner
-        # where the outline changes layers.
         for half in (np.arange(owner.shape[1]) < crown, np.arange(owner.shape[1]) >= crown):
             thin = back & ~thick & half
             count, label = cv2.connectedComponents(thin.astype(np.uint8), connectivity=8)
@@ -585,13 +510,13 @@ def smooth(owner: Labels, order: Sequence[str], alpha: Field) -> None:
             owner[thin & (beside & ~rooted)[label]] = hair[-1]
 
 
-def _skin(owner: Labels, order: Sequence[str], drawn: Mapping[int, Mask]) -> None:
-    """Skin below the chin looks like the face and the line of a lock beside the neck like an
-    outline of the neck. See-through knows better, and a turn of the head would show both."""
+def _keep_chin_and_neck_lines(
+    owner: Labels, order: Sequence[str], drawn: Mapping[int, Mask]
+) -> None:
     place = {name: i for i, name in enumerate(order)}
     face, neck, hair = (place.get(name) for name in ("face", "neck", "hair_back"))
     if face is not None:
-        stray = (owner == face) & (_far(drawn[face]) > CHIN)
+        stray = (owner == face) & (_distance_to(drawn[face]) > JAW_LINE_WIDTH)
         for j in range(face - 1, -1, -1):
             mine = stray & drawn[j]
             owner[mine], stray = j, stray & ~mine
@@ -599,10 +524,8 @@ def _skin(owner: Labels, order: Sequence[str], drawn: Mapping[int, Mask]) -> Non
         owner[(owner == neck) & ~drawn[neck] & drawn[hair]] = hair
 
 
-def _soften(art: Field, seen: Mask, behind: Mask, base: Field) -> None:
-    """Separate one or two blended edge pixels into line colour and opacity.
-    The rear layer supplies the background."""
-    deep = _far(behind)
+def _split_blended_edge(art: Field, seen: Mask, behind: Mask, base: Field) -> None:
+    deep = _distance_to(behind)
     rim = seen & (deep <= 2.3)
     if not rim.any():
         return
@@ -610,8 +533,6 @@ def _soften(art: Field, seen: Mask, behind: Mask, base: Field) -> None:
     part, mine, base, rim, deep = art[view], seen[view], base[view], rim[view], deep[view]
     lean = np.abs(part[..., :3] - base).max(-1) * mine
     best, core = lean.copy(), part[..., :3].copy()
-    # Look inwards for the strongest contrast with the background. If the line is
-    # further out, this is solid cloth that happens to match the background.
     for dy in range(-3, 4):
         for dx in range(-3, 4):
             other = np.roll(lean, (dy, dx), (0, 1))
@@ -622,7 +543,6 @@ def _soften(art: Field, seen: Mask, behind: Mask, base: Field) -> None:
             )
     full = core - base
     amount = ((part[..., :3] - base) * full).sum(-1) / np.maximum((full * full).sum(-1), 1)
-    # A pixel darker than both sides is solid ink.
     odd = np.abs(part[..., :3] - base - np.clip(amount, 0.06, 1)[..., None] * full).max(-1)
     soft = rim & (best > 40) & (amount < 0.95) & (odd < 0.25 * best) & (part[..., 3] > 250)
     lift = np.clip(amount[soft], 0.06, 1)[:, None]
@@ -631,10 +551,7 @@ def _soften(art: Field, seen: Mask, behind: Mask, base: Field) -> None:
     ]
 
 
-def _shade(art: Field, below: Field, bare: Mask) -> None:
-    """Lashes and brows bring a rim of eyelid. Make it darken bare skin so it
-    won't carry a patch of skin over hair or ears when the eye slides.
-    Match the painting over the composite below and stay opaque over the iris."""
+def _darken_only(art: Field, below: Field, bare: Mask) -> None:
     part, mine = art[..., :3], bare & (art[..., 3] > 250)
     lift = (
         np.maximum(1 - part / np.maximum(below, 1), (part - below) / np.maximum(255 - below, 1))
@@ -644,9 +561,7 @@ def _shade(art: Field, below: Field, bare: Mask) -> None:
     art[mine] = np.dstack([((part - below * (1 - lift)) / lift).clip(0, 255), 255 * lift])[mine]
 
 
-def _attached(hidden: Mask, seen: Mask, close: Mask) -> Mask:
-    """Require a broad join to visible art. For a large guessed piece hanging
-    by a single strand, keep only the strip under the seam."""
+def _broadly_joined(hidden: Mask, seen: Mask, close: Mask) -> Mask:
     count, label, stats, _ = cv2.connectedComponentsWithStats(
         hidden.astype(np.uint8), connectivity=8
     )
@@ -654,11 +569,11 @@ def _attached(hidden: Mask, seen: Mask, close: Mask) -> Mask:
     joint = np.bincount(joined, minlength=count)
     firm = joint >= 0.5 * stats[:, 4] ** 0.5
     firm[0] = False
-    return _touching(hidden & (firm[label] | (close & (joint > 0)[label])), seen)
+    return _connected_to(hidden & (firm[label] | (close & (joint > 0)[label])), seen)
 
 
 def _without_spurs(hidden: Mask, seen: Mask) -> Mask:
-    neck = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (NECK, NECK))
+    neck = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (THINNEST_ATTACHMENT, THINNEST_ATTACHMENT))
     _, label = cv2.connectedComponents(
         cv2.morphologyEx((seen | hidden).astype(np.uint8), cv2.MORPH_ERODE, neck), connectivity=8
     )
@@ -667,22 +582,22 @@ def _without_spurs(hidden: Mask, seen: Mask) -> Mask:
     return hidden & ((cv2.dilate(broad, neck) > 0) | _grow(seen))
 
 
-def behind(tone: Tone, layer: Layer, view: View, colour: Field) -> tuple[Field, Field]:
-    """Match hidden See-through colours to the visible painting. Use local shifts
-    near the seam and the whole part's shift further in so bright reflections
-    on the hair rim don't spread to the back of the head."""
+def hidden_colour(tone: Tone, layer: Layer, view: View, colour: Field) -> tuple[Field, Field]:
     art, solid = colour.copy(), np.zeros(colour.shape[:2], np.float32)
     here = _overlap(view, layer[0])
     inside, source = _relative(here, view), _relative(here, layer[0])
     art[inside], solid[inside] = layer[1][source], layer[2][source]
-    known = tone.seen_in(view) & (solid > 250)
+    known = tone.samples_in(view) & (solid > 250)
     if known.sum() <= 30:
-        return tone.on(view, colour), solid
-    usual, near = np.median((colour - art)[known], axis=0), np.exp(-_far(known) / 12)[..., None]
+        return tone.colour_on(view, colour), solid
+    usual, near = (
+        np.median((colour - art)[known], axis=0),
+        np.exp(-_distance_to(known) / 12)[..., None],
+    )
     return art + usual + (spread(colour - art, known) - usual) * near, solid
 
 
-def _hidden(
+def _extend_under_neighbours(
     i: int,
     order: Sequence[str],
     above: list[int],
@@ -693,50 +608,42 @@ def _hidden(
     rim: Field,
     alpha: Field,
 ) -> tuple[Mask, Field]:
-    """Extend the part under its neighbours where motion could open a seam."""
     drawn_under = (
         cv2.morphologyEx((hint & front).astype(np.uint8), cv2.MORPH_OPEN, np.ones((9, 9), np.uint8))
         > 0
     )
-    # Distance to the hidden shape drawn by See-through.
-    shape = _far(_grow(drawn_under, 11) & hint)
-    head = order[i].startswith(HEAD)
+    shape = _distance_to(_grow(drawn_under, 11) & hint)
+    head = order[i].startswith(HEAD_PARTS)
     ends, gap = _nearest(seen, (shape <= 5).astype(np.int16)) if seen.any() else (seen, shape)
-    # Use less padding for small parts and narrow joins so they don't fan out.
-    firm = front & ~np.isin(here, [j for j in above if head or order[j].startswith(HEAD)])
-    deep = np.where(firm, min(UNDER, 0.25 * max(int(seen.sum()), int(hint.sum())) ** 0.5), 3)
+    firm = front & ~np.isin(here, [j for j in above if head or order[j].startswith(HEAD_PARTS)])
+    deep = np.where(firm, min(UNDERLAP, 0.25 * max(int(seen.sum()), int(hint.sum())) ** 0.5), 3)
     width = cv2.boxFilter(
-        (seen & _grow(firm)).astype(np.float32), -1, (2 * UNDER + 1,) * 2, normalize=False
+        (seen & _grow(firm)).astype(np.float32), -1, (2 * UNDERLAP + 1,) * 2, normalize=False
     )
-    # Closer to the hidden shape than to visible art means outside its outline.
     under = (gap <= np.minimum(deep, np.maximum(3, 0.6 * width))) & (gap <= shape) & (ends < 1)
-    # Go only halfway under a thin lower lid so the moving iris can't peek out.
     if head:
-        under &= gap <= _far(~(seen | front))
-    # A guess below the fringe would come down with the lid when the eye closes.
+        under &= gap <= _distance_to(~(seen | front))
     if order[i].startswith("lash"):
         under &= hint
     for j in above:
-        tall = LIFT.get((order[i], order[j]), 0)
-        # Level the top. The lower sides of the hem would expose corners first.
+        tall = HEM_RISES_BY.get((order[i], order[j]), 0)
         if tall:
             edge = seen & np.roll(here == j, 1, 0)
             meet = np.where(edge.any(0), edge.argmax(0), len(edge)).astype(np.float32)[None]
             level, rows = (
-                cv2.erode(meet, np.ones((1, 2 * UNDER + 1), np.uint8)),
+                cv2.erode(meet, np.ones((1, 2 * UNDERLAP + 1), np.uint8)),
                 np.arange(len(edge))[:, None],
             )
             strip = edge.any(0) & (rows >= level - tall)
-            # Widen towards the top to cover a tilt without a bulge
-            # when the hem lifts.
-            wide = [np.roll(strip & (rows < meet - abs(k)), k, 1) for k in range(-SEAM, SEAM + 1)]
+            wide = [
+                np.roll(strip & (rows < meet - abs(k)), k, 1)
+                for k in range(-SEAM_ERROR, SEAM_ERROR + 1)
+            ]
             under[here == j] = np.any(wide, axis=0)[here == j]
     hidden = front & (hint | under)
-    # Inset more with distance from visible art. Head layers slide sideways,
-    # so only stay near the outline where the part itself forms it.
-    beside = _far(seen & (rim <= EDGE)) if head else gap
-    hidden &= (rim > np.clip((beside - UNDER) * 0.5, 0, INSET)) & (alpha > 0.98)
-    joined = _attached(hidden, seen, gap <= deep)
+    beside = _distance_to(seen & (rim <= WHITE_RIM)) if head else gap
+    hidden &= (rim > np.clip((beside - UNDERLAP) * 0.5, 0, HIDDEN_INSET)) & (alpha > 0.98)
+    joined = _broadly_joined(hidden, seen, gap <= deep)
     return (joined if head else _without_spurs(joined, seen)), gap
 
 
@@ -749,103 +656,92 @@ def restore(
     worn: Collection[str] = (),
     bare: Mask | None = None,
 ) -> tuple[dict[str, Part], Labels]:
-    """Rebuild back-to-front parts and their owner map from a BGR painting.
-
-    Use the chosen layers, spare layers from the other run and discs at joints.
-    An alternate must take any art left bare by removing the old garment, even
-    a strip of top tucked into a long skirt, or a gap opens at the waist."""
     spare, discs, size = spare or {}, discs or {}, painting.shape[1::-1]
     order = [name for name in order if name in layers]
     cover, extra = (
-        {name: whole(layer, size) for name, layer in some.items()} for some in (layers, spare)
+        {name: on_whole_canvas(layer, size) for name, layer in some.items()}
+        for some in (layers, spare)
     )
     held, hairy = np.zeros(painting.shape[:2], bool), np.zeros(painting.shape[:2], bool)
     for source in (cover, extra):
         for name, opacity in source.items():
             target = hairy if name.startswith("hair") else held
-            target |= opacity > SOLID
-    alpha, colour, figure = matte(painting, held, hairy)
+            target |= opacity > COVERED_ABOVE
+    alpha, colour, figure = cut_out(painting, held, hairy)
     outside = cast(Field, cv2.distanceTransform(figure.astype(np.uint8), cv2.DIST_L2, 5))
     owners = Owners(order, cover, extra, painting, figure)
     owner = owners.map
     ys, xs = np.ogrid[: owner.shape[0], : owner.shape[1]]
     drawn = {}
     for i, name in enumerate(order):
-        drawn[i] = cover[name] > SOLID
+        drawn[i] = cover[name] > COVERED_ABOVE
         for x, y, r in discs.get(name, ()):
             far = (xs - x) ** 2 + (ys - y) ** 2
-            # Keep the painted sleeve cap when See-through already filled the joint.
             if drawn[i][far <= (r / 2) ** 2].mean() < 0.5:
                 drawn[i] |= far <= r * r
 
-    def tones(rim: int = SEAM - 1) -> dict[int, Tone]:
+    def tones(rim: int = SEAM_ERROR - 1) -> dict[int, Tone]:
         return {
             i: Tone(owner == i, (owner == i) | drawn[i], colour, outside, rim)
             for i in range(len(order))
             if (owner == i).any()
         }
 
-    recut(owner, tones(WIDE), tones(), colour)
-    edges(owner, order, tones(), colour, outside)
-    owners.crumbs(12)
-    smooth(owner, order, alpha)
-    _skin(owner, order, drawn)
-    # Assembly rejects tiny remnants like a necklace painted into the top.
+    return_taken_strips(owner, tones(WIDEST_STRIP), tones(), colour)
+    give_outlines_to_front(owner, order, tones(), colour, outside)
+    owners.merge_crumbs(12)
+    smooth_seams(owner, order, alpha)
+    _keep_chin_and_neck_lines(owner, order, drawn)
     for i in range(len(order)):
-        if (owner == i).sum() < CRUMB:
-            owners.merge(owner == i, lambda stat: True, skip=i)
+        if (owner == i).sum() < LARGEST_CRUMB:
+            owners.give_to_best_neighbour(owner == i, lambda stat: True, skip=i)
     if bare is not None:
         new = np.isin(owner, [order.index(name) for name in worn if name in order])
         if new.any():
             owner[bare & figure & ~new] = _nearest(new, owner)[0][bare & figure & ~new]
-    # With ownership settled, sample closer to the seam so the shadow under a hem
-    # continues inside instead of turning bright when the skirt lifts.
-    fields = tones(EDGE)
+    fields = tones(WHITE_RIM)
     parts: dict[str, Part] = {}
     for i, tone in fields.items():
-        view = _box((owner == i) | drawn[i], max(UNDER, *LIFT.values()) + 6)
+        view = _box((owner == i) | drawn[i], max(UNDERLAP, *HEM_RISES_BY.values()) + 6)
         here, rim = owner[view], outside[view]
-        above = [j for j, other in enumerate(order) if j > i and (order[i], other) not in APART]
+        above = [
+            j for j, other in enumerate(order) if j > i and (order[i], other) not in NEVER_UNDERLAP
+        ]
         seen, front, hint = here == i, np.isin(here, above), drawn[i][view]
-        told, solid = behind(tone, layers[order[i]], view, colour[view])
-        hidden, gap = _hidden(i, order, above, here, seen, front, hint, rim, alpha[view])
+        told, solid = hidden_colour(tone, layers[order[i]], view, colour[view])
+        hidden, gap = _extend_under_neighbours(
+            i, order, above, here, seen, front, hint, rim, alpha[view]
+        )
         art = np.zeros((*seen.shape, 4), np.float32)
-        # Near seams the foreground bleeds into the hidden art.
-        # Blend from the visible interior for a smooth change in brightness.
-        mine = np.clip((gap - 2) / 14, 0, 1) * (solid > SOLID)
+        mine = np.clip((gap - 2) / 14, 0, 1) * (solid > COVERED_ABOVE)
         art[..., :3] = np.where(
             seen[..., None],
             colour[view],
-            tone.on(view, colour[view]) * (1 - mine[..., None]) + told * mine[..., None],
+            tone.colour_on(view, colour[view]) * (1 - mine[..., None]) + told * mine[..., None],
         )
-        # Keep the painted outline's translucent outer edge.
-        outline = (gap > 3) & (solid > SOLID) & (_far(~(seen | hidden)) <= 2)
+        outline = (gap > 3) & (solid > COVERED_ABOVE) & (_distance_to(~(seen | hidden)) <= 2)
         art[..., 3] = np.where(seen, alpha[view] * 255, hidden * np.where(outline, solid, 255.0))
         if order[i].startswith(("lash", "brow")) and "face" in order[:i]:
             below, eye = (
-                flat(parts, order[since:i], owner.shape) for since in (0, order.index("face") + 1)
+                composite(parts, order[since:i], owner.shape)
+                for since in (0, order.index("face") + 1)
             )
-            _shade(art, below[0][view], eye[1][view] == 0)
+            _darken_only(art, below[0][view], eye[1][view] == 0)
         for j in np.unique(here[(here >= 0) & (here < i) & (gap <= 3)]):
-            if (order[j], order[i]) not in APART:
-                _soften(art, seen, here == j, fields[j].on(view, colour[view]))
+            if (order[j], order[i]) not in NEVER_UNDERLAP:
+                _split_blended_edge(art, seen, here == j, fields[j].colour_on(view, colour[view]))
         pixels = np.clip(np.round(art), 0, 255).astype(np.uint8)
         pixels[pixels[..., 3] == 0] = 0
         parts[order[i]] = view[1].start, view[0].start, pixels
-    settle(parts, order, owner, painting, _far(~figure) > EDGE + 1)
+    settle_translucent_edges(parts, order, owner, painting, _distance_to(~figure) > WHITE_RIM + 1)
     return parts, owner
 
 
-def settle(
+def settle_translucent_edges(
     parts: dict[str, Part], order: Sequence[str], owner: Labels, painting: Pixels, inner: Mask
 ) -> None:
-    """Correct seams that show the wrong colour through a translucent edge.
-
-    For small differences like dark lines on dark cloth, adjust the layer below
-    to keep the edge smooth. Restore darker foreground lines like the chin to
-    opaque original colour or a line stays behind. Keep the outer alpha intact."""
     want = painting.astype(np.float32)
-    wrong = inner & (np.abs(flat(parts, order, owner.shape)[0] - want).max(-1) > 10)
+    wrong = inner & (np.abs(composite(parts, order, owner.shape)[0] - want).max(-1) > 10)
 
     def pick(i: int) -> tuple[Pixels, Mask, tuple[NDArray[np.intp], NDArray[np.intp]]]:
         left, top, art = parts[order[i]]
@@ -869,12 +765,11 @@ def settle(
                 shown
                 & fits
                 & (under[spot][:, 3] == 255)
-                & (shift > -FAINT).all(-1)
-                & (shift < 2 * FAINT).all(-1)
+                & (shift > -SAME_COLOUR_WITHIN).all(-1)
+                & (shift < 2 * SAME_COLOUR_WITHIN).all(-1)
             )
             changes.append((under, spot, good))
             fits &= ~shown | good
-        # Decide for a whole stretch of line to avoid dashes.
         _, label = cv2.connectedComponents(_grow(mine, 5).astype(np.uint8), connectivity=8)
         piece = cast(NDArray[np.int32], label[ys, xs])
         bad = left | ~fits
@@ -887,12 +782,7 @@ def settle(
         ]
 
 
-def fit(part: Part, own: Mask, joints: NDArray[np.float64]) -> Part:
-    """Align the alternate sleeve with the original arm mask at the elbow.
-
-    The pivot comes from her own sleeve. A few pixels off centre leave a notch
-    inside the elbow when the forearm turns. Fade out towards the shoulder and
-    wrist to keep the sleeve cap and palm in place."""
+def align_sleeve(part: Part, own: Mask, joints: NDArray[np.float64]) -> Part:
     left, top, art = part
     (upper, before), (lower, after) = (
         (step / np.hypot(*step), np.hypot(*step)) for step in np.diff(joints, axis=0)
@@ -900,14 +790,14 @@ def fit(part: Part, own: Mask, joints: NDArray[np.float64]) -> Part:
     sheet = np.zeros((*own.shape, 4), np.float32)
     sheet[top : top + art.shape[0], left : left + art.shape[1]] = art
     arm, sleeve = [
-        centre(solid, joints[1], upper + lower) for solid in (own, sheet[..., 3] > SOLID)
+        limb_centre(solid, joints[1], upper + lower)
+        for solid in (own, sheet[..., 3] > COVERED_ABOVE)
     ]
     if arm is None or sleeve is None:
         return part
     shift = arm[0] - sleeve[0]
     ys, xs = np.mgrid[: own.shape[0], : own.shape[1]].astype(np.float32)
     dx, dy = xs - joints[1][0], ys - joints[1][1]
-    # Zero at the elbow, one at shoulder and wrist.
     far = np.maximum(
         (dx * lower[0] + dy * lower[1]) / after, -(dx * upper[0] + dy * upper[1]) / before
     )
@@ -922,7 +812,7 @@ def fit(part: Part, own: Mask, joints: NDArray[np.float64]) -> Part:
     return cols.start, rows.start, np.clip(np.round(shifted), 0, 255).astype(np.uint8)
 
 
-def correct(
+def write_corrected_run(
     source: Path,
     out: Path,
     plan: Sequence[Sequence[str]],
@@ -935,12 +825,6 @@ def correct(
     worn: Collection[str] = (),
     arms: Mapping[str, Sequence[Sequence[float]]] | None = None,
 ) -> None:
-    """Write one corrected run. The plan lists part, run and tag from back to front.
-    Without a head run, use the full run for every part.
-
-    Joint discs and shoulder, elbow and wrist points are fractions of image width.
-    Alternates need a square canvas. For clothes, supply her corrected base layers,
-    the parts being replaced and the arm joints."""
     painting = cast(Pixels, read(source))[..., :3]
     size = painting.shape[1], painting.shape[0]
     runs = {"full": read_run(full, size)}
@@ -958,7 +842,11 @@ def correct(
     bare = None
     if base:
         mine = read_run(base, size)
-        own = {part: whole(mine[tag], size) > SOLID for part, _, tag in plan if tag in mine}
+        own = {
+            part: on_whole_canvas(mine[tag], size) > COVERED_ABOVE
+            for part, _, tag in plan
+            if tag in mine
+        }
         bare = np.any([own[part] for part in own if part in worn], axis=0) & ~np.any(
             [own[part] for part in own if part not in worn], axis=0
         )
@@ -974,16 +862,14 @@ def correct(
             if part in worn and part in parts and part in own
         }
     for part, joints in sleeves.items():
-        parts[part] = fit(parts[part], own[part], np.array(joints) * size[0])
+        parts[part] = align_sleeve(parts[part], own[part], np.array(joints) * size[0])
     save_run(out, parts, tags, size, source.read_bytes(), square)
-    # rig-c needs a matching reference painting after moving sleeves.
     if sleeves:
-        reference = np.round(flat(parts, tags, painting.shape[:2])[0]).astype(np.uint8)
+        reference = np.round(composite(parts, tags, painting.shape[:2])[0]).astype(np.uint8)
         cv2.imencode(".png", reference)[1].tofile(str(out / "painting.png"))
 
 
-def flat(parts: Mapping[str, Part], order: Iterable[str], shape: Size) -> tuple[Field, Field]:
-    """Composite over white and return BGR and alpha for comparison."""
+def composite(parts: Mapping[str, Part], order: Iterable[str], shape: Size) -> tuple[Field, Field]:
     out, seen = np.full((*shape, 3), 255, np.float32), np.zeros(shape, np.float32)
     for name in order:
         if name in parts:

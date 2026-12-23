@@ -2,7 +2,6 @@
   "$defs": {
     "Activity": {
       "additionalProperties": false,
-      "description": "What the agent is doing now, for a small status text.",
       "properties": {
         "schema_version": {
           "const": 1,
@@ -40,7 +39,6 @@
     },
     "ApprovalClosed": {
       "additionalProperties": false,
-      "description": "An approval expired or was answered elsewhere, so the prompt can go.",
       "properties": {
         "schema_version": {
           "const": 1,
@@ -66,7 +64,6 @@
     },
     "ApprovalRequest": {
       "additionalProperties": false,
-      "description": "One exact action. The answer repeats the digest and counts once.",
       "properties": {
         "schema_version": {
           "const": 1,
@@ -121,7 +118,6 @@
     },
     "AudioChunk": {
       "additionalProperties": false,
-      "description": "One piece of her voice. The desktop plays the pieces of a turn once and in order, and\nanswers each with a PlaybackStatus.",
       "properties": {
         "schema_version": {
           "const": 1,
@@ -266,7 +262,6 @@
     },
     "FrontWindow": {
       "additionalProperties": false,
-      "description": "Where the window in front is, whenever that changes, so that she can stand on it. Nothing\ntells which window it is.",
       "properties": {
         "schema_version": {
           "const": 1,
@@ -299,7 +294,6 @@
     },
     "Notice": {
       "additionalProperties": false,
-      "description": "Something the user should know that is not a reply.",
       "properties": {
         "schema_version": {
           "const": 1,
@@ -334,7 +328,6 @@
     },
     "OutfitChange": {
       "additionalProperties": false,
-      "description": "One piece of clothing. Asking for what she already wears changes nothing.",
       "properties": {
         "name": {
           "pattern": "^[^\\s<>:\"/\\\\|?*][^\\n\\r\\t<>:\"/\\\\|?*]{0,39}$",
@@ -352,7 +345,6 @@
     },
     "Ready": {
       "additionalProperties": false,
-      "description": "Python finished starting. The desktop may now send a waiting turn.",
       "properties": {
         "schema_version": {
           "const": 1,
@@ -405,7 +397,6 @@
     },
     "Reply": {
       "additionalProperties": false,
-      "description": "The whole text so far. With `final` it is complete.",
       "properties": {
         "schema_version": {
           "const": 1,
@@ -490,7 +481,6 @@
     },
     "TaskView": {
       "additionalProperties": false,
-      "description": "One row of the task list in the tray.",
       "properties": {
         "requester": {
           "enum": [
@@ -572,7 +562,6 @@
     },
     "Transcript": {
       "additionalProperties": false,
-      "description": "The words of a Recording. The desktop sends them back as an ordinary UserInput.",
       "properties": {
         "schema_version": {
           "const": 1,
@@ -618,7 +607,6 @@
     },
     "TurnOpened": {
       "additionalProperties": false,
-      "description": "Python opened this turn itself. Without the notice the desktop would drop its cues.",
       "properties": {
         "schema_version": {
           "const": 1,

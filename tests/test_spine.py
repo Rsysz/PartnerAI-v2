@@ -1,5 +1,3 @@
-"""C2, C3, D1, D2 · From the compiled project of the real character to the version in use."""
-
 import copy
 import json
 import shutil
@@ -43,7 +41,6 @@ def changed(file):
 
 
 def accept(library, version, *, approved=True):
-    """A person looks at the pictures and decides."""
     folder = library.pictures(version)
     folder.mkdir(parents=True, exist_ok=True)
     (folder / "sheet.png").write_bytes(b"picture")
@@ -52,14 +49,12 @@ def accept(library, version, *, approved=True):
 
 @pytest.fixture(scope="module")
 def built(tmp_path_factory):
-    """Two versions. Building them takes a second each, so the tests work on copies."""
     made = Library(tmp_path_factory.mktemp("built") / "library")
     return made.folder, made.add(character.SOURCE), made.add(character.SOURCE, ["wave"])
 
 
 @pytest.fixture
 def pair(built, library):
-    """Both, before anybody looked at them."""
     folder, old, new = built
     shutil.copytree(folder, library.folder)
     return old, new
@@ -67,7 +62,6 @@ def pair(built, library):
 
 @pytest.fixture
 def two(pair, library):
-    """The version in use, and a newer one that a person has accepted."""
     old, new = pair
     accept(library, old)
     accept(library, new)
@@ -75,21 +69,18 @@ def two(pair, library):
     return old, new
 
 
-# ── Gestures ──
-
-
 @pytest.mark.parametrize("name", motion.GESTURES)
 def test_gestures_are_fitted_to_the_limits(name):
-    clip, scale = motion.fit(name, motion.FURTHEST)
-    assert motion.check(clip) == []
+    clip, scale = motion.largest_within_limits(name, motion.FURTHEST_DEGREES)
+    assert motion.looks_broken(clip) == []
     assert 0.3 < scale <= 1
-    assert clip == motion.generate(name, motion.FURTHEST, scale)
+    assert clip == motion.generate(name, motion.FURTHEST_DEGREES, scale)
 
 
 def test_a_gesture_needs_its_bones():
-    assert motion.fit("nod", {"head"})[0]["bones"].keys() == {"head"}
+    assert motion.largest_within_limits("nod", {"head"})[0]["bones"].keys() == {"head"}
     with pytest.raises(ValueError, match="沒有這個動作需要的骨頭"):
-        motion.fit("wave", {"root"})
+        motion.largest_within_limits("wave", {"root"})
 
 
 @pytest.mark.parametrize(
@@ -97,20 +88,16 @@ def test_a_gesture_needs_its_bones():
     [
         ({"head": [0, 5, 10, 15, 10, 5, 0]}, "上限是 14°"),
         ({"tail": [0, 30, 60, 30, 0]}, "太快"),
-        ({"tail": [0, 0, 23, 23, 0]}, "會抖"),  # the speed alone is allowed
+        ({"tail": [0, 0, 23, 23, 0]}, "會抖"),
         ({"sleeve_r0": [0, -5, 0], "sleeve_r1": [120, 136, 120]}, "差了 141°"),
     ],
 )
 def test_what_would_look_broken_is_named(curves, problem):
     clip = {"bones": {bone: {"rotate": [{"value": v} for v in c]} for bone, c in curves.items()}}
-    assert any(problem in found for found in motion.check(clip))
-
-
-# ── Clothes that follow the chest ──
+    assert any(problem in found for found in motion.looks_broken(clip))
 
 
 def places(skeleton, name, moved=()):
-    """Where the vertices of a mesh of the upper body are, with some bones moved upwards."""
     placed = weights._place(skeleton["bones"])
     names = [bone["name"] for bone in skeleton["bones"]]
     lift = [40 if name in moved else 0 for name in names]
@@ -130,7 +117,7 @@ def part(skeleton, slot, name):
 def test_the_coat_follows_the_chest_and_no_vertex_moves(project):
     skeleton = read(rig_folder(project) / "skeleton.json")
     before = {name: places(skeleton, name) for name in ("topwear", "coat_topwear")}
-    assert {"topwear/topwear", "topwear/coat_topwear"} <= set(weights.soften(skeleton))
+    assert {"topwear/topwear", "topwear/coat_topwear"} <= set(weights.move_with_chest(skeleton))
     assert len(before["coat_topwear"]) > 300
     for name, vertices in before.items():
         for old, new in zip(vertices, places(skeleton, name), strict=True):
@@ -138,7 +125,6 @@ def test_the_coat_follows_the_chest_and_no_vertex_moves(project):
 
 
 def test_the_coat_moves_as_far_as_the_body_below_it(project):
-    """On 20 December 2026 the chest moved, but the coat over it stood still."""
     skeleton = read(rig_folder(project) / "skeleton.json")
     chest = {"turn_topwear_boob_r", "turn_topwear_boob_l"}
 
@@ -147,12 +133,12 @@ def test_the_coat_moves_as_far_as_the_body_below_it(project):
         return {at: top - at[1] for at, (_, top) in zip(rest, lifted, strict=True)}
 
     assert max(rise("coat_topwear").values()) == 0
-    weights.soften(skeleton)
+    weights.move_with_chest(skeleton)
     body, coat = rise("topwear"), rise("coat_topwear")
     assert max(body.values()) > 30
     apart = []
     for (x, y), up in body.items():
-        if up > 4:  # a tenth of the way
+        if up > 4:
             (near_x, near_y), same = min(
                 coat.items(), key=lambda item: abs(item[0][0] - x) + abs(item[0][1] - y)
             )
@@ -161,9 +147,6 @@ def test_the_coat_moves_as_far_as_the_body_below_it(project):
     assert len(apart) > 20
     assert sorted(apart)[len(apart) // 2] < 6
     assert max(coat.values()) == pytest.approx(max(body.values()), abs=6)
-
-
-# ── Building ──
 
 
 def test_the_same_sources_give_the_same_version(project, library):
@@ -269,9 +252,6 @@ def test_a_broken_picture_stops_the_build(project, library):
     assert list(library.folder.iterdir()) == []
 
 
-# ── Versions, decisions, publishing ──
-
-
 @pytest.mark.parametrize("name", ["skeleton.png", "sets.json", "manifest.json"])
 def test_a_change_after_the_build_is_found(pair, library, name):
     version, _ = pair
@@ -317,7 +297,7 @@ def test_back_and_forth(library, two):
     with pytest.raises(ValueError, match="沒有上一版"):
         library.roll_back()
     library.publish(new)
-    library.publish(new)  # a second time changes nothing
+    library.publish(new)
     assert library.roll_back() == old
     assert library.roll_back() == new
 
@@ -329,9 +309,6 @@ def test_a_damaged_version_is_not_used_again(library, two):
     with pytest.raises(ValueError, match="改過"):
         library.roll_back()
     assert library.current.version == new
-
-
-# ── Review. The pictures themselves are drawn in test_desktop.py ──
 
 
 def picture(folder, name, colour, height=200):
@@ -361,16 +338,12 @@ def test_the_review_shows_what_changed(library, two, monkeypatch):
 
 
 def test_the_feet_stay_at_the_same_place(tmp_path):
-    """A gesture that makes the picture larger is not a change of everything."""
     picture(tmp_path, "before", "#40a0a0")
     with Image.open(tmp_path / "before.png") as before:
         larger = Image.new("RGBA", (160, 260))
         larger.paste(before, (20, 60))
     larger.save(tmp_path / "after.png")
-    assert review._changed(tmp_path / "before.png", tmp_path / "after.png") == 0
-
-
-# ── Commands ──
+    assert review._changed_share(tmp_path / "before.png", tmp_path / "after.png") == 0
 
 
 def test_commands_from_the_rig_to_the_character_in_use(tmp_path, capsys, monkeypatch):
@@ -399,7 +372,7 @@ def test_commands_from_the_rig_to_the_character_in_use(tmp_path, capsys, monkeyp
     assert run("try", version)[0] == run("try", "外套")[0] == 0
     kept, once = opened
     assert kept[0] == tmp_path / "data/library" and kept[1].startswith(version)
-    assert once[1] != kept[1] and not once[0].exists()  # built only to look at
+    assert once[1] != kept[1] and not once[0].exists()
     code, said = run("publish", version)
     assert (code, said.err) == (1, "沒有完成：這個版本還沒有人看過並核准\n")
     assert run("review", version)[0] == run("approve", version, "--note", "好")[0] == 0

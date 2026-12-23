@@ -1,7 +1,6 @@
-/** A4 with a program that dies on command and a clock that the tests move. */
 import {beforeEach, expect, test} from 'vitest';
 import type {FromDesktop, ToDesktop} from '../contracts';
-import {BROKEN_SETTINGS, Supervisor, type Host} from '../shell/supervisor';
+import {EXIT_BROKEN_SETTINGS, Supervisor, type Host} from '../shell/supervisor';
 
 class World implements Host {
   time = 0;
@@ -54,7 +53,6 @@ class World implements Host {
     this.last.message({schema_version: 1, type: 'Ready', said: []});
   }
 
-  /** What the running program was asked, without the greeting. */
   get heard() {
     return this.last.sent.filter((m) => m.type === 'UserInput').map((m) => m.text);
   }
@@ -137,7 +135,7 @@ test('rare crashes are always repaired', () => {
 });
 
 test('broken settings are not tried again and again', () => {
-  world.crash(BROKEN_SETTINGS);
+  world.crash(EXIT_BROKEN_SETTINGS);
   world.pass(60_000);
   expect([world.runs.length, world.told]).toEqual([1, ['lost']]);
   world.say('修好了');

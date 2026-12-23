@@ -1,5 +1,3 @@
-"""C1 · What is corrected on a new face before it is used."""
-
 from pathlib import Path
 
 import numpy as np
@@ -13,7 +11,7 @@ SKIN = (236, 205, 192)
 def face(*moles: tuple[int, int], skin: tuple[int, int, int] = SKIN) -> Image.Image:
     image = Image.new("RGB", (200, 200), skin)
     pen = ImageDraw.Draw(image)
-    pen.ellipse((60, 70, 90, 90), fill=(40, 30, 70))  # an eye is no mole
+    pen.ellipse((60, 70, 90, 90), fill=(40, 30, 70))
     for x, y in moles:
         pen.ellipse((x - 2, y - 2, x + 2, y + 2), fill=(70, 40, 40))
     return image
@@ -41,8 +39,6 @@ def test_a_face_without_a_mole_gets_none() -> None:
 
 
 class Canvas:
-    """Remembers what was asked for and returns a plain picture."""
-
     def upload(self, picture: bytes, name: str) -> None:
         pass
 

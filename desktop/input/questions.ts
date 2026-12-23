@@ -1,22 +1,20 @@
-/** A1 · Shows one exact action at a time. An answer carries the digest of what was shown. */
 import type {ApprovalAnswer, ApprovalRequest} from '../contracts';
 
 export interface Question {
   id: string;
   title: string;
-  /** The whole action or record, word for word. */
   text: string;
   yes: string;
   no: string;
 }
 
-const WORDS: Record<string, Pick<Question, 'title' | 'yes' | 'no'>> = {
+const WORDS_FOR_AN_ACTION: Record<string, Pick<Question, 'title' | 'yes' | 'no'>> = {
   'memory.share': {title: '這件事可以告訴 MUSE 嗎？', yes: '可以', no: '只留在這台電腦'},
 };
-const OTHERS = {title: '可以做這件事嗎？', yes: '可以', no: '不要'};
+const WORDS_FOR_THE_REST = {title: '可以做這件事嗎？', yes: '可以', no: '不要'};
 
 function shown(request: ApprovalRequest): Question {
-  const words = WORDS[request.action] ?? OTHERS;
+  const words = WORDS_FOR_AN_ACTION[request.action] ?? WORDS_FOR_THE_REST;
   const from = request.asked_by === 'muse' ? 'MUSE 那邊想請我做一件事。' : '';
   return {...words, id: request.approval_id, title: from + words.title, text: request.target};
 }
@@ -36,7 +34,6 @@ export class Questions {
     if (this.waiting.length === 1) this.show();
   }
 
-  /** Only the question on the screen can be answered. */
   reply(id: string, approved: boolean): void {
     const request = this.waiting[0];
     if (request?.approval_id !== id) return;
@@ -45,7 +42,6 @@ export class Questions {
     this.closed(id);
   }
 
-  /** It was answered or expired elsewhere. */
   closed(id: string): void {
     const at = this.waiting.findIndex((request) => request.approval_id === id);
     if (at < 0) return;

@@ -1,13 +1,11 @@
-/** Only the finished JPEG leaves the chat window. */
-
-const LONGEST = 1600;
+const LONGEST_SIDE = 1600;
 export const JPEG = 'data:image/jpeg;base64,';
 
 async function jpeg(file: File): Promise<string | null> {
   let bitmap: ImageBitmap | undefined;
   try {
     bitmap = await createImageBitmap(file, {imageOrientation: 'from-image'});
-    const scale = Math.min(1, LONGEST / Math.max(bitmap.width, bitmap.height));
+    const scale = Math.min(1, LONGEST_SIDE / Math.max(bitmap.width, bitmap.height));
     const canvas = document.createElement('canvas');
     canvas.width = Math.max(1, Math.round(bitmap.width * scale));
     canvas.height = Math.max(1, Math.round(bitmap.height * scale));
@@ -38,7 +36,7 @@ export function pictures(button: HTMLElement, take: (reading: Promise<string | n
   chooser.addEventListener('change', () => {
     const file = chooser.files?.[0];
     if (file) take(jpeg(file));
-    chooser.value = ''; // He can pick the same file again.
+    chooser.value = '';
   });
   button.addEventListener('click', () => chooser.click());
   addEventListener('paste', (event) => {

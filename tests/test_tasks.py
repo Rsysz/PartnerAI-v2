@@ -1,5 +1,3 @@
-"""X1 and B7: delegation in both directions, exactly once, also across restarts."""
-
 import asyncio
 import logging
 from datetime import timedelta
@@ -31,9 +29,6 @@ def hours(clock, start, end):
         "start": (clock() + timedelta(hours=start)).isoformat(),
         "end": (clock() + timedelta(hours=end)).isoformat(),
     }
-
-
-# ── Both directions ──
 
 
 async def test_muse_asks_the_pc_to_play(clock, tmp_path):
@@ -73,9 +68,6 @@ async def test_a_local_task_needs_no_second_question(clock, tmp_path):
     await settle()
     assert desk.journal.get(task.key).state == "completed"
     assert desk.asked == [] and desk.sent == [], "nothing crosses for a local task"
-
-
-# ── Exactly once ──
 
 
 async def test_a_repeated_request_runs_once(clock, tmp_path):
@@ -139,9 +131,6 @@ async def test_a_request_nobody_collected_is_reported_and_a_late_answer_still_co
     assert here.journal.get(task.key).state == "completed"
 
 
-# ── Refusals ──
-
-
 async def test_refusals_have_their_own_reason_and_nothing_runs(clock, tmp_path):
     desk = pc(clock, tmp_path / "game.json")
     old = Catalog([GAME, SAY])
@@ -201,9 +190,6 @@ async def test_a_denied_calendar_is_reported_without_a_read(clock):
     await settle()
     (result,) = desk.results()
     assert (result.state, result.reason, calendar.reads) == ("failed", "calendar_denied", 0)
-
-
-# ── Pause, resume, cancel ──
 
 
 def slow(moves: list, seconds: float = 10):
@@ -304,9 +290,6 @@ async def test_a_task_that_takes_too_long_ends_with_a_reason(clock, tmp_path):
     assert (result.state, result.reason) == ("failed", "time_limit")
 
 
-# ── Restart ──
-
-
 async def test_after_a_crash_the_match_continues_from_the_real_position(clock, tmp_path):
     journal, moves = MemoryJournal(), []
     desk = pc(clock, tmp_path / "game.json", journal=journal, choose=slow(moves))
@@ -375,9 +358,6 @@ async def test_a_finished_outcome_is_adopted(clock, tmp_path):
     again.runner._workers["game.play"].recover = done
     await again.runner.recover()
     assert again.results()[0].output["wins"] == 1
-
-
-# ── The game's own rules ──
 
 
 async def test_an_illegal_move_is_explained_and_never_sent(clock, tmp_path):

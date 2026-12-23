@@ -1,5 +1,3 @@
-"""One SQLite file for each side. Every module owns its table, and nobody else writes to it."""
-
 import json
 import sqlite3
 from datetime import datetime
@@ -33,7 +31,7 @@ CREATE TABLE notes (name TEXT PRIMARY KEY, value TEXT);
 class Database:
     def __init__(self, path: Path) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
-        self._db = sqlite3.connect(path, isolation_level=None)  # every statement is durable at once
+        self._db = sqlite3.connect(path, isolation_level=None)
         self._db.row_factory = sqlite3.Row
         self._db.execute("PRAGMA journal_mode = WAL")
         self._db.execute("PRAGMA synchronous = NORMAL")
@@ -67,7 +65,6 @@ class _Table:
         return self._db.execute(sql, values).fetchall()
 
     def _write(self, verb: str, table: str, row: dict[str, Any]) -> bool:
-        """The column names come from this file, never from a message."""
         columns, marks = ", ".join(row), ", ".join("?" * len(row))
         sql = f"INSERT OR {verb} INTO {table} ({columns}) VALUES ({marks})"
         return self._db.execute(sql, tuple(row.values())).rowcount == 1
@@ -141,8 +138,6 @@ def _record(row: sqlite3.Row) -> Record:
 
 
 class SaidTable(_Table):
-    """The private conversation. Nothing here is ever sent anywhere."""
-
     def add(self, said: Said) -> int:
         self._write("ABORT", "said", _iso(vars(said)))
         return self.count()
@@ -205,8 +200,6 @@ class SeenTable(_Table):
 
 
 class Notes(_Table):
-    """Small states that survive a restart, such as the habit of P4."""
-
     def load(self, name: str) -> dict[str, Any] | None:
         rows = self._rows("SELECT value FROM notes WHERE name = ?", name)
         return json.loads(rows[0][0]) if rows else None

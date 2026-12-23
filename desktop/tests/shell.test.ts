@@ -4,12 +4,14 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import type {Session, WebContents} from 'electron';
 import {afterEach, beforeEach, describe, expect, test, vi} from 'vitest';
-import {PACE, START} from '../character/motion';
+import {HEIGHTS_PER_S, START_OR_STOP_S} from '../character/motion';
 import type {Desk} from '../desk';
-import {follow, published, read} from '../shell/library';
+import {callAfterEachSwitch, published, read} from '../shell/library';
 import {menu, type Shell} from '../shell/menu';
 import {permissions} from '../shell/permissions';
-import {aside, boundsAt, halting, leaping, onScreen, perch, walking} from '../shell/place';
+import {
+  boundsAt, goalWhenStopping, halfBehindNearestEdge, onScreen, pointOfLeap, pointOfWalk, standableEdge,
+} from '../shell/place';
 import {restore, Store} from '../shell/store';
 
 let folder: string;
@@ -71,57 +73,57 @@ describe('places', () => {
   });
 
   test('she steps behind the nearest free edge, never onto the next screen', () => {
-    expect(aside({x: 900, y: 800}, left, [left])).toEqual({x: 1000, y: 800});
-    expect(aside({x: 900, y: 800}, left, [left, right])).toEqual({x: 0, y: 800});
+    expect(halfBehindNearestEdge({x: 900, y: 800}, left, [left])).toEqual({x: 1000, y: 800});
+    expect(halfBehindNearestEdge({x: 900, y: 800}, left, [left, right])).toEqual({x: 0, y: 800});
     const middle = {x: 1000, y: 0, width: 500, height: 800};
     const last = {x: 1500, y: 0, width: 500, height: 800};
-    expect(aside({x: 1200, y: 800}, middle, [left, middle, last])).toBeNull();
+    expect(halfBehindNearestEdge({x: 1200, y: 800}, middle, [left, middle, last])).toBeNull();
   });
 
   test('a leap rises, and ends exactly there', () => {
     const [from, to] = [{x: 0, y: 800}, {x: 100, y: 800}];
-    expect([leaping(from, to, 0), leaping(from, to, 1)]).toEqual([from, to]);
-    expect(leaping(from, to, 0.5)).toEqual({x: 50, y: 760});
+    expect([pointOfLeap(from, to, 0), pointOfLeap(from, to, 1)]).toEqual([from, to]);
+    expect(pointOfLeap(from, to, 0.5)).toEqual({x: 50, y: 760});
   });
 
   test('the upper edge needs room for her head, the bubble and both ends', () => {
     const box = {x: 300, y: 570, width: 200, height: 230};
-    expect(perch(box, left, 480)).toEqual({left: 360, right: 440, y: 570});
-    expect(perch({...box, width: 199}, left, 480)).toBeNull();
-    expect(perch({...box, y: 569}, left, 480)).toBeNull();
-    expect(perch(box, left, 500)).toBeNull();
-    expect(perch({...box, y: 720}, left, 480)).not.toBeNull();
-    expect(perch({...box, y: 721}, left, 480)).toBeNull();
+    expect(standableEdge(box, left, 480)).toEqual({left: 360, right: 440, y: 570});
+    expect(standableEdge({...box, width: 199}, left, 480)).toBeNull();
+    expect(standableEdge({...box, y: 569}, left, 480)).toBeNull();
+    expect(standableEdge(box, left, 500)).toBeNull();
+    expect(standableEdge({...box, y: 720}, left, 480)).not.toBeNull();
+    expect(standableEdge({...box, y: 721}, left, 480)).toBeNull();
   });
 
   test('only the part on her own screen counts, even when the window spans two', () => {
     const box = {x: 810, y: 600, width: 600, height: 200};
-    expect(perch(box, left, 480)).toBeNull();
-    expect(perch(box, right, 480)).toEqual({left: 1060, right: 1350, y: 600});
+    expect(standableEdge(box, left, 480)).toBeNull();
+    expect(standableEdge(box, right, 480)).toEqual({left: 1060, right: 1350, y: 600});
     const above = {...left, y: -800};
-    expect(perch({...box, x: 0, y: -200}, above, 480)?.y).toBe(-200);
+    expect(standableEdge({...box, x: 0, y: -200}, above, 480)?.y).toBe(-200);
   });
 
   test('her window matches the feet at full speed and eases equally at both ends', () => {
-    const tall = 480, speed = PACE * tall, end = 2 + START;
-    const at = (seconds: number) => walking(0, 2 * speed, tall, seconds * 1000);
-    expect(at(START / 2).x).toBeCloseTo(speed * START / 8);
+    const tall = 480, speed = HEIGHTS_PER_S * tall, end = 2 + START_OR_STOP_S;
+    const at = (seconds: number) => pointOfWalk(0, 2 * speed, tall, seconds * 1000);
+    expect(at(START_OR_STOP_S / 2).x).toBeCloseTo(speed * START_OR_STOP_S / 8);
     expect(at(1.5).x - at(0.5).x).toBeCloseTo(speed);
     expect(at(1.99).stopping).toBe(false);
     expect(at(2).stopping).toBe(true);
-    expect(at(end - START / 2).x).toBeCloseTo(2 * speed - at(START / 2).x);
+    expect(at(end - START_OR_STOP_S / 2).x).toBeCloseTo(2 * speed - at(START_OR_STOP_S / 2).x);
     expect(at(end).x).toBe(2 * speed);
-    expect(walking(0, 200, tall * 2, 1000).x).toBeCloseTo(at(1).x * 2);
+    expect(pointOfWalk(0, 200, tall * 2, 1000).x).toBeCloseTo(at(1).x * 2);
   });
 
   test('a walk that he interrupts slows down from that very moment, wherever it was', () => {
     for (const now of [0, 100, 299, 1000, 2100]) {
-      const {x} = walking(300, 210, 480, now), goal = halting(300, 210, 480, now);
-      expect(walking(300, goal, 480, now).x).toBeCloseTo(x);
-      expect(walking(300, goal, 480, now + 1).stopping).toBe(true);
-      expect(Math.abs(goal - x)).toBeLessThanOrEqual(PACE * 480 * START / 2 + 1e-9);
-      expect(walking(300, goal, 480, now + START * 1000).x).toBe(goal);
-      expect(halting(300, goal, 480, now + 100)).toBe(goal);
+      const {x} = pointOfWalk(300, 210, 480, now), goal = goalWhenStopping(300, 210, 480, now);
+      expect(pointOfWalk(300, goal, 480, now).x).toBeCloseTo(x);
+      expect(pointOfWalk(300, goal, 480, now + 1).stopping).toBe(true);
+      expect(Math.abs(goal - x)).toBeLessThanOrEqual(HEIGHTS_PER_S * 480 * START_OR_STOP_S / 2 + 1e-9);
+      expect(pointOfWalk(300, goal, 480, now + START_OR_STOP_S * 1000).x).toBe(goal);
+      expect(goalWhenStopping(300, goal, 480, now + 100)).toBe(goal);
     }
   });
 
@@ -129,7 +131,7 @@ describe('places', () => {
     for (const goal of [99, 300]) {
       let last = 100;
       for (let ms = 0; ms <= 6000; ms += 16) {
-        const {x} = walking(100, goal, 480, ms);
+        const {x} = pointOfWalk(100, goal, 480, ms);
         expect(x).toBeGreaterThanOrEqual(Math.min(last, goal));
         expect(x).toBeLessThanOrEqual(Math.max(last, goal));
         last = x;
@@ -235,7 +237,7 @@ describe('the published character', () => {
 
   test('a switch is noticed once', async () => {
     const changed = vi.fn();
-    const stop = await follow(join(folder, '.'), changed);
+    const stop = await callAfterEachSwitch(join(folder, '.'), changed);
     writeFileSync(join(folder, 'notes.txt'), 'nothing');
     point('a'.repeat(64));
     point('b'.repeat(64));

@@ -1,6 +1,3 @@
-"""A small game for trying S2 without a real one. It keeps its board in a file, like a program
-of its own would, so a restarted session can ask what really happened."""
-
 import hashlib
 import json
 import random
@@ -62,7 +59,6 @@ class TicTacToe:
         self.board = self.board[:cell] + who + self.board[cell + 1 :]
 
     def _answer(self) -> int:
-        """Take a win when there is one, otherwise any free cell. Beatable, but not blind."""
         free = [i for i, cell in enumerate(self.board) if cell == FREE]
         for cell in free:
             after = self.board[:cell] + OTHER + self.board[cell + 1 :]

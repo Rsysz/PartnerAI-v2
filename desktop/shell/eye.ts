@@ -1,14 +1,9 @@
-/**
- * A1 · Takes the picture that `Sources` allowed. The page of the character captures the one
- * source by its ID, because Electron's own list would take a picture of every window.
- */
 import {BrowserWindow, desktopCapturer} from 'electron';
 import type {Source} from '../contracts';
 import type {FromPet, ToPet} from '../bridge';
 
-const LIMIT = 8_000;
-/** Until Windows leaves this program's own windows out of a screen (v1). */
-const FADE = 150;
+const PICTURE_WITHIN_MS = 8_000;
+const OWN_WINDOWS_GONE_AFTER_MS = 150;
 
 type Seen = Extract<FromPet, {type: 'seen'}>;
 
@@ -27,14 +22,14 @@ export class Eye {
   async capture(source: Source): Promise<string | null> {
     if (source.kind === 'window') return this.look(source.source_id);
     const display = source.source_id.split(':')[1];
-    const thumbnailSize = {width: 0, height: 0}; // only the list
+    const thumbnailSize = {width: 0, height: 0};
     const screens = await desktopCapturer.getSources({types: ['screen'], thumbnailSize});
     const found = screens.find((candidate) => candidate.display_id === display);
     if (!found) return null;
     const own = BrowserWindow.getAllWindows();
     for (const window of own) window.setContentProtection(true);
     try {
-      await new Promise((resolve) => setTimeout(resolve, FADE));
+      await new Promise((resolve) => setTimeout(resolve, OWN_WINDOWS_GONE_AFTER_MS));
       return await this.look(found.id);
     } finally {
       for (const window of own) if (!window.isDestroyed()) window.setContentProtection(false);
@@ -50,7 +45,7 @@ export class Eye {
     try {
       const {image, problem} = await new Promise<Seen>((resolve, reject) => {
         this.waiting.set(id, resolve);
-        setTimeout(() => reject(new Error('no picture in time')), LIMIT);
+        setTimeout(() => reject(new Error('no picture in time')), PICTURE_WITHIN_MS);
         this.send({type: 'look', id, media});
       });
       if (problem) throw new Error(problem);
@@ -60,7 +55,6 @@ export class Eye {
     }
   }
 
-  /** What the user may choose from. Only the names are read. */
   async windows(): Promise<Source[]> {
     const own = new Set(BrowserWindow.getAllWindows().map((window) => window.getMediaSourceId()));
     const thumbnailSize = {width: 0, height: 0};

@@ -1,5 +1,3 @@
-"""The user's answer to one exact action. It counts once, for that action, until it expires."""
-
 import asyncio
 import hashlib
 import json
@@ -13,22 +11,17 @@ from .tasks import Verdict
 
 @dataclass(frozen=True)
 class Device:
-    """Where the user is right now, and how long an answer may take there."""
-
     life: timedelta
     show: Callable[[ApprovalRequest], None]
     close: Callable[[str], None] = lambda approval_id: None
 
 
 def seal(approval_id: str, asked_by: Side, action: str, target: str, expires_at: datetime) -> str:
-    """Bind the answer to exactly what the user read."""
     parts = [approval_id, asked_by, action, target, expires_at.isoformat()]
     return hashlib.sha256(json.dumps(parts).encode()).hexdigest()
 
 
 class Approvals:
-    """Shows one question at a time on the device in use."""
-
     def __init__(
         self,
         *,
@@ -68,7 +61,6 @@ class Approvals:
                 device.close(approval_id)
 
     def answer(self, answer: ApprovalAnswer) -> bool:
-        """False for a late, repeated or forged answer. It changes nothing then."""
         if self._open is None:
             return False
         request, future = self._open
@@ -80,5 +72,4 @@ class Approvals:
 
     @property
     def open(self) -> ApprovalRequest | None:
-        """The question on screen, so a reloaded window can show it again."""
         return self._open[0] if self._open else None

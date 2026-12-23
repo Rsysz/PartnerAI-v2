@@ -1,5 +1,3 @@
-"""Windows Start menu, speakers, media sessions and system counters."""
-
 import asyncio
 import contextlib
 import ctypes
@@ -13,7 +11,7 @@ from pathlib import Path
 from uuid import UUID
 
 from ..skills.condition import ALL, GRAPHICS, Graphics, StatusInputs, StatusOutput
-from ..skills.opening import EXCLUDE, SITES, Target, address, best
+from ..skills.opening import EXCLUDE, SITES, Target, best_match, whole_web_address
 from ..skills.sound import MediaInputs, MediaOutput, Player, Volume, VolumeInputs, VolumeOutput
 from . import process
 from .windows import private
@@ -26,6 +24,8 @@ FOLDERS = {
     "音樂": "4bd8d571-6d19-48d3-be97-422220080e43",
     "影片": "18989b1d-99b5-455b-841c-ab7c74e4ddfc",
 }
+DRIVE_FIXED = 3
+IUNKNOWN_RELEASE = 2
 MENU = "ConvertTo-Json -InputObject @(Get-StartApps | Select-Object Name,AppID) -Compress"
 
 
@@ -65,7 +65,7 @@ class WindowsHands:
         if (
             self._read is None
             or self._now() - self._read >= timedelta(hours=1)
-            or (want.casefold() not in SITES and not best(want, list(self._menu)))
+            or (want.casefold() not in SITES and not best_match(want, list(self._menu)))
         ):
             try:
                 rows = json.loads(await _powershell(MENU))
@@ -88,7 +88,7 @@ class WindowsHands:
             os.startfile("shell:AppsFolder\\" + self._menu[name])
         elif target.kind == "folder" and name in FOLDERS:
             os.startfile(_folder(name))
-        elif target.kind == "web" and address(name) == name:
+        elif target.kind == "web" and whole_web_address(name) == name:
             os.startfile(name)
         else:
             raise OSError("unknown target")
@@ -137,19 +137,16 @@ class WindowsHands:
         )
 
 
-# ── IAudioEndpointVolume ──
-
-
 def _method(this: ctypes.c_void_p, index: int, *types: type) -> Callable[..., int]:
     table = ctypes.cast(this, ctypes.POINTER(ctypes.POINTER(ctypes.c_void_p))).contents
-    result = ctypes.c_ulong if index == 2 else ctypes.HRESULT  # IUnknown.Release returns a count
+    returns_a_count = index == IUNKNOWN_RELEASE
+    result = ctypes.c_ulong if returns_a_count else ctypes.HRESULT
     call = ctypes.WINFUNCTYPE(result, ctypes.c_void_p, *types)(table[index])
     return lambda *args: call(this, *args)
 
 
 @contextlib.contextmanager
 def _speaker() -> Iterator[ctypes.c_void_p]:
-    """Acquire, use and release all three interfaces on the same thread."""
     ole = ctypes.OleDLL("ole32")
     finder, device, volume = ctypes.c_void_p(), ctypes.c_void_p(), ctypes.c_void_p()
     pointer = ctypes.POINTER(ctypes.c_void_p)
@@ -168,7 +165,7 @@ def _speaker() -> Iterator[ctypes.c_void_p]:
     finally:
         for interface in (volume, device, finder):
             if interface:
-                _method(interface, 2)()
+                _method(interface, IUNKNOWN_RELEASE)()
         ctypes.WinDLL("ole32").CoUninitialize()
 
 
@@ -188,8 +185,6 @@ def _volume(inputs: VolumeInputs) -> VolumeOutput:
         _method(speaker, 14, wintypes.BOOL, ctypes.c_void_p)(int(wanted.muted), None)
         return VolumeOutput(before=before, after=_read(speaker))
 
-
-# ── Keep the same Windows session from the first look through the last ──
 
 SESSIONS = (
     r"""
@@ -267,9 +262,6 @@ if ($null -ne $sent) {
 """
 
 
-# ── System counters ──
-
-
 def _times() -> tuple[int, int]:
     idle, kernel, user = (ctypes.c_uint64() for _ in range(3))
     if not ctypes.WinDLL("kernel32").GetSystemTimes(
@@ -312,7 +304,7 @@ def _drives() -> dict[str, int]:
     present = kernel.GetLogicalDrives()
     for index, letter in enumerate(string.ascii_uppercase):
         path = letter + ":\\"
-        if present & (1 << index) and kernel.GetDriveTypeW(path) == 3:  # DRIVE_FIXED
+        if present & (1 << index) and kernel.GetDriveTypeW(path) == DRIVE_FIXED:
             free = ctypes.c_uint64()
             if kernel.GetDiskFreeSpaceExW(path, ctypes.byref(free), None, None):
                 drives[letter] = free.value

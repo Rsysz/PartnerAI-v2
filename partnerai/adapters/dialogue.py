@@ -1,9 +1,3 @@
-"""The prompts. Turns the questions of the core into model calls, and the answers back into data.
-
-The reply is one JSON object. Emotion and gesture come before the text, so the character moves
-first and the words follow while the model is still writing. Many of the texts come from v1.
-"""
-
 import json
 import random
 import re
@@ -25,7 +19,7 @@ from ..core.records import Record
 from ..core.turns import Clothes, Draft, Talk
 from ..core.words import WEEK, when
 from ..skills.game import Move, Position
-from .llama import CHAT, DRY, VISION, Message, form
+from .llama import AGAINST_REPETITION, CHAT, VISION, Message, form
 
 EMOTIONS: dict[str, str] = {
     "calm": "平靜",
@@ -79,11 +73,8 @@ OUTFITS = {
 }
 ON_THE_HEAD = ("accessories", "antlers")
 SAMPLING = {"temperature": 0.75, "top_p": 0.92, "top_k": 50, "min_p": 0.05, "repeat_penalty": 1.05}
-TO_THE_LETTER = {**SAMPLING, "repeat_penalty": 1.0}
-"""What keeps her from repeating herself also kept her from repeating a number: in 5 of 24 answers
-346.7 GB became 304.7 or 356.7. Without it none was wrong."""
-# A small model takes the appointments and places in these examples for real ones (v1).
-FACTUAL = ("早安", "秘書", "查不到", "換裝", "騎車", "和好", "他累了", "晚安")
+SAMPLING_THAT_KEEPS_NUMBERS = {**SAMPLING, "repeat_penalty": 1.0}
+EXAMPLES_THAT_STATE_FACTS = ("早安", "秘書", "查不到", "換裝", "騎車", "和好", "他累了", "晚安")
 STATES: dict[State, str] = {
     "running": "有工作正在跑，還沒結束（編譯、下載、轉檔、進度條）",
     "done": "剛剛的工作跑完了，結果是成功",
@@ -131,14 +122,11 @@ TAKE_OFF = (
     r"拿掉|拿下來?|脫掉|脫下來?|摘掉|摘下來?|收掉|收起來|不要[穿戴]了?|別[穿戴]了?",
 )
 PUT_ON = r"換上|穿上|戴上|換|穿|戴", r"換上|穿上|戴上|穿起來|戴起來"
-"""Before and after the name of the piece."""
 ABOUT_CLOTHES = ("要她換", "稱讚或發問", "講他自己", "其他")
 
 
 @dataclass(frozen=True)
 class Character:
-    """The starting profile. Both agents begin with it and then develop on their own."""
-
     user: str
     nickname: str
     name: str
@@ -151,11 +139,10 @@ class Character:
         return cls(**profile, persona=(folder / "persona.md").read_text(encoding="utf-8"))
 
     def voice(self) -> str:
-        """The persona with six examples of how she talks, without the ones that state facts."""
         head, _, rest = self.persona.partition("## 例子")
         examples, _, limits = rest.partition("\n## ")
         blocks = [b.strip() for b in re.split(r"(?m)^(?=［)", examples)[1:]]
-        blocks = [b for b in blocks if not b[1:].startswith(FACTUAL)]
+        blocks = [b for b in blocks if not b[1:].startswith(EXAMPLES_THAT_STATE_FACTS)]
         chosen = "\n".join(random.sample(blocks, min(6, len(blocks))))
         return (
             f"{head}## {limits.strip()}\n\n"
@@ -164,8 +151,6 @@ class Character:
 
 
 class Dialogue:
-    """Implements the interfaces of B2, P1, P3 and S2 with one local model."""
-
     def __init__(
         self,
         models: Models,
@@ -180,11 +165,7 @@ class Dialogue:
         self._polish = polish
         self._local = local
 
-    # ── B2 ──
-
     async def wanted(self, text: str, skills: Mapping[str, Spoken[Any, Any]]) -> str | None:
-        """A question of its own, without the character. Inside the reply the model chose a skill
-        for almost every sentence that names one: 42 of 78 right, this way 41 of 42."""
         listed = "\n".join(f"- {skill}：{how.what}" for skill, how in skills.items())
         examples = [
             f"「{said}」→ {answer}"
@@ -221,9 +202,7 @@ class Dialogue:
         return found if found in names else None
 
     async def dress(self, text: str, outfits: Sequence[str]) -> OutfitChange | None:
-        """Also a question of its own. As a field of the reply the model left it empty every time,
-        for all 65 requests."""
-        if order := _order(text, outfits):
+        if order := _bare_order(text, outfits):
             return order
         changes = {
             _verb(name, on) + _piece(name): OutfitChange(name=name, on=on)
@@ -254,7 +233,6 @@ class Dialogue:
         return changes.get(json.loads(answer)["change"])
 
     async def related(self, text: str) -> Sequence[str]:
-        """With them she finds 12 of 17 moments that he mentions later, without them 8."""
         schema = form(words={"type": "array", "minItems": 4, "maxItems": 8,
                              "items": {"type": "string", "maxLength": 6}})  # fmt: skip
         async with self._models.use(CHAT, Priority.USER) as lease:
@@ -266,8 +244,6 @@ class Dialogue:
         return words
 
     async def meant(self, text: str, memories: Sequence[Memory]) -> Sequence[Memory]:
-        """It first says what each one is about. Then it chose all ten that were right, and none in
-        7 of 11 sentences about something new. Asked for a number it nearly always chose one."""
         rows = "\n".join(
             f"{n}. 他：「{_short(m.said, 60)}」她：「{_short(m.answer, 40)}」"
             for n, m in enumerate(memories, 1)
@@ -292,7 +268,7 @@ class Dialogue:
                 show(draft)
 
         ability = VISION if talk.image is not None else CHAT
-        manner = TO_THE_LETTER if talk.deed else {**SAMPLING, **DRY}
+        manner = SAMPLING_THAT_KEEPS_NUMBERS if talk.deed else {**SAMPLING, **AGAINST_REPETITION}
         async with self._models.use(ability, talk.priority) as lease:
             answer = await lease.engine.write(
                 messages, schema=schema, on_text=grow, max_tokens=500, **manner
@@ -303,7 +279,6 @@ class Dialogue:
         return draft
 
     def _draft(self, so_far: str) -> Draft | None:
-        """None until the text has begun. Everything before it is complete by then."""
         try:
             found = from_json(so_far, allow_partial="trailing-strings")
         except ValueError:
@@ -319,11 +294,9 @@ class Dialogue:
         )
 
     def _clean(self, text: str) -> str:
-        """Traditional characters, and gestures always between asterisks (v1)."""
         return re.sub(r"[（(]([^）)\n]{2,60})[）)]", r"*\1*", self._polish(text)).strip()
 
     def _conversation(self, talk: Talk) -> list[Message]:
-        """What stays the same comes first, so the model can reuse its cache (v1)."""
         messages: list[Message] = [{"role": "system", "content": self._system(talk)}]
         messages += [{"role": s.role, "content": s.text} for s in talk.history]
         user = self._who.user
@@ -347,7 +320,7 @@ class Dialogue:
         if talk.image is not None:
             hints.append(PICTURE)
         if talk.deed:
-            hints.append(_deed(talk.deed))
+            hints.append(_what_was_done(talk.deed))
         if talk.clothes:
             hints.append(_clothes(talk.clothes))
         if talk.memories is not None:
@@ -410,8 +383,6 @@ class Dialogue:
             parts.append(f"前面的對話停在 {last:%m-%d %H:%M}，隔了一陣子，不要當成剛剛還在聊。")
         return "".join(parts)
 
-    # ── P1 ──
-
     async def plan(self, sources: Sequence[Source], memos: Sequence[Memo]) -> tuple[str, timedelta]:
         listed = "\n".join(f"- {s.source_id}（{s.kind}）：{s.label}" for s in sources)
         seen = "\n".join(self._memo(m) for m in memos) or "還沒看過"
@@ -432,10 +403,7 @@ class Dialogue:
         found = json.loads(answer)
         return found["source"], timedelta(seconds=found["seconds"])
 
-    # ── P3 ──
-
     async def judge(self, look: Look) -> Judgement:
-        """Only a description. Whether it is news and what the character says come later."""
         states = "\n".join(f"- {state}：{about}" for state, about in STATES.items())
         prompt = (
             f"這是{self._who.user}允許你看的「{look.source.label}」現在的畫面。"
@@ -453,8 +421,6 @@ class Dialogue:
 
     def _memo(self, memo: Memo) -> str:
         return f"- {self._local(memo.at):%H:%M:%S} {memo.source_id}：{memo.note}"
-
-    # ── S2 ──
 
     async def choose(self, position: Position, trouble: str) -> Move:
         legal = "\n".join(f"- {a.name}：{a.about}" for a in position.actions)
@@ -485,12 +451,7 @@ class Dialogue:
         return Move(found["action"], found["data"], remark or None)
 
 
-# ── Parts of the prompts ──
-
-
 class _Picture(str):
-    """JSON needs the whole data URL, a description of the request never does."""
-
     def __repr__(self) -> str:
         return "<picture>"
 
@@ -521,9 +482,7 @@ def _piece(name: str) -> str:
     return OUTFITS.get(name, name)
 
 
-def _order(text: str, outfits: Sequence[str]) -> OutfitChange | None:
-    """A bare order like 「鹿角拿掉」. The model took one in three of these for something that he
-    says about himself."""
+def _bare_order(text: str, outfits: Sequence[str]) -> OutfitChange | None:
     said = re.sub(r"[\s，。！!～~]", "", text)
     for name in sorted(outfits, key=lambda name: -len(_piece(name))):
         piece = re.escape(_piece(name))
@@ -537,7 +496,7 @@ def _order(text: str, outfits: Sequence[str]) -> OutfitChange | None:
 
 
 def _verb(name: str, on: bool) -> str:
-    if name not in OUTFITS:  # he named it himself, and it can be anything
+    if name not in OUTFITS:
         return "換上" if on else "拿掉"
     if name in ON_THE_HEAD:
         return "戴上" if on else "拿下"
@@ -552,7 +511,6 @@ def _state(name: str, on: bool) -> str:
 
 
 def _clothes(clothes: Clothes) -> str:
-    """What she wears, and what the program does with her first word."""
     change = clothes.change
     if change is None:
         on = "，".join(_state(name, True) for name, worn in clothes.worn.items() if worn)
@@ -561,15 +519,13 @@ def _clothes(clothes: Clothes) -> str:
     what = _verb(change.name, change.on) + _piece(change.name)
     if clothes.worn.get(change.name) == change.on:
         return f"他要你{what}，可是你本來就{_state(change.name, change.on)}，照實說。"
-    # Told how she looks afterwards, she says that she did it long ago.
     return (
         f"你到剛才都還{_state(change.name, not change.on)}，他這句是要你{what}。"
         f"你聽他的，現在正在{what}，邊做邊回他。不要說不要、等一下，也不要說早就這樣了。"
     )
 
 
-def _deed(deed: Deed) -> str:
-    """What the program really did, so that the words fit."""
+def _what_was_done(deed: Deed) -> str:
     match deed.state:
         case "found":
             return (
@@ -619,7 +575,6 @@ def _row(record: Record, now: datetime) -> str:
 
 
 def _rules(records: Sequence[Record], user: str) -> str:
-    """At the very end, or a small model does not follow them (v1)."""
     rows = [f"- {r.text}" for r in records if r.kind == "rule"][-15:]
     if not rows:
         return ""

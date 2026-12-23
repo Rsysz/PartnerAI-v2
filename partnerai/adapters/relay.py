@@ -1,8 +1,3 @@
-"""T2 · Keeps messages for a side that is not running, in two branches of a private repository.
-
-Each side writes one file on its own branch and only reads the other one.
-"""
-
 import asyncio
 import logging
 import re
@@ -26,28 +21,21 @@ ME = {
     "GIT_AUTHOR_EMAIL": "partnerai@localhost",
     "GIT_COMMITTER_EMAIL": "partnerai@localhost",
 }
-GATHER = 3
-"""Seconds to collect more news. While T1 is open it delivers in this time, so nothing is pushed."""
-LONGEST_REST = 600
+GATHER_NEWS_S = 3
+LONGEST_REST_S = 600
 
 
 class RelayError(OSError):
-    """The repository cannot be used now. The message is safe to show."""
+    pass
 
 
 class Boxes(Protocol):
-    async def own(self) -> str | None:
-        """What this side wrote last, for example before a restart."""
-
-    async def read(self) -> str | None:
-        """The other side's box if it changed since the last look."""
-
+    async def own(self) -> str | None: ...
+    async def read(self) -> str | None: ...
     async def write(self, text: str) -> None: ...
 
 
 class GitBoxes:
-    """Uses a small repository of its own, so the project's working tree is never touched."""
-
     def __init__(self, folder: Path, remote: str, mine: str, theirs: str) -> None:
         self._folder = folder
         self._remote = remote
@@ -74,7 +62,6 @@ class GitBoxes:
         return await self._show(head)
 
     async def write(self, text: str) -> None:
-        """One commit without history. The lease notices anybody else who writes here."""
         if self._lease is None:
             await self.own()
         blob = await self._git("hash-object", "-w", "--stdin", data=text.encode())
@@ -94,7 +81,6 @@ class GitBoxes:
             await self._git("config", "gc.pruneExpire", "now")
 
     async def _fetch(self, branch: str, ref: str) -> str:
-        """The current commit of a branch, or nothing while the branch does not exist."""
         try:
             await self._git(
                 "fetch", "--quiet", "--no-tags", "--depth", "1",
@@ -116,7 +102,7 @@ class GitBoxes:
             result = await run(command, data=data, env={"GIT_TERMINAL_PROMPT": "0", **(env or {})})
         except TimeoutError:
             raise RelayError(f"git {args[0]} 太久沒有回應") from None
-        if result.code:  # an address may carry a token, which must not appear anywhere
+        if result.code:
             text = re.sub(r"//[^/@\s]*@", "//", result.err)[-300:]
             raise RelayError(text or f"git {args[0]} 失敗")
         return result.out.decode("utf-8", "replace").strip()
@@ -145,10 +131,8 @@ class Relay:
         self._written: Box | None = None
         self._started = False
         self.theirs: Box | None = None
-        """The last box of the other side. MUSE finds the PC's address here."""
 
     async def round(self) -> bool:
-        """Read the other box, then write this one if it changed. True when it was written."""
         if not self._started:
             self._written = _parse(await self._boxes.own())
             self._started = True
@@ -163,7 +147,6 @@ class Relay:
         return True
 
     async def run(self) -> None:
-        """A failing network is normal, so it tries again later and says it once."""
         rest, told = self._every, ""
         with self._end.exchange.listening() as news:
             while True:
@@ -173,14 +156,14 @@ class Relay:
                     rest, told = self._every, ""
                 except (OSError, Mismatch) as err:
                     log.warning("relay: %s", err)
-                    rest = min(rest * 2, LONGEST_REST)
+                    rest = min(rest * 2, LONGEST_REST_S)
                     if told != str(err) and not isinstance(err, TimeoutError):
                         told = str(err)
                         self._notice(f"中繼站：{err}")
                 try:
                     async with asyncio.timeout(rest):
                         await news.wait()
-                    await asyncio.sleep(GATHER)
+                    await asyncio.sleep(GATHER_NEWS_S)
                 except TimeoutError:
                     pass
 
@@ -192,7 +175,6 @@ class Relay:
         self.theirs = box
         for message_id in box.acks:
             self._end.exchange.confirmed(message_id)
-        # An ID stays here until the other side has removed the message from its box.
         self._acks = [e.message_id for e in box.envelopes if self._end.exchange.take(e)]
 
     def _box(self) -> Box:

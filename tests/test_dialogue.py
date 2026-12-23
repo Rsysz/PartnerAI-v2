@@ -1,5 +1,3 @@
-"""The prompts, without a model: what it gets to read, and what becomes of its answer."""
-
 import json
 from datetime import timedelta, timezone
 from pathlib import Path
@@ -22,8 +20,6 @@ CHARACTER = Character.read(Path(__file__).parent.parent / "character")
 
 
 class Engine:
-    """Writes prepared answers, one character at a time."""
-
     name, memory, slots, keep, alive = "fake", 100, 2, timedelta(minutes=10), True
     abilities = frozenset({"chat", "vision"})
 
@@ -65,7 +61,6 @@ class Room:
 
     @property
     def read(self):
-        """The last request: system prompt, history, last message, schema."""
         messages, schema, _ = self.engine.calls[-1]
         return messages[0]["content"], messages[1:-1], messages[-1]["content"], schema
 
@@ -125,7 +120,7 @@ async def test_whether_she_shall_change_is_a_question_of_its_own(room):
     ]  # fmt: skip
     room.engine.answer = {"kind": "稱讚或發問", "change": "none"}
     assert await room.dialogue.dress("外套好看", ["coat"]) is None
-    room.engine.answer = {"kind": "要她換", "change": "換上貓耳"}  # a name of his own
+    room.engine.answer = {"kind": "要她換", "change": "換上貓耳"}
     assert await room.dialogue.dress("貓耳呢", ["貓耳"]) == OutfitChange(name="貓耳", on=True)
     await room.models.close()
 
@@ -154,7 +149,6 @@ async def test_a_spoken_sentence_gets_a_short_answer(room):
 
 
 async def test_what_stays_the_same_comes_first(room):
-    """The model reads only the end again, so she answers in half a second."""
     history = [Said("user", "早", room.clock()), Said("assistant", "早什麼早", room.clock())]
     await room.speak({}, history=history, text="在幹嘛")
     system, before, last, _ = room.read
@@ -248,7 +242,6 @@ async def test_she_knows_the_records_and_the_corrections_come_last(room):
 
 
 def test_the_examples_state_no_facts():
-    """A small model took their appointments for real ones (v1)."""
     for _ in range(20):
         voice = CHARACTER.voice()
         assert voice.count("］Jack：") == 6

@@ -1,5 +1,3 @@
-"""Making characters across pauses, cancellations and restarts."""
-
 import asyncio
 import textwrap
 from datetime import UTC
@@ -112,7 +110,6 @@ def test_he_can_find_each_picture_and_see_what_is_stuck():
 
 
 def workshop(folder, code):
-    """A small stand-in for python -m partnerai.spine in a project of its own."""
     package = folder / "partnerai"
     package.mkdir()
     (package / "__init__.py").touch()
@@ -185,4 +182,4 @@ async def test_cancelling_tells_the_child_to_stop_and_ends_its_children_too(tmp_
     with pytest.raises(asyncio.CancelledError):
         await asyncio.wait_for(work, 6)
     assert (tmp_path / "stopped").is_file()
-    (tmp_path / "held").unlink()  # Windows refuses while the grandchild holds it open.
+    (tmp_path / "held").unlink()

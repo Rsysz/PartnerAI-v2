@@ -1,5 +1,3 @@
-"""B1 · What he said into the microphone, as words. They then take the way of typed text."""
-
 import asyncio
 import base64
 import logging
@@ -13,7 +11,7 @@ from .speech import HEAR, Sound
 
 log = logging.getLogger(__name__)
 
-RATE = 16_000
+SAMPLES_PER_SECOND = 16_000
 
 
 class Hearing:
@@ -25,7 +23,6 @@ class Hearing:
         polish: Callable[[str], str],
         send: Callable[[ToDesktop], None],
     ) -> None:
-        """`names` are the words that the model would not spell right by itself."""
         self._models = models
         self._names = names
         self._polish = polish
@@ -46,7 +43,7 @@ class Hearing:
         text = ""
         problem: Literal["unavailable", "failed"] | None = None
         try:
-            sound = Sound(base64.b64decode(message.audio, validate=True), RATE)
+            sound = Sound(base64.b64decode(message.audio, validate=True), SAMPLES_PER_SECOND)
             async with self._models.use(HEAR, Priority.USER) as lease:
                 text = self._polish(await lease.engine.hear(sound, self._names))
         except Unavailable as err:
@@ -56,7 +53,7 @@ class Hearing:
             log.warning("hearing failed: %s", type(err).__name__)
             problem = "failed"
         if _letters(text) == _letters("".join(self._names)):
-            text = ""  # it repeats the names when there are no words in the recording
+            text = ""
         self._send(Transcript(recording_id=message.recording_id, text=text, problem=problem))
 
 

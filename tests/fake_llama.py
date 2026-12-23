@@ -1,9 +1,3 @@
-"""Stands in for llama-server in the integration tests: the same HTTP, without a model or a GPU.
-
-It chooses the option that the sentence names, such as `wave`, and repeats the sentence. When the
-sentence asks for it, it speaks slowly. Of a picture it only sees the size.
-"""
-
 import base64
 import io
 import json
@@ -18,7 +12,6 @@ from tests.support import JAPANESE
 
 
 def command(folder: Path) -> Path:
-    """A program that takes the arguments of llama-server."""
     file = folder / "llama-server.cmd"
     file.write_text(f'@"{sys.executable}" -m tests.fake_llama %*\n', encoding="mbcs")
     return file
@@ -67,8 +60,7 @@ class Handler(BaseHTTPRequestHandler):
             time.sleep(pause)
         self.wfile.write(b"data: [DONE]\n")
 
-    def log_message(self, *about: object) -> None:
-        """Nobody reads it."""
+    def log_message(self, *about: object) -> None: ...
 
 
 if __name__ == "__main__":

@@ -1,9 +1,3 @@
-"""Puts everything that MUSE needs into one file: `npm run skill` → dist/partnerai-skill.zip.
-
-It holds the program for MUSE, the Skill text and the starting character. Nothing from `data/`
-goes in, and nothing leaves this PC. The user hands the file over.
-"""
-
 import sys
 import zipfile
 from pathlib import Path

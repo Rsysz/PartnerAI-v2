@@ -1,10 +1,3 @@
-"""P4 · May this interrupt the user now, and where?
-
-A reminder rings on time, also in full screen. An observation waits for focus, silence and its
-cooldown. A remark from a running task has a short cooldown of its own. The numbers and the
-habit of saying less about ignored topics come from v1's watch.py and habit.py.
-"""
-
 import asyncio
 import logging
 import re
@@ -17,30 +10,24 @@ from .contracts import Emotion, Place, TurnSource
 
 log = logging.getLogger(__name__)
 
-GAP = timedelta(minutes=20)  # between two observations
-RECENT = timedelta(minutes=5)  # they just talked, so do not cut in
-REMARK_GAP = timedelta(seconds=45)
-HERE = timedelta(seconds=60)  # input within this time means the user is looking
-REPEAT = timedelta(hours=6)  # the same topic, on either side
-LATE = timedelta(minutes=1)
-RETRY = timedelta(seconds=30)
-"""After a declined delivery, for example because no model could be loaded."""
+BETWEEN_OBSERVATIONS = timedelta(minutes=20)
+JUST_TALKED = timedelta(minutes=5)
+BETWEEN_REMARKS = timedelta(seconds=45)
+LOOKING_AT_THE_SCREEN = timedelta(seconds=60)
+SAME_TOPIC_AGAIN_AFTER = timedelta(hours=6)
+RANG_LATE_AFTER = timedelta(minutes=1)
+RETRY_DECLINED_AFTER = timedelta(seconds=30)
 SILENCE = "lull"
-RUSH = {"lull", "outside"}  # these topics have their own timing
-ORDER = ("late", "outside", "long", "back", "new")
-"""More important topics first, as in v1's `watch.WAIT`."""
+TOPICS_WITH_THEIR_OWN_TIMING = {"lull", "outside"}
+MOST_IMPORTANT_FIRST = ("late", "outside", "long", "back", "new")
 
 
 def _habit(topic: str) -> str:
-    """The model invents topics, so its remarks share one habit."""
-    return topic if topic in (*ORDER, SILENCE) else "seen"
+    return topic if topic in (*MOST_IMPORTANT_FIRST, SILENCE) else "seen"
 
 
 @dataclass(frozen=True)
 class Proposal:
-    """Something to say or show. `text` is ready, `about` still needs words from the model.
-    With both, the words come first and the text follows unchanged."""
-
     kind: TurnSource
     topic: str
     expires_at: datetime | None = None
@@ -51,7 +38,6 @@ class Proposal:
     source: str | None = None
     due: datetime | None = None
     once: bool = False
-    """The rule behind it already avoids repeats, so only the other side is checked."""
 
 
 class KeyValue(Protocol):
@@ -60,13 +46,11 @@ class KeyValue(Protocol):
     def save(self, name: str, value: dict[str, Any]) -> None: ...
 
 
-# ── Habit (v1 habit.py) ──
-
-REPLY = timedelta(minutes=5)
-PATIENCE = 4
-LONGEST_REST = 14
+COUNTS_AS_REPLY_WITHIN = timedelta(minutes=5)
+IGNORED_BEFORE_A_REST = 4
+LONGEST_REST_DAYS = 14
 PACE, QUICKEST, SLOWEST = timedelta(minutes=20), timedelta(minutes=8), timedelta(hours=3)
-HUSH = timedelta(hours=2)
+HUSH_LASTS = timedelta(hours=2)
 QUIET = re.compile(
     r"(你|妳)?安靜一?[點下]|別吵|不要吵|好吵|吵死|閉嘴|不要一直(講|說|找我|吵)|(你|妳)?(話)?少(講|說)一?點|話好多|讓我(專心|靜一靜)"
 )
@@ -76,8 +60,6 @@ CHATTY = re.compile(
 
 
 class Habit:
-    """Topics that keep being ignored rest for a day, then longer, at most two weeks."""
-
     def __init__(self, store: KeyValue, now: Callable[[], datetime]) -> None:
         self._store = store
         self._now = now
@@ -97,19 +79,18 @@ class Habit:
         self._settle()
         if self._open:
             topic = self._open[0]
-            if topic == SILENCE:  # they liked it, so she may start sooner next time
+            if topic == SILENCE:
                 self.every = max(QUICKEST, self.every * 0.85)
             self._rows[topic] = (0, self._now().timestamp())
             self._open = None
             self._save()
 
     def heard(self, text: str) -> None:
-        """「安靜一點」 doubles the pause and stops small talk for two hours."""
         if CHATTY.search(text):
             self.every, self._hushed = max(QUICKEST, self.every / 2), 0.0
         elif QUIET.search(text):
             self.every = min(SLOWEST, self.every * 2)
-            self._hushed = (self._now() + HUSH).timestamp()
+            self._hushed = (self._now() + HUSH_LASTS).timestamp()
             self._open = None
         else:
             return
@@ -122,20 +103,19 @@ class Habit:
     def tired(self, topic: str) -> bool:
         self._settle()
         missed, at = self._rows.get(topic, (0, 0.0))
-        if missed < PATIENCE:
+        if missed < IGNORED_BEFORE_A_REST:
             return False
-        rest = timedelta(days=min(LONGEST_REST, 1 << (missed - PATIENCE)))
+        rest = timedelta(days=min(LONGEST_REST_DAYS, 1 << (missed - IGNORED_BEFORE_A_REST)))
         return self._now().timestamp() - at < rest.total_seconds()
 
     def silence(self) -> timedelta | None:
-        """How long nobody has to speak before she may. None means not now."""
         if self.hushed or self.tired(SILENCE):
             return None
         missed = self._rows.get(SILENCE, (0, 0.0))[0]
         return min(SLOWEST, self.every * 1.5**missed)
 
     def _settle(self) -> None:
-        if self._open and self._now() - self._open[1] > REPLY:
+        if self._open and self._now() - self._open[1] > COUNTS_AS_REPLY_WITHIN:
             topic, at = self._open
             missed = self._rows.get(topic, (0, 0.0))[0]
             self._rows[topic] = (missed + 1, at.timestamp())
@@ -153,20 +133,14 @@ class Habit:
         )
 
 
-# ── Policy ──
-
-
 @dataclass
 class Situation:
-    """What P4 knows about the user. Others keep it up to date."""
-
     place: Place | None = None
     idle: timedelta = timedelta(0)
     full: bool = False
     speak_first: bool = True
     focus_until: datetime | None = None
     talked_at: datetime | None = None
-    """Last message of the user, on this device."""
     in_turn: bool = False
 
 
@@ -194,8 +168,6 @@ class Policy:
         spoke: Callable[[str], None],
         now: Callable[[], datetime],
     ) -> None:
-        """`deliver` hands a proposal to the turn coordinator, which may still decline.
-        `already` asks X3 whether the topic was raised before."""
         self._at = situation
         self._habit = habit
         self._deliver = deliver
@@ -210,7 +182,6 @@ class Policy:
         self._speaking: asyncio.Task[None] | None = None
 
     def offer(self, proposal: Proposal) -> asyncio.Future[bool]:
-        """The future tells whether it was shown. A newer one replaces the same topic."""
         future: asyncio.Future[bool] = asyncio.get_running_loop().create_future()
         for waiting in self._queue:
             old = waiting.proposal
@@ -225,11 +196,9 @@ class Policy:
         return future
 
     def poke(self) -> None:
-        """The situation changed, so look again now."""
         self._news.set()
 
     def heard(self, text: str) -> None:
-        """The user said something, so the last remark was welcome and small talk can wait."""
         self._at.talked_at = self._now()
         self._habit.answered()
         self._habit.heard(text)
@@ -250,8 +219,6 @@ class Policy:
                 await asyncio.gather(self._speaking, return_exceptions=True)
 
     async def step(self) -> None:
-        """Reminders go out at once. For anything else the model may take a while, so this
-        loop goes on meanwhile."""
         for waiting in list(self._queue):
             if waiting.shown.cancelled():
                 self._leave(waiting, shown=False)
@@ -285,7 +252,7 @@ class Policy:
         if at.focus_until and now < at.focus_until:
             return "wait"
         if proposal.kind == "remark":
-            calm = self._remarked is None or now - self._remarked >= REMARK_GAP
+            calm = self._remarked is None or now - self._remarked >= BETWEEN_REMARKS
             return "now" if calm else "wait"
         return self._judge_observation(proposal, now)
 
@@ -295,18 +262,16 @@ class Policy:
             return "drop"
         if proposal.topic != SILENCE and self._already(proposal):
             return "drop"
-        if at.idle > HERE or (at.talked_at and now - at.talked_at <= RECENT):
+        if at.idle > LOOKING_AT_THE_SCREEN or (at.talked_at and now - at.talked_at <= JUST_TALKED):
             return "wait"
-        rested = self._said is None or now - self._said >= GAP
-        return "now" if rested or proposal.topic in RUSH else "wait"
-
-    # ── Inside ──
+        rested = self._said is None or now - self._said >= BETWEEN_OBSERVATIONS
+        return "now" if rested or proposal.topic in TOPICS_WITH_THEIR_OWN_TIMING else "wait"
 
     async def _hand_over(self, waiting: _Waiting) -> None:
         if await self._deliver(self._punctual(waiting.proposal)):
             self._delivered(waiting)
         elif waiting.proposal.kind != "reminder":
-            waiting.not_before = self._now() + RETRY
+            waiting.not_before = self._now() + RETRY_DECLINED_AFTER
 
     def _spoken(self, task: asyncio.Task[None]) -> None:
         self._speaking = None
@@ -318,7 +283,9 @@ class Policy:
         topic = waiting.proposal.topic
         return (
             kinds.index(waiting.proposal.kind),
-            ORDER.index(topic) if topic in ORDER else len(ORDER),
+            MOST_IMPORTANT_FIRST.index(topic)
+            if topic in MOST_IMPORTANT_FIRST
+            else len(MOST_IMPORTANT_FIRST),
             waiting.since,
         )
 
@@ -339,7 +306,6 @@ class Policy:
             waiting.shown.set_result(shown)
 
     async def _send_to_phone(self, waiting: _Waiting) -> None:
-        """Once. Without a phone it waits until the user comes back."""
         if waiting.phoned or self._phone is None:
             return
         waiting.phoned = True
@@ -348,22 +314,20 @@ class Policy:
             self._leave(waiting, shown=True)
 
     def _punctual(self, proposal: Proposal) -> Proposal:
-        """A reminder that could not ring says when it should have."""
         due = proposal.due
-        if proposal.kind != "reminder" or not due or self._now() - due <= LATE:
+        if proposal.kind != "reminder" or not due or self._now() - due <= RANG_LATE_AFTER:
             return proposal
         note = f"（應該在 {due:%H:%M} 叫你，剛剛沒辦法說）"
         return replace(proposal, text=f"{proposal.text}{note}")
 
     def _break_silence(self) -> None:
-        """After a long quiet while with the user present she may start a topic (v1's lull)."""
         at, now, every = self._at, self._now(), self._habit.silence()
         if (
             every is None
             or any(w.proposal.kind == "observation" for w in self._queue)
             or not at.speak_first
             or at.place != "active"
-            or at.idle > HERE
+            or at.idle > LOOKING_AT_THE_SCREEN
         ):
             return
         quiet_since = max((t for t in (self._said, at.talked_at) if t), default=None)

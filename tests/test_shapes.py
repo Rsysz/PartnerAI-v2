@@ -1,5 +1,3 @@
-"""C1 and C2 · Another shape for both hands, on an arm of plain colours."""
-
 import math
 import shutil
 from contextlib import nullcontext
@@ -25,7 +23,6 @@ DRAWING = Drawing(checkpoint="paper", who="a woman", body="standing")
 
 
 def bones():
-    """The arms are mirror images. Her right one is on the left of the picture."""
     rows = []
     for side, way in (("r", 1), ("l", -1)):
         turn = math.degrees(math.atan2(-120, -90 * way))
@@ -60,8 +57,6 @@ def person(tmp_path):
 
 
 class Artist:
-    """A pale fist, half as wide again as her wrist."""
-
     words = ""
 
     def hand(self, base, mask, words, avoid, seed, *, strength):
@@ -94,10 +89,10 @@ def test_the_forearm_stands_upright_in_the_picture(person):
     base, mask = hands.scene(person, FIST)
     seen = hands.view(person)
     assert base.size == mask.size == (1024, 1024)
-    assert seen.back(512, seen.wrist) == pytest.approx(WRIST, abs=0.5)
+    assert seen.to_painting(512, seen.wrist) == pytest.approx(WRIST, abs=0.5)
     arm = np.asarray(base)[..., 2] < 200
     middle = [np.flatnonzero(arm[row]).mean() for row in (seen.wrist + 40, seen.wrist + 100)]
-    assert not arm[: seen.wrist - 4].any()  # her open hand would show above a fist
+    assert not arm[: seen.wrist - 4].any()
     assert middle == pytest.approx([512, 512], abs=8)
     top, bottom = mask.getbbox()[1], mask.getbbox()[3]
     assert top < seen.wrist < bottom < seen.wrist + 10
@@ -108,14 +103,13 @@ def test_a_hand_painted_on_a_leaning_arm_stands_upright_again(person):
     base, mask = hands.scene(person, shape)
     wrist = hands.view(person).wrist
     out = np.array([-math.sin(math.radians(50)), -math.cos(math.radians(50))])
-    joint = 512 - (wrist - 512) * out  # turned about the middle of the picture
+    joint = 512 - (wrist - 512) * out
     assert mask.getpixel(tuple(np.rint(joint + 60 * out).astype(int))) == 255
     assert mask.getpixel(tuple(np.rint(joint - 60 * out).astype(int))) == 0
     assert np.asarray(base)[tuple(np.rint(joint - 60 * out).astype(int)[::-1])][2] < 200
-    # A finger as wide as the arm, straight on from it.
     ends = [tuple(joint + far * out) for far in (-20, 300)]
     ImageDraw.Draw(base).line(ends, PALE, round(24 * hands.view(person).zoom))
-    made = hands.join(person, shape, base)
+    made = hands.join_to_wrist(person, shape, base)
     left, top, right, _ = made.getbbox()
     assert (left + right) / 2 == pytest.approx(512, abs=8)
     assert wrist - top == pytest.approx(300, abs=20)
@@ -127,11 +121,10 @@ def test_the_back_of_the_hand_is_painted_over_a_guide(person):
     base, mask = hands.scene(person, back)
     hand = (np.asarray(base).min(2) < 230) & (np.asarray(mask) > 0)
     assert 30_000 < hand.sum() < 90_000
-    # It hangs from the wrist. Painted as it is, it comes out upright on her wrist.
-    made = np.asarray(hands.join(person, back, base))
+    made = np.asarray(hands.join_to_wrist(person, back, base))
     wrist = hands.view(person).wrist
     solid = made[..., 3] > 200
-    assert 220 < wrist - np.flatnonzero(solid.any(1))[0] < 440  # her wrist is a thin one
+    assert 220 < wrist - np.flatnonzero(solid.any(1))[0] < 440
     assert solid[wrist].sum() == pytest.approx(24 * hands.view(person).zoom, abs=12)
 
 
@@ -140,7 +133,7 @@ def test_one_sees_through_between_fingers_but_not_through_light_on_the_skin(grou
     picture = np.full((200, 200, 3), 255, np.uint8)
     picture[40:160, 40:160] = SKIN
     picture[80:120, 90:110] = ground
-    assert (hands._solid(picture)[100, 100] == 0) == open_
+    assert (hands._solid_hand(picture)[100, 100] == 0) == open_
 
 
 def test_he_picks_a_fist_and_both_hands_get_it(person, tmp_path):
@@ -161,7 +154,6 @@ def test_he_picks_a_fist_and_both_hands_get_it(person, tmp_path):
     assert right.at[0] + left.at[0] == pytest.approx(600, abs=0.1)
     assert right.at[1] == pytest.approx(left.at[1], abs=0.1)
     assert math.remainder(right.turn + left.turn, 360) == pytest.approx(0, abs=0.01)
-    # Further along the forearm than the wrist, by about half a fist.
     away = np.array(right.at) - WRIST
     assert away @ ((WRIST - ELBOW) / 150) == pytest.approx(np.hypot(*away), abs=2)
     pictures = [Image.open(person / f"extras/{p.name}.png") for p in extras.pieces]
@@ -171,7 +163,7 @@ def test_he_picks_a_fist_and_both_hands_get_it(person, tmp_path):
     widths = solid.sum(axis=1)
     assert widths[widths > 0][-12] == pytest.approx(24, abs=3) and widths.max() > 40
     inside = cv2.erode(solid.astype(np.uint8), np.ones((5, 5), np.uint8)) > 0
-    assert np.abs(first[inside][:, :3] - SKIN).max() < 12  # her light, not that of the model
+    assert np.abs(first[inside][:, :3] - SKIN).max() < 12
     with pytest.raises(ValueError, match="不是做好的角色"):
         queue.hand(person.name, "peace")
 
@@ -189,7 +181,7 @@ def test_the_next_fist_replaces_the_first_and_the_others_stay(person, tmp_path):
     order = tmp_path / "order"
     order.mkdir()
     painted = Artist().hand(*hands.scene(person, FIST), "", "", 1, strength=1)
-    hands.join(person, FIST, painted).save(order / "painting.png")
+    hands.join_to_wrist(person, FIST, painted).save(order / "painting.png")
     hands.wear(person, order, "fist")
     extras = read(person / EXTRAS)
     assert extras["pieces"][0] == old[1] and extras["costumes"] == {"聖誕": ["鹿角"]}
@@ -200,7 +192,7 @@ def test_the_next_fist_replaces_the_first_and_the_others_stay(person, tmp_path):
 def test_light_on_a_painted_hand_is_no_whiter_than_on_her_own():
     grey = np.linspace(60, 255, 500)
     painted, hers = (np.repeat(c[:, None], 3, axis=1) for c in (grey, 40 + grey * 0.7))
-    made = hands._tone(painted[None], painted, hers)[0]
+    made = hands._in_her_light(painted[None], painted, hers)[0]
     assert np.percentile(made, 98) == pytest.approx(np.percentile(hers, 98), abs=2)
     assert np.median(made) == pytest.approx(np.median(hers), abs=1)
     assert (np.diff(made[:, 0]) > 0).all()
@@ -215,14 +207,14 @@ def test_another_body_of_hers_gets_the_same_hands_without_painting(person, tmp_p
     painted = Artist().hand(*hands.scene(person, FIST), "", "", 1, strength=1)
     order = tmp_path / "order"
     order.mkdir()
-    hands.join(person, FIST, painted).save(order / "painting.png")
+    hands.join_to_wrist(person, FIST, painted).save(order / "painting.png")
     hands.wear(person, order, "fist")
     assert queue.hands(other.name, person.name) == ["fist"]
     assert load(other).step == "pack" and not load(other).done and load(person).done
     mine, hers = (Extras.model_validate(read(w / EXTRAS)).pieces for w in (person, other))
     assert [(p.shape, p.side, p.turn) for p in mine] == [(p.shape, p.side, p.turn) for p in hers]
     for one, two in zip(mine, hers, strict=True):
-        assert one.at == pytest.approx(two.at, abs=2.5)  # the joint is a little higher
+        assert one.at == pytest.approx(two.at, abs=2.5)
         sizes = [
             Image.open(w / f"extras/{p.name}.png").size for w, p in ((person, one), (other, two))
         ]

@@ -1,4 +1,3 @@
-// intro, today (in v2 code), next (still to build), decide? (decision of 22 Dec 2026), boundary, messages?, reuse (from v1), test
 export const modules = {
   M1: {
     intro: 'MUSE is Meta’s personal agent. It runs on its own cloud computer when the user writes to it or when one of its schedules fires. It starts from the same character profile as the PC and then develops on its own.',

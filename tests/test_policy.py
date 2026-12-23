@@ -1,11 +1,9 @@
-"""P4: reminders on time, observations with restraint, remarks in between."""
-
 import asyncio
 from datetime import timedelta
 
 import pytest
 
-from partnerai.core.policy import GAP, SILENCE, Habit, Policy, Proposal, Situation
+from partnerai.core.policy import BETWEEN_OBSERVATIONS, SILENCE, Habit, Policy, Proposal, Situation
 from partnerai.core.timers import Reminder, Reminders
 
 
@@ -130,7 +128,7 @@ async def test_at_most_one_observation_in_twenty_minutes(clock):
     await room.for_(5)
     assert room.said == ["back"], "the more important one first"
     room.observe("new", minutes=60)
-    await room.for_(GAP.total_seconds() - 10)
+    await room.for_(BETWEEN_OBSERVATIONS.total_seconds() - 10)
     assert room.said == ["back"]
     await room.for_(10)
     assert room.said == ["back", "new"]
@@ -252,9 +250,6 @@ async def test_a_withdrawn_offer_is_never_said(clock):
     assert room.said == []
 
 
-# ── Habit ──
-
-
 async def test_an_ignored_topic_rests_and_an_answer_brings_it_back(clock):
     room = Room(clock)
     for _ in range(4):
@@ -294,9 +289,6 @@ async def test_a_long_silence_is_broken(clock):
     room.at.idle = timedelta(minutes=2)
     await room.for_(3 * 3600)
     assert room.said == [SILENCE], "nobody is there"
-
-
-# ── P5 · Reminders ──
 
 
 class Shelf:

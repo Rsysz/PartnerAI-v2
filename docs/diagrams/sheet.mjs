@@ -1,4 +1,3 @@
-// SVG helpers shared by the three sheets.
 export const INK = {
   rose: '#ff93aa', blue: '#85bbff', teal: '#54dfc5', amber: '#ffc278', purple: '#c9abff', gray: '#a7bed6',
 };
@@ -38,8 +37,6 @@ export class Sheet {
     return this.add(`<text class="${cls}" x="${n(x)}" y="${n(y)}"${anchor ? ` text-anchor="${anchor}"` : ''}${style ? ` style="${style}"` : ''}>${esc(str)}</text>`);
   }
 
-  /** points: corners of the route from edge to edge. The path stops 5px short of a box that has an arrowhead.
-   *  join: the line meets another one on purpose, so check.cjs accepts it. */
   arrow(points, {color = 'gray', dash = false, both = false, head = true, join = false} = {}) {
     const pts = points.map(p => [...p]);
     const trim = (from, to) => {
@@ -78,7 +75,6 @@ export class Sheet {
     return this;
   }
 
-  /** B5 = uses a model, S0 = follows the contract, T = route, X/D = continues on another sheet. */
   pill(label, right, y) {
     const w = 36, h = 23, x = right - w, color = INK[colorOf(label)];
     this.rect(x, y, w, h, {rx: 6, stroke: color, sw: 1.5, extra: ' data-pill=""'});
@@ -91,7 +87,6 @@ export class Sheet {
     return this.text(id, x + w / 2 + 0.7, y + h / 2 + size * 0.36, {cls: 'en', fill: '#091320', size, anchor: 'middle'});
   }
 
-  /** Card with an ID badge, a title, short body lines and one example line. */
   card({id, x, y, w, h, title, body = [], example, status = 'built', pills = [], size = {}, inner}) {
     const s = {title: 21, body: 17, example: 16, top: 31, first: 56, step: 22, last: 25, ...size};
     const color = INK[colorOf(id)];
@@ -111,7 +106,6 @@ export class Sheet {
     return this;
   }
 
-  /** A named box inside a card. */
   box(x, y, w, h, title, lines, {id, dash} = {}) {
     this.add('<g data-box="">');
     this.rect(x, y, w, h, {rx: 10, fill: '#1b293b', stroke: '#33475f', sw: 1.2, dash: dash && '6 5'});
@@ -126,7 +120,6 @@ export class Sheet {
     const markers = Object.entries(INK).map(([c, hex]) =>
       `<marker id="${this.key}-end-${c}" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto" viewBox="0 0 8 8"><path d="M0 0 L8 4 L0 8 Z" fill="${hex}"/></marker>\n`
       + `<marker id="${this.key}-start-${c}" markerWidth="8" markerHeight="8" refX="1" refY="4" orient="auto" viewBox="0 0 8 8"><path d="M8 0 L0 4 L8 8 Z" fill="${hex}"/></marker>`).join('\n');
-    // Only keep the markers this sheet uses.
     const used = this.out.join('\n');
     const kept = markers.split('\n').filter(m => used.includes(`url(#${m.match(/id="([^"]+)"/)[1]})`)).join('\n');
     const body = inline ? used.replace(/<g id="([^"]+)" data-node/g, `<g id="${this.key}-$1" data-node`) : used;

@@ -1,16 +1,13 @@
-"""The sounds of B3 that are made once: WAV files, which the user can listen to or delete."""
-
 import hashlib
 import wave
 from pathlib import Path
 
-from ..core.speech import SAMPLE, Sound
+from ..core.speech import BYTES_PER_SAMPLE, Sound
 from ..core.touch import Quip
 
 
 class Shelf:
     def __init__(self, folder: Path, voice: str) -> None:
-        """`voice` names the voice and its model. Another one makes every sound again."""
         self._folder = folder
         self._voice = voice
 
@@ -27,7 +24,7 @@ class Shelf:
         unfinished = file.with_suffix(".part")
         with wave.open(str(unfinished), "wb") as out:
             out.setnchannels(1)
-            out.setsampwidth(SAMPLE)
+            out.setsampwidth(BYTES_PER_SAMPLE)
             out.setframerate(sound.rate)
             out.writeframes(sound.pcm)
         unfinished.replace(file)

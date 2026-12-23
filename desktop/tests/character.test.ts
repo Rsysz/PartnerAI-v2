@@ -1,4 +1,3 @@
-/** A2 and A3 with the real Spine runtime, but without a window or textures. */
 import {
   AtlasAttachmentLoader, Skeleton, SkeletonJson, TextureAtlas,
 } from '@esotericsoftware/spine-webgl';
@@ -6,7 +5,7 @@ import {describe, expect, test, vi} from 'vitest';
 import type {Cue} from '../bridge';
 import {Controller, type Player} from '../character/controller';
 import {fixture} from '../character/fixture';
-import {GESTURES, Motion, PACE, START} from '../character/motion';
+import {GESTURES, Motion, HEIGHTS_PER_S, START_OR_STOP_S} from '../character/motion';
 import {Outfits} from '../character/outfits';
 import {Rig} from '../character/rig';
 import {character, missing} from './real';
@@ -30,8 +29,8 @@ describe('the feel of the springs, as approved on 20 December 2026', () => {
     const bone = skeleton.findBone('boob_r')!;
     push(motion, skeleton);
     const series = Array.from({length: 600}, () => {
-      motion.takeBack();
-      motion.add(FRAME);
+      motion.takeBackOffsets();
+      motion.addOffsets(FRAME);
       return Math.abs(bone.pose[channel]);
     });
     const peak = Math.max(...series);
@@ -46,7 +45,7 @@ describe('the feel of the springs, as approved on 20 December 2026', () => {
 
   test('a push from the side', () => {
     const {peak, seconds} = swing('x', (motion, skeleton) => {
-      motion.add(FRAME);
+      motion.addOffsets(FRAME);
       skeleton.findBone('hip')!.pose.x = 12;
     });
     expect(peak).toBeGreaterThan(0.5);
@@ -58,9 +57,9 @@ describe('the feel of the springs, as approved on 20 December 2026', () => {
     const [hip, bone] = [skeleton.findBone('hip')!, skeleton.findBone('boob_r')!];
     let most = 0;
     for (let time = 0; time < 12; time += frame) {
-      motion.takeBack();
+      motion.takeBackOffsets();
       hip.pose.x = 25 * Math.sin(time * 6.7);
-      motion.add(frame);
+      motion.addOffsets(frame);
       most = Math.max(most, Math.abs(bone.pose.x));
     }
     expect(most).toBeGreaterThan(8);
@@ -89,8 +88,8 @@ describe('gestures', () => {
     expect(motion.play(name)).toBe(true);
     const pose = (name: string) => skeleton.findBone(name)!.pose;
     const step = (dt = 1 / 60) => {
-      motion.takeBack();
-      motion.add(dt);
+      motion.takeBackOffsets();
+      motion.addOffsets(dt);
     };
     return {motion, skeleton, pose, step};
   }
@@ -103,11 +102,11 @@ describe('gestures', () => {
       const angle = pose('sleeve_r1').rotation;
       if (crossings % 2 ? angle > -98 && angle < -90 : angle < -108) crossings++;
     }
-    expect(crossings).toBeGreaterThanOrEqual(7); // the lift and three round trips
+    expect(crossings).toBeGreaterThanOrEqual(7);
     expect(pose('sleeve_r1').rotation).toBeCloseTo(0, 9);
-    step(); // The wrist still trails the elbow on the last key.
+    step();
     expect(motion.playing).toBeNull();
-    motion.takeBack();
+    motion.takeBackOffsets();
     for (const {pose, data} of skeleton.bones) {
       for (const key of ['x', 'y', 'rotation', 'scaleX', 'scaleY'] as const) {
         expect(pose[key]).toBeCloseTo(data.setupPose[key], 9);
@@ -191,7 +190,6 @@ describe('gestures', () => {
     };
     const [rig, stiff] = [body(document), body(document)].map((data) => new Rig(data, {frame: FRAME}));
     for (const constraint of stiff!.skeleton.physics) constraint.pose.mix = 0;
-    /** How far each strand hangs from where it would be without physics, in degrees. */
     const swing = (seconds: number) => {
       const most = strands.map(() => 0);
       for (let time = 0; time < seconds; time += 1 / 30) {
@@ -227,7 +225,7 @@ describe('gestures', () => {
     });
     const {reach, ...rest} = new Rig(data).frame;
     const {reach: dressed, ...same} = new Rig(data, {sets: {coat: {slots: {arm: 'wide'}}}}).frame;
-    expect(reach).toBeGreaterThan(rest.width / 2); // the raised arm
+    expect(reach).toBeGreaterThan(rest.width / 2);
     expect(dressed).toBeGreaterThan(reach * 1.2);
     expect(same).toEqual(rest);
   });
@@ -282,11 +280,11 @@ describe('gestures', () => {
     expect(mouth(rig)).toBe('smile');
     expect(seen.filter(({changed}) => changed)).toEqual([{changed: true, closed: 100}]);
     expect([seen[0]!.closed < 20, seen.at(-1)!.closed]).toEqual([true, 0]);
-    rig.face('happy'); // nothing new
+    rig.face('happy');
     expect(watch().every(({closed}) => !closed)).toBe(true);
     rig.face('angry');
     rig.update(0.03);
-    rig.face('calm'); // he said something else before her eyes were closed
+    rig.face('calm');
     expect(watch().filter(({changed}) => changed)).toHaveLength(1);
     expect(mouth(rig)).toBe('mouth');
     rig.face('angry', true);
@@ -310,7 +308,6 @@ describe.skipIf(missing)('the real character', () => {
   const run = (rig: Rig, seconds: number) => {
     for (let time = 0; time < seconds; time += FRAME) rig.update(FRAME);
   };
-  /** From the start of a gesture to its end. */
   const perform = (rig: Rig, name: string, each: () => void) => {
     rig.play(name);
     for (let time = 0; rig.busy(); time += FRAME) {
@@ -362,12 +359,12 @@ describe.skipIf(missing)('the real character', () => {
       run(rig, 1);
       const rest = at();
       rig.walk(way);
-      run(rig, START);
+      run(rig, START_OR_STOP_S);
       const lifted = [0, 0];
       let before = at();
       for (let time = 0; time < 3; time += FRAME) {
         rig.update(FRAME);
-        const now = at(), window = way * PACE * figure * FRAME;
+        const now = at(), window = way * HEIGHTS_PER_S * figure * FRAME;
         const up = now.map(({y}, i) => y - rest[i]!.y > figure * 0.002);
         expect(up, 'she never flies').not.toEqual([true, true]);
         up.forEach((is, i) => {
@@ -412,7 +409,7 @@ describe.skipIf(missing)('the real character', () => {
         });
       }
     }
-    expect(farthest).toBeGreaterThan(width / 2); // the outline while idling would cut a hand off
+    expect(farthest).toBeGreaterThan(width / 2);
     expect(reach).toBeGreaterThanOrEqual(farthest);
     expect(reach).toBeLessThan(farthest * 1.1);
   });
@@ -486,7 +483,7 @@ test('new lips follow the voice, open faster than they close, and end closed', (
   expect(opening).toBeLessThan(closing);
   expect(closing).toBeLessThan(10);
   until(1, () => aim.y < -90);
-  expect(Math.abs(aim.x - first)).toBeGreaterThan(5); // no two syllables are quite the same
+  expect(Math.abs(aim.x - first)).toBeGreaterThan(5);
   until(0, () => aim.y === 0);
   expect([aim.x, 0 - aim.y, mouth.scaleY]).toEqual([0, 0, 1]);
 });
@@ -518,8 +515,8 @@ describe('clothes', () => {
     it.wear('coat', true);
     it.wear('ribbon', true);
     expect(now).toEqual({body: 'coat_body', neck: null, eye: 'smile'});
-    it.wear('coat', true); // she already wears it
-    it.show('angry'); // no such face
+    it.wear('coat', true);
+    it.show('angry');
     it.wear('ribbon', false);
     expect([now, it.worn]).toEqual([{body: 'coat_body', neck: 'neck', eye: 'eye'}, ['coat']]);
   });
@@ -557,7 +554,6 @@ describe('clothes', () => {
   });
 });
 
-/** Notes every order and plays each gesture until the test ends it. */
 class Actor implements Player {
   orders: string[] = [];
   worn: string[] = [];
@@ -596,7 +592,7 @@ describe('who decides', () => {
     const {actor, it} = stage();
     it.cue(cue({emotion: 'happy', animation: 'wave'}));
     it.cue(cue({emotion: 'surprised'}));
-    it.cue(cue({emotion: 'surprised'})); // the feeling stays, so nothing new happens
+    it.cue(cue({emotion: 'surprised'}));
     it.cue(cue({emotion: 'miss', animation: 'backflip'}));
     expect(actor.orders).toEqual([':happy', 'wave', ':surprised', 'jump', ':surprised', ':miss']);
   });
@@ -609,7 +605,7 @@ describe('who decides', () => {
       it.cue(cue({emotion: 'angry'}));
       return actor.orders.filter((order) => !order.startsWith(':'));
     };
-    expect(played(0.99, [])).toEqual(['bounce']); // nothing for anger yet
+    expect(played(0.99, [])).toEqual(['bounce']);
     expect(played(0, ['giggle', 'cheer', 'sulk'])).toEqual(['bounce', 'sulk']);
     expect(played(0.5, ['giggle', 'cheer', 'sulk'])).toEqual(['giggle', 'sulk']);
     expect(played(0.99, ['giggle', 'cheer', 'sulk'])).toEqual(['cheer', 'sulk']);
@@ -631,10 +627,10 @@ describe('who decides', () => {
   test('where she is touched decides what happens', () => {
     const {actor, it} = stage();
     const does = (...spots: [x: number, y: number][]) => spots.map(([x, y]) => it.touch(x, y));
-    expect(does([0.5, 0.05], [0.5, 0.17])).toEqual(['tilt', 'tilt']); // face and necklace
-    expect(does([0.1, 0.1], [0.3, 0.2], [0.9, 0.25], [0.05, 0.44])).toEqual(Array(4).fill('wave')); // arms, also raised
-    expect(does([0.28, 0.44], [0.72, 0.44])).toEqual(['dance', 'dance']); // the sides of her hips
-    expect(actor.worn).toEqual([]); // the accessories did not fit
+    expect(does([0.5, 0.05], [0.5, 0.17])).toEqual(['tilt', 'tilt']);
+    expect(does([0.1, 0.1], [0.3, 0.2], [0.9, 0.25], [0.05, 0.44])).toEqual(Array(4).fill('wave'));
+    expect(does([0.28, 0.44], [0.72, 0.44])).toEqual(['dance', 'dance']);
+    expect(actor.worn).toEqual([]);
     expect(does([0.5, 0.2])).toEqual(['bounce']);
     expect(actor.worn).toEqual(['coat']);
     expect(does([0.4, 0.36], [0.5, 0.45], [0.35, 0.6], [0.5, 0.9])).toEqual(['bounce', 'dance', 'dance', 'jump']);
@@ -708,7 +704,7 @@ describe('who decides', () => {
   test('a delay of Python never delays a click', () => {
     const {it} = stage();
     const heard = vi.fn();
-    heard(it.touch(0.5, 0.9)); // no message is involved at all
+    heard(it.touch(0.5, 0.9));
     expect(heard).toHaveBeenCalledWith('jump');
   });
 });

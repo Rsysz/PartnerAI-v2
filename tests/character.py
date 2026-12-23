@@ -1,8 +1,3 @@
-"""The real character for the tests. On a simpler figure nobody would see a seam or a stiff coat.
-
-Its files are personal and not in git. Without them these tests are skipped.
-"""
-
 import shutil
 from pathlib import Path
 
@@ -15,6 +10,5 @@ needed = pytest.mark.skipif(not SOURCE.exists(), reason=f"no character in {SOURC
 
 
 def copy(folder: Path) -> Path:
-    """The tests change a copy, never the character itself."""
     shutil.copytree(SOURCE, folder / NAME)
     return folder / NAME

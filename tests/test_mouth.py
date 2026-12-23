@@ -1,5 +1,3 @@
-"""C2 · Read the sliders on a small rig with three painted expressions."""
-
 from itertools import pairwise
 from pathlib import Path
 
@@ -10,15 +8,14 @@ from PIL import Image
 
 from partnerai.spine.build import CLOTHES, COMPILED, Built, rebuild, write
 from partnerai.spine.mesh import Array, Mesh, turning
-from partnerai.spine.mouth import HIGH
-from partnerai.spine.texture import pack
+from partnerai.spine.mouth import LARGEST_OPENING
+from partnerai.spine.texture import add_pictures
 from partnerai.spine.weights import Document, _place
 
 SCALE = 0.37
 
 
 def painting(smile: bool = False) -> Image.Image:
-    """A thin stroke that may have a separate, darker shadow below it."""
     art = np.zeros((48, 144, 4), np.uint8)
     x = np.arange(12, 133)
     y = 13 + (10 if smile else 2) * (1 - ((x - 72) / 60) ** 2)
@@ -79,7 +76,7 @@ def build(folder: Path) -> Built:
     Image.new("RGBA", (8, 8)).save(compiled / "skeleton.png")
     opened = np.zeros((88, 144, 4), np.uint8)
     cv2.ellipse(opened, (72, 44), (48, 32), 0, 0, 360, (116, 41, 52, 255), -1, cv2.LINE_AA)
-    pack(
+    add_pictures(
         {
             "mouth": painting(),
             "smile": painting(True),
@@ -149,7 +146,7 @@ def test_the_cut_follows_the_ink_and_the_corners_come_in(made: Built) -> None:
     a, o = inside(1, 0), inside(1, 1)
     assert np.ptp(a[:, 0]) == pytest.approx(0.76 * width, abs=0.01)
     assert np.ptp(o[:, 0]) == pytest.approx(0.4 * width, abs=0.01)
-    assert np.ptp(a[:, 1]) == pytest.approx(HIGH * 1.12 * width, abs=1)
+    assert np.ptp(a[:, 1]) == pytest.approx(LARGEST_OPENING * 1.12 * width, abs=1)
     assert np.ptp(o[:, 1]) == pytest.approx(np.ptp(o[:, 0]), rel=0.05), "round"
     np.testing.assert_allclose(inside(0, 1), closed)
 

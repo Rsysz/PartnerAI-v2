@@ -1,4 +1,3 @@
-// Derive the TypeScript types from shared/*.schema.json: `npm run contracts`.
 import {readFile, writeFile} from 'node:fs/promises';
 import {pathToFileURL} from 'node:url';
 import {compile} from 'json-schema-to-typescript';

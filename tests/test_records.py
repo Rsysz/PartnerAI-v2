@@ -1,5 +1,3 @@
-"""X2, X3 and approvals: what crosses, who wins, and which answer counts."""
-
 import asyncio
 from datetime import timedelta
 
@@ -137,7 +135,7 @@ async def test_a_lost_message_is_repaired(clock):
     await asyncio.sleep(1)
     pc.records.withdraw(first.record_id)
     await pc.records.add("todo", "買貓砂")
-    pc.sent.clear()  # both messages get lost
+    pc.sent.clear()
     assert pc.records.digest() != muse.records.digest()
     pc.records.send_all()
     muse.records.send_all()
@@ -161,9 +159,6 @@ async def test_an_open_question_is_asked_again_after_a_restart(clock):
     pc.records._ask = pc.ask
     await pc.records.resume()
     assert pc.asked == ["妹妹五號來"] and len(pc.sent) == 1
-
-
-# ── Presence ──
 
 
 async def test_a_new_place_counts_after_a_minute(clock):
@@ -203,9 +198,6 @@ async def test_a_topic_one_side_raised_is_known_on_the_other(clock):
     assert not muse.already("lunch", timedelta(hours=1))
     await asyncio.sleep(2 * 3600)
     assert not muse.already("report.due", timedelta(hours=1))
-
-
-# ── Approvals ──
 
 
 def approvals(clock, shown, closed, life=90):

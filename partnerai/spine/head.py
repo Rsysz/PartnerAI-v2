@@ -1,8 +1,3 @@
-"""C2 · The outline of a painted head: its face, its jaw and its hair.
-
-Units are half face widths. u runs along the line of the eyes and v down the face.
-"""
-
 import math
 from dataclasses import dataclass
 
@@ -12,12 +7,9 @@ from numpy.typing import NDArray
 
 Array = NDArray[np.float64]
 
-GRID = 0.02
-"""Distance between two rows of an outline."""
-LINE = 0.06
-"""Share of a half row that holds the drawn outline. The mesh gives it a strip of its own."""
-CHEEK = 0.3
-"""The hair is measured down to here, in half face widths below the eyes."""
+ROW = 0.02
+DRAWN_LINE_SHARE = 0.06
+HAIR_MEASURED_DOWN_TO = 0.3
 
 
 def smooth(line: Array, sigma: float) -> Array:
@@ -33,16 +25,14 @@ def ease(x: Array) -> Array:
 
 @dataclass(frozen=True)
 class Outline:
-    """Left and right edge of a shape at every height from `top` on."""
-
     top: float
     left: Array
     right: Array
 
     @classmethod
     def trace(cls, u: Array, v: Array, top: float, low: float) -> "Outline":
-        rows = max(2, math.ceil((low - top) / GRID)) + 1
-        row = ((v - top) / GRID).round().astype(int)
+        rows = max(2, math.ceil((low - top) / ROW)) + 1
+        row = ((v - top) / ROW).round().astype(int)
         keep = (row >= 0) & (row < rows)
         left, right = np.full(rows, np.inf), np.full(rows, -np.inf)
         np.minimum.at(left, row[keep], u[keep])
@@ -55,13 +45,11 @@ class Outline:
         return Outline(self.top, smooth(self.left, sigma), smooth(self.right, sigma))
 
     def at(self, v: Array) -> tuple[Array, Array]:
-        row, along = (v - self.top) / GRID, np.arange(len(self.left))
+        row, along = (v - self.top) / ROW, np.arange(len(self.left))
         return np.interp(row, along, self.left), np.interp(row, along, self.right)
 
 
 class Face:
-    """Level the eyes and measure from their midpoint in half face widths, with v down."""
-
     def __init__(self, eyes: list[Array], face: Array, hair: Array | None = None) -> None:
         right, left = eyes
         self.middle = (right + left) / 2
@@ -76,7 +64,6 @@ class Face:
 
         edge = Outline.trace(*self.seat(face), 0, self.chin)
         self.mid = smooth((edge.left + edge.right) / 2, 3)
-        # A jaw only gets narrower. Loose strands and collars must not widen it again.
         half = np.minimum.accumulate(np.clip((edge.right - edge.left) / 2, 0.08, 1))
         self.half = smooth(half, 3)
 
@@ -89,11 +76,9 @@ class Face:
         return rel @ self.axis - self.shift, rel @ self.down
 
     def place(self, u: Array, v: Array) -> Array:
-        """The world position of a point on the face. The opposite of `seat`."""
         some = (u + self.shift)[:, None] * self.axis + v[:, None] * self.down
         return np.asarray(self.middle + self.wide * some)
 
-    def rows(self, v: Array) -> tuple[Array, Array]:
-        """Middle and half width of the face."""
-        at, along = v / GRID, np.arange(len(self.half))
+    def middle_and_half_width(self, v: Array) -> tuple[Array, Array]:
+        at, along = v / ROW, np.arange(len(self.half))
         return np.interp(at, along, self.mid), np.interp(at, along, self.half)

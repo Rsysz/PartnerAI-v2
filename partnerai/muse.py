@@ -1,9 +1,3 @@
-"""MUSE's entry point. Nothing stays on there, so the MUSE agent calls this program.
-
-Every call reads what waits, does what it can and prints one JSON report for the agent:
-`python -m partnerai.muse --data FOLDER sync`
-"""
-
 import argparse
 import asyncio
 import json
@@ -52,15 +46,16 @@ from .skills.companion import SayInputs
 from .skills.condition import StatusInputs
 from .skills.game import GameInputs
 from .skills.opening import OpenInputs
-from .skills.sound import ACTIONS, STEP, MediaInputs, VolumeInputs
+from .skills.sound import ACTIONS, VOLUME_STEP, MediaInputs, VolumeInputs
 
 log = logging.getLogger(__name__)
 
+ABOUT = """\
+Every call reads what waits, does what it can and prints one JSON report for the agent:
+`python -m partnerai.muse --data FOLDER sync`"""
 PROFILE = Path(__file__).resolve().parent.parent / "character/profile.json"
-QUIET = 2.0
-"""Seconds without another message until the PC has told everything."""
-ONCE = timedelta(hours=20)
-"""A to-do that somebody mentioned rests until the next day."""
+PC_IS_DONE_AFTER_S = 2.0
+MENTION_AGAIN_AFTER = timedelta(hours=20)
 
 
 def _address(value: str) -> str:
@@ -74,18 +69,12 @@ HEARD: TypeAdapter[Spoke | Presence] = TypeAdapter(Spoke | Presence)
 
 
 class Config(BaseModel):
-    """`config.toml` in the Skill's own folder."""
-
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     pc: Address | None = None
-    """The PC in Tailscale. If there is a relay, the PC's box tells its address too."""
     gate: Address | None = None
-    """The Mac that can wake the PC. Also in the PC's box."""
     proxy_port: int | None = Field(default=None, ge=1, le=65535, strict=True)
-    """MUSE's web proxy leads into the private network too, but on this port (v1)."""
     relay: str | None = None
-    """Only if messages shall also wait somewhere while the two are never on together."""
     my_box: str = "box-muse"
     their_box: str = "box-pc"
 
@@ -109,12 +98,7 @@ class Config(BaseModel):
         return parts._replace(netloc=f"{host}:{self.proxy_port}").geturl()
 
 
-# ── M2 ──
-
-
 class Reading(BaseModel):
-    """What the MUSE agent read with its own calendar tool, for one range."""
-
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     start: AwareDatetime
@@ -124,9 +108,6 @@ class Reading(BaseModel):
 
 
 class HandedIn:
-    """The calendar belongs to the MUSE agent. This program cannot call it, so it asks for a
-    reading in its report and goes on when the next call brings one."""
-
     def __init__(self, reading: Reading | None) -> None:
         self._reading = reading
         self.wanted: list[tuple[datetime, datetime]] = []
@@ -141,12 +122,7 @@ class HandedIn:
         return found.events
 
 
-# ── M3 ──
-
-
 class Muse:
-    """The Skill's side of the shared interfaces, for the length of one call."""
-
     def __init__(
         self,
         database: Database,
@@ -157,8 +133,6 @@ class Muse:
         zone: tzinfo = UTC,
         agreed: bool = False,
     ) -> None:
-        """`zone` is where the user lives. `agreed` means that they just said in the chat that
-        this record may be shared."""
         self._now = now
         self._zone = zone
         self._database = database
@@ -175,7 +149,7 @@ class Muse:
             ask=self._ask,
             share=self._share,
             questions=self,
-            permissions=lambda: frozenset({"calendar.read"}),  # MUSE itself may still refuse
+            permissions=lambda: frozenset({"calendar.read"}),
             now=now,
             new_id=new_id,
             changed=self._changed,
@@ -190,11 +164,10 @@ class Muse:
         await self.end.close()
 
     def told(self, topic: str) -> None:
-        """The agent just brought this up, so the PC does not repeat it."""
         self.end.exchange.post(self.end.initiative.spoke(topic))
 
     async def _ask(self, asked_by: Side, action: str, target: str) -> Verdict:
-        raise Refused("approval_unsupported")  # no skill on MUSE needs it yet
+        raise Refused("approval_unsupported")
 
     async def _share(self, record: Record) -> bool:
         return self._agreed
@@ -202,8 +175,6 @@ class Muse:
     def _changed(self, task: Task) -> None:
         if task.final:
             self._ended.append(task)
-
-    # ── Questions from the PC, which the agent asks in the chat ──
 
     def ask(self, question: ApprovalRequest) -> None:
         open_now = self._questions()
@@ -233,10 +204,7 @@ class Muse:
         texts = {key: question.model_dump_json() for key, question in questions.items()}
         self._database.notes.save("questions", texts)
 
-    # ── The routes ──
-
     async def meet(self, config: Config, folder: Path, wait: float) -> None:
-        """Bring the messages across. A task may need the PC for longer, at most `wait` seconds."""
         relay: Relay | None = None
         if config.relay:
             boxes = GitBoxes(folder / "relay.git", config.relay, config.my_box, config.their_box)
@@ -251,7 +219,7 @@ class Muse:
             return
         try:
             await relay.round()
-            await self.end.runner.rest()  # a request that just arrived may be answered already
+            await self.end.runner.rest()
             await relay.round()
             self.pc = "relay"
         except (OSError, Mismatch) as err:
@@ -281,8 +249,8 @@ class Muse:
             self.problems.append("連不上 Mac，請檢查代理、gate 的位址，以及 Mac 准不准這台裝置")
         if gate and state == "asleep":
             if not needed:
-                return False  # nothing here is worth waking it, and it has the rest for later
-            if await gate.wake() not in ("ready", "awake"):  # awake: v2 may use another port
+                return False
+            if await gate.wake() not in ("ready", "awake"):
                 self.problems.append("電腦叫不醒，請確認電腦的電源和 Mac")
                 return False
         try:
@@ -295,7 +263,6 @@ class Muse:
         return True
 
     async def _until_done(self, talk: asyncio.Task[None], wait: float) -> None:
-        """Until both have told everything. Raises what ended the conversation too early."""
         time = asyncio.get_running_loop().time
         end, exchange = time() + wait, self.end.exchange
         arrivals, last = exchange.arrivals, time()
@@ -303,15 +270,12 @@ class Muse:
             await asyncio.wait({talk}, timeout=0.2)
             if talk.done():
                 await talk
-                raise ConnectionAbortedError  # Even a clean close here cut the exchange short.
-            # A question has to reach the user first. The next call brings the answer.
+                raise ConnectionAbortedError
             busy = self.end.requests.open() and not self._questions()
             if exchange.arrivals != arrivals or busy or exchange.waiting():
                 arrivals, last = exchange.arrivals, time()
-            elif time() - last >= QUIET:
+            elif time() - last >= PC_IS_DONE_AFTER_S:
                 return
-
-    # ── The report ──
 
     def report(self) -> dict[str, Any]:
         presence = self.end.initiative.place
@@ -335,14 +299,13 @@ class Muse:
         }  # fmt: skip
 
     def _due(self) -> list[Record]:
-        """What is due today or late, and what nobody has mentioned yet today."""
         today = self._now().astimezone(self._zone).date()
         return [
             r
             for r in self.end.records.live("todo", "follow_up")
             if r.due
             and r.due.astimezone(self._zone).date() <= today
-            and not self.end.initiative.already(r.record_id, ONCE)
+            and not self.end.initiative.already(r.record_id, MENTION_AGAIN_AFTER)
         ]
 
 
@@ -357,9 +320,6 @@ def _told(task: Task) -> dict[str, Any]:
     row = {"id": task.task_id, "from": task.requester, "what": what, "state": task.state}
     more = {"note": task.note, "reason": task.reason, "output": task.output}
     return {**row, **{key: value for key, value in more.items() if value}}
-
-
-# ── The program ──
 
 
 def _now() -> datetime:
@@ -379,7 +339,7 @@ def _moment(text: str) -> datetime:
 
 
 def arguments() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="partnerai.muse", description=__doc__)
+    parser = argparse.ArgumentParser(prog="partnerai.muse", description=ABOUT)
     parser.add_argument("--data", type=Path, required=True, help="the Skill's own folder")
     parser.add_argument("--wait", type=float, default=60, help="seconds for a task on the PC")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -431,7 +391,7 @@ async def carry_out(muse: Muse, args: argparse.Namespace) -> None:
             muse.end.requests.start("pc.open", OpenInputs(name=args.words, on=args.on))
         case "volume":
             if args.level in ("up", "down"):
-                volume = VolumeInputs(action=args.level, amount=STEP)
+                volume = VolumeInputs(action=args.level, amount=VOLUME_STEP)
             elif args.level in ("mute", "unmute"):
                 volume = VolumeInputs(action=args.level)
             else:

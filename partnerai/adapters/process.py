@@ -1,5 +1,3 @@
-"""Small programs that run in the background without a window."""
-
 import asyncio
 import os
 import subprocess
@@ -23,7 +21,6 @@ async def run(
     env: Mapping[str, str] | None = None,
     limit: float = 60,
 ) -> Output:
-    """Run to the end. It always gets its own input, or git would wait for ours (v1)."""
     process = await asyncio.create_subprocess_exec(
         *command,
         stdin=subprocess.PIPE,

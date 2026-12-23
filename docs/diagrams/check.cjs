@@ -1,5 +1,3 @@
-// npm run docs:check [-- <folder>]: opens the sheets and the page in hidden Electron windows and reports overlapping
-// text, lines through cards, loose arrows and broken steps. With a folder it also saves each sheet there as a PNG at double size.
 const {mkdirSync, writeFileSync} = require('node:fs');
 const {join, resolve} = require('node:path');
 const {pathToFileURL} = require('node:url');
@@ -7,7 +5,6 @@ const electron = require('electron');
 
 const folder = process.argv[2];
 
-/** Runs in the browser on one SVG file. Boxes are [left, top, right, bottom]. */
 function checkSheet() {
   const svg = document.documentElement, view = svg.viewBox.baseVal, problems = [];
   const report = (what, ...where) => problems.push(`${what}: ${where.join(' | ')}`);
@@ -50,7 +47,7 @@ function checkSheet() {
     });
     return {el, name: el.getAttribute('d'), points, parts, join: 'join' in el.dataset};
   });
-  const legend = Math.max(...panels.map(p => p[3])); // the sample arrows below the panels point at nothing
+  const legend = Math.max(...panels.map(p => p[3]));
   lines.forEach((line, i) => {
     for (const part of line.parts) {
       for (const t of texts) if (hit(part, grow(t.box, 2, -2.5))) report('Line through text', line.name, t.name);
@@ -67,7 +64,6 @@ function checkSheet() {
   return problems;
 }
 
-/** Runs in the browser on the interactive page. Follows every view and walkthrough with its real buttons. */
 function checkPage() {
   const el = id => document.getElementById(id), problems = [];
   const visible = () => [...document.querySelectorAll('.sheet')].filter(sheet => !sheet.hidden);
@@ -113,7 +109,7 @@ async function sheet(name) {
   if (folder) {
     const [width, height] = await run(() => [document.documentElement.width.baseVal.value, document.documentElement.height.baseVal.value]);
     win.setContentSize(width, height);
-    await new Promise(done => setTimeout(done, 400)); // let the new size paint
+    await new Promise(done => setTimeout(done, 400));
     const image = await win.webContents.capturePage({x: 0, y: 0, width, height}), size = image.getSize();
     if (size.width !== width * 2 || size.height !== height * 2) problems.push(`The PNG has ${size.width} x ${size.height} pixels instead of ${width * 2} x ${height * 2}`);
     mkdirSync(folder, {recursive: true});
@@ -137,7 +133,6 @@ async function main() {
 }
 
 if (typeof electron === 'string') {
-  // Started by Node: run this file again inside Electron. IDE terminals can ask Electron to act as Node.
   const env = {...process.env};
   delete env.ELECTRON_RUN_AS_NODE;
   require('node:child_process').spawn(electron, process.argv.slice(1), {env, stdio: 'inherit'})

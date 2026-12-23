@@ -1,5 +1,3 @@
-"""C1 · Depth, shine and eyes of a painted head, on a face made of simple shapes."""
-
 from typing import ClassVar
 
 import numpy as np
@@ -10,13 +8,21 @@ from partnerai.spine.production import depth, shine, splitting
 from partnerai.spine.production.jobs import Queue
 from partnerai.spine.production.painting import Drawing, Painter, png
 from partnerai.spine.production.work import Tools, Work
-from partnerai.spine.shape import AXIS, EYE, HAIR, HIGH, LOW, SIDE, SKIN, SLOPE, WIDE
+from partnerai.spine.shape import (
+    AXIS_BELOW_EYES,
+    DEPTH_OF_BLACK,
+    DEPTH_OF_WHITE,
+    EYE_BESIDE_NOSE,
+    EYE_DEPTH,
+    EYE_SLOPE,
+    HAIR,
+    SKIN,
+    SQUARE_SIDE,
+)
 
 SIZE = 400
 UNIT = 0.25
-"""Pixels for each unit of the head."""
 MIDDLE = 200, 180
-"""Between the eyes."""
 
 
 def canvas() -> tuple[np.ndarray, np.ndarray]:
@@ -33,7 +39,7 @@ def layers() -> dict[str, depth.Art]:
     x, y = canvas()
     eyes = {
         f"iris_{s}": art((90, 30, 60), np.hypot(x - at, y) < 36)
-        for s, at in (("r", -WIDE), ("l", WIDE))
+        for s, at in (("r", -EYE_BESIDE_NOSE), ("l", EYE_BESIDE_NOSE))
     }
     face = (np.abs(x) < 250 - np.maximum(y, 0) * 0.6) & (y > -380) & (y < 311)
     hair = (np.hypot(x / 380, (y + 160) / 370) < 1) & (y < -60)
@@ -41,34 +47,36 @@ def layers() -> dict[str, depth.Art]:
 
 
 def test_the_models_see_the_bare_head_and_the_whole_one(layers) -> None:
-    shown = depth.subjects(layers)
+    shown = depth.pictures_to_measure(layers)
     assert (shown[SKIN][0, 0] == depth.GREY).all() and (shown[HAIR][0, 0] == depth.GREY).all()
     assert (shown[SKIN][140, 200] == (200, 210, 244)).all()
     assert (shown[HAIR][140, 200] == (90, 50, 50)).all()
 
 
 def measured(layers, light: float = 1) -> dict[str, np.ndarray]:
-    """What comes out when both models see a ball. `light` is how much of the range they use."""
     x, y = canvas()
     x, y = x / 520, (y - 60) / 620
     ball = np.sqrt(np.clip(1 - x * x - y * y, 0, 1))
-    way = (np.dstack([ball, -y, -x]) + 1) * 127.5  # BGR, and Lotus counts x to the left
+    way = (np.dstack([ball, -y, -x]) + 1) * 127.5
     seen = np.clip(ball * 200 * light, 0, 255).astype(np.uint8)
     looks = {name: np.dstack([seen] * 3) for name in (SKIN, HAIR)}
     return depth.charts(layers, looks, {name: way.astype(np.uint8) for name in looks})
 
 
 def at(picture: np.ndarray, x: float, y: float) -> np.ndarray:
-    scale = depth.PIXELS / SIDE
-    column, row = round((x + SIDE / 2) * scale), round((y - AXIS + SIDE / 2) * scale)
+    scale = depth.CHART_PIXELS / SQUARE_SIDE
+    column, row = (
+        round((x + SQUARE_SIDE / 2) * scale),
+        round((y - AXIS_BELOW_EYES + SQUARE_SIDE / 2) * scale),
+    )
     return picture[row - 1 : row + 2, column - 1 : column + 2].reshape(-1, 3).mean(0)
 
 
 def test_the_eyes_lie_where_the_skeleton_puts_them(layers) -> None:
     skin = measured(layers)[SKIN]
-    for x in (-WIDE - 30, WIDE, WIDE + 40):
-        there = LOW + at(skin, x, 5)[0] / 255 * (HIGH - LOW)
-        assert there == pytest.approx(EYE - SLOPE * (abs(x) - WIDE), abs=8)
+    for x in (-EYE_BESIDE_NOSE - 30, EYE_BESIDE_NOSE, EYE_BESIDE_NOSE + 40):
+        there = DEPTH_OF_BLACK + at(skin, x, 5)[0] / 255 * (DEPTH_OF_WHITE - DEPTH_OF_BLACK)
+        assert there == pytest.approx(EYE_DEPTH - EYE_SLOPE * (abs(x) - EYE_BESIDE_NOSE), abs=8)
     assert at(skin, 0, 88)[0] > at(skin, 0, 0)[0] > at(skin, 200, 0)[0], "the nose stands out"
 
 
@@ -89,8 +97,8 @@ def test_she_is_measured_once_and_the_next_split_forgets_it(layers, tmp_path, mo
             return False
 
     where = Queue(tmp_path).new("毛衣", "sweater", Drawing(checkpoint="", who="", body=""))
-    Image.new("RGB", (SIZE, SIZE)).save(where / splitting.HEAD)
-    monkeypatch.setattr(splitting, "_large", lambda folder: layers)
+    Image.new("RGB", (SIZE, SIZE)).save(where / splitting.HEAD_PICTURE)
+    monkeypatch.setattr(splitting, "_clean_head_layers", lambda folder: layers)
     models = Models()
     tools = Tools(models, models, None, None, tmp_path, "")
     splitting.measure(Work(where, tools))

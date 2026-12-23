@@ -1,9 +1,3 @@
-"""L3 on the PC and M3 on MUSE · The same code, with another side and other skills.
-
-It checks what arrives, hands it to its owner and decides what may leave. The routes T1 and T2
-only move messages, so either one can be replaced or missing.
-"""
-
 import logging
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
@@ -29,19 +23,19 @@ from .contracts import (
     TaskResult,
 )
 from .exchange import Exchange, Outbox, Seen
-from .presence import FRESH, Initiative
+from .presence import REPORT_STAYS_FRESH, Initiative
 from .records import AskToShare, Records, RecordStore
 from .tasks import Ask, Journal, Key, Requests, Runner, Task, Worker
 
 log = logging.getLogger(__name__)
 
-NEWS = timedelta(hours=1)
-LASTING = timedelta(days=90)
-SPOKEN = timedelta(hours=6)
+NEWS_LIFE = timedelta(hours=1)
+RECORD_LIFE = timedelta(days=90)
+SPOKE_LIFE = timedelta(hours=6)
 
 
 class Mismatch(Exception):
-    """The two sides cannot talk. The message says why, in the user's words."""
+    pass
 
 
 @dataclass(frozen=True)
@@ -53,8 +47,6 @@ class Stores:
 
 
 class Questions(Protocol):
-    """What the other side wants to ask or answers. MUSE asks in the chat, the PC on screen."""
-
     def ask(self, question: ApprovalRequest) -> None: ...
 
     def answered(self, answer: ApprovalAnswer) -> None: ...
@@ -117,14 +109,11 @@ class Endpoint:
         self.initiative = Initiative(side, now)
 
     async def start(self) -> None:
-        """After a restart, before any new message is read."""
         self.exchange.tidy()
         await self.runner.recover()
 
     async def close(self) -> None:
         await self.runner.close()
-
-    # ── Meeting the other side ──
 
     def hello(self) -> Hello:
         return Hello(
@@ -135,7 +124,6 @@ class Endpoint:
         )
 
     def greet(self, hello: Hello) -> None:
-        """Compare notes. Raises Mismatch when the two sides cannot understand each other."""
         if hello.side != self.other:
             raise Mismatch(f"連到的是 {hello.side}，請確認 {self.other} 的位址")
         if hello.protocol != PROTOCOL:
@@ -146,7 +134,6 @@ class Endpoint:
         self._compare(hello.records)
 
     def ask_about_open_tasks(self) -> None:
-        """After a restart or a dropped connection. Asking twice is harmless."""
         waiting = {
             (e.body.requester, e.body.task_id)
             for e in self.exchange.waiting()
@@ -155,13 +142,12 @@ class Endpoint:
         for task in self.requests.open():
             if task.key in waiting:
                 continue
-            if task.seq == 0:  # the other side never reported anything
+            if task.seq == 0:
                 self.exchange.post(self.requests.message(task))
             else:
                 self.requests.control(task, "status")
 
     def _compare(self, theirs: str) -> None:
-        """Different shared records: both sides send theirs again, once for each difference."""
         mine = self.records.digest()
         on_the_way = any(
             isinstance(e.body, MemoryEvent | MemoryCorrection | MemoryWithdrawal)
@@ -172,8 +158,6 @@ class Endpoint:
         self._compared = (mine, theirs)
         log.info("the shared records differ, sending all of them again")
         self.records.send_all()
-
-    # ── Inside ──
 
     def _deliver(self, body: CrossSide, sender: Side) -> None:
         match body:
@@ -193,7 +177,6 @@ class Endpoint:
                 self.runner.control(body, sender)
 
     def _question(self, body: ApprovalRequest, sender: Side) -> None:
-        """Only show a question whose text belongs to its digest."""
         parts = (body.approval_id, body.asked_by, body.action, body.target, body.expires_at)
         if body.digest != seal(*parts):
             log.warning("refused a question from %s with a wrong digest", sender)
@@ -208,14 +191,14 @@ class Endpoint:
         match body:
             case TaskRequest():
                 skill = self.catalog.get(body.skill_id)
-                return skill.collect_within if skill else NEWS
+                return skill.collect_within if skill else NEWS_LIFE
             case ApprovalRequest():
                 return max(body.expires_at - self._now(), timedelta(0))
             case Presence():
-                return FRESH
+                return REPORT_STAYS_FRESH
             case Spoke():
-                return SPOKEN
+                return SPOKE_LIFE
             case TaskResult() | MemoryEvent() | MemoryCorrection() | MemoryWithdrawal():
-                return LASTING
+                return RECORD_LIFE
             case _:
-                return NEWS
+                return NEWS_LIFE

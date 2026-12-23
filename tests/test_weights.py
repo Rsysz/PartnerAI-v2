@@ -1,5 +1,3 @@
-"""A top and a replacement coat on the same grid, at rest and during a jump."""
-
 import math
 from copy import deepcopy
 
@@ -25,7 +23,6 @@ BONES = [
 
 
 def mesh(base):
-    """rig-c gives only the base mesh two disjoint circles and leaves hip pull at the shoulders."""
     placed = weights._place(BONES)
     data = []
     for x, y in POINTS:
@@ -67,7 +64,6 @@ def rise(mesh, lift):
 
 
 def folds(mesh):
-    # The chest rises halfway, and the apexes rise another 106 px relative to it.
     now = positions(mesh, {CHEST: 53, RIGHT: 159, LEFT: 159})
     return any(now[x, y + STEP][1] <= now[x, y][1] for x, y in GRID if (x, y + STEP) in now)
 
@@ -75,7 +71,7 @@ def folds(mesh):
 def test_the_mesh_does_not_fold_over_in_a_jump(rig):
     tops = rig["skins"][0]["attachments"]["topwear"]
     assert folds(tops["topwear"])
-    weights.soften(rig)
+    weights.move_with_chest(rig)
     for mesh in tops.values():
         assert not folds(mesh)
 
@@ -84,14 +80,14 @@ def test_the_coat_moves_with_the_top_below_it(rig):
     tops = rig["skins"][0]["attachments"]["topwear"]
     lift = {RIGHT: 60, LEFT: 60, CHEST: 30}
     assert rise(tops["coat_topwear"], lift)[-100, APEX] < 30
-    weights.soften(rig)
+    weights.move_with_chest(rig)
     top, coat = (rise(tops[name], lift) for name in ("topwear", "coat_topwear"))
     assert top[-100, APEX] > 55
     assert coat == pytest.approx(top, abs=1)
 
 
 def test_the_shoulders_follow_the_chest_and_the_hem_follows_the_hip(rig):
-    weights.soften(rig)
+    weights.move_with_chest(rig)
     for mesh in rig["skins"][0]["attachments"]["topwear"].values():
         hip = rise(mesh, {HIP: 40})
         chest = rise(mesh, {CHEST: 40, RIGHT: 40, LEFT: 40})
@@ -102,12 +98,11 @@ def test_the_shoulders_follow_the_chest_and_the_hem_follows_the_hip(rig):
             if y <= APEX - 160:
                 assert hip[x, y] == pytest.approx(40)
                 assert chest[x, y] == pytest.approx(0, abs=1e-3)
-        # Halfway to the waist, half the original hip fraction remains after the apex share.
         assert hip[-101.5, 250] == pytest.approx(40 * (1 - 0.67) * 0.5 * 0.5)
 
 
 def test_the_two_sides_blend_across_the_middle(rig):
-    weights.soften(rig)
+    weights.move_with_chest(rig)
     for mesh in rig["skins"][0]["attachments"]["topwear"].values():
         right = rise(mesh, {RIGHT: 100})
         assert right[0, APEX] == pytest.approx(33.98 / 2)
@@ -115,17 +110,15 @@ def test_the_two_sides_blend_across_the_middle(rig):
 
 
 def test_the_slot_can_supply_one_apex_per_mesh_on_a_larger_rig(rig):
-    # Twice the spacing makes 100 px above each apex read as 50 px on the profile.
     rig["bones"][3]["x"], rig["bones"][4]["x"] = -203, 203
     tops = rig["skins"][0]["attachments"]["topwear"]
     for mesh, bone in zip(tops.values(), (RIGHT, LEFT), strict=True):
         mesh.update(uvs=[0, 0], vertices=[1, bone, -100, 0, 1])
-    weights.soften(rig)
+    weights.move_with_chest(rig)
     chest = next(i for i, bone in enumerate(rig["bones"]) if bone["name"] == "chest")
     for mesh, bone in zip(tops.values(), (RIGHT, LEFT), strict=True):
         (vertex,) = weights.influences(mesh)
         shares = {index: w for index, _, _, w in vertex}
-        # The tiny weight on the far side is dropped and the other two are normalized.
         assert shares == pytest.approx({chest: 0.25, bone: 0.75}, abs=0.001)
         assert sum(shares.values()) == pytest.approx(1)
 
@@ -133,7 +126,7 @@ def test_the_slot_can_supply_one_apex_per_mesh_on_a_larger_rig(rig):
 def test_no_vertex_moves_at_rest(rig):
     attachments = rig["skins"][0]["attachments"]
     untouched = deepcopy(attachments["bottomwear"])
-    assert weights.soften(rig) == ["topwear/topwear", "topwear/coat_topwear"]
+    assert weights.move_with_chest(rig) == ["topwear/topwear", "topwear/coat_topwear"]
     assert attachments["bottomwear"] == untouched
     for mesh in attachments["topwear"].values():
         for point, at in positions(mesh, {}).items():
@@ -148,5 +141,5 @@ def test_a_rig_without_a_chest_is_left_alone(rig, missing):
         if bone.get("parent") == missing:
             bone["parent"] = "other"
     before = deepcopy(rig)
-    assert weights.soften(rig) == []
+    assert weights.move_with_chest(rig) == []
     assert rig == before

@@ -1,14 +1,3 @@
-"""C2 · Hair that hangs from the head and follows it a little later.
-
-Every lock is a short chain of bones that hangs straight down. A physics constraint pulls each link
-back into place, so the tips trail behind and swing on after a turn. The roots stay with the head,
-or bare skin would open up at the temples.
-
-A turn only bends the drawing of the head, and bones would never notice. So the turn also carries
-the roots along, a little farther than the head goes, and `relief.py` takes the same way back out of
-the drawing.
-"""
-
 from dataclasses import dataclass, field
 from itertools import pairwise
 
@@ -21,41 +10,27 @@ from .weights import Document, Placed
 
 Array = NDArray[np.float64]
 
-LOOSE = 0.3
-"""Hair beside the face hangs free from here on down, in half face widths below the eyes."""
-FRINGE = -1.0
-"""The same for the fringe."""
-TEMPLE = (0.55, 0.9)
-"""Between these the fringe passes into the hair beside the face."""
-GAP = 0.6
-"""Distance between two chains."""
-LINK = 0.42
-"""Length of a bone."""
-SHORT = 0.25
-"""Hair that hangs down less than this does not swing."""
-DRIVE = 0.5
-"""How much farther than the head a turn carries the roots, times its sine."""
+LOOSE_FROM = 0.3
+FRINGE_LOOSE_FROM = -1.0
+FRINGE_ENDS_BETWEEN = (0.55, 0.9)
+BETWEEN_CHAINS = 0.6
+BONE_LENGTH = 0.42
+SHORTEST_THAT_SWINGS = 0.25
+ROOTS_GO_FARTHER_BY = 0.5
 
 
 @dataclass(frozen=True)
 class Spring:
-    """How a link returns. Gravity keeps the hair upright when the head tilts."""
-
     strength: float
     gravity: float
     damping: float
     inertia: float
-    """The share of the way that it stays behind."""
 
 
-BACK = (Spring(75, 150, 0.88, 0.5), Spring(45, 90, 0.91, 0.45), Spring(32, 70, 0.92, 0.4))
-LOCK = (Spring(75, 150, 0.88, 0.3), Spring(45, 90, 0.91, 0.28), Spring(32, 70, 0.92, 0.25))
-TIPS = (Spring(170, 80, 0.86, 0.2), Spring(130, 60, 0.88, 0.2))
-"""From the root down. Hair beside the face must not sweep across it, and the fringe hardly moves.
-In Brown Dust 2 the tips stay behind by 5 to 9 percent of the height of the face."""
-FAST = 110
-"""Pixels in a second. Hair does not notice what goes beyond, or it would fly when she shakes her
-head."""
+BACK_SPRINGS = (Spring(75, 150, 0.88, 0.5), Spring(45, 90, 0.91, 0.45), Spring(32, 70, 0.92, 0.4))
+LOCK_SPRINGS = (Spring(75, 150, 0.88, 0.3), Spring(45, 90, 0.91, 0.28), Spring(32, 70, 0.92, 0.25))
+FRINGE_SPRINGS = (Spring(170, 80, 0.86, 0.2), Spring(130, 60, 0.88, 0.2))
+FASTEST_FELT = 110
 
 
 @dataclass(frozen=True)
@@ -67,32 +42,25 @@ class Chain:
 
     @property
     def links(self) -> int:
-        return max(1, min(4, round((self.low - self.top) / LINK)))
+        return max(1, min(4, round((self.low - self.top) / BONE_LENGTH)))
 
 
 @dataclass(frozen=True)
 class Root:
-    """The first bone of a chain."""
-
     slot: str
     at: Array
     turned: float
-    """The angle of its parent in the world."""
 
 
 @dataclass
 class Hair:
-    """What the turn of the head has to know about the chains."""
-
     roots: dict[str, Root] = field(default_factory=dict)
     held: dict[tuple[str, str], dict[str, Array]] = field(default_factory=dict)
-    """How much of each vertex hangs on each chain."""
 
 
-def hang(
+def hang_hair(
     skeleton: Document, meshes: "dict[tuple[str, str], Mesh]", places: list[Placed], face: Face
 ) -> Hair:
-    """Adds the bones to the skeleton and to `places` and hangs the drawn hair on them."""
     hair, before = Hair(), set[int]()
     names = [bone["name"] for bone in skeleton["bones"]]
     made: list[Document] = []
@@ -103,27 +71,43 @@ def hang(
         seats = [face.seat(mesh.at) for mesh in some.values()]
         u, v = (np.concatenate([seat[i] for seat in seats]) for i in (0, 1))
         behind = slot == "hair_back"
-        sides = _chains(u, v, LOOSE, (-9, 9) if behind else None, BACK if behind else LOCK)
-        above = v < LOOSE
-        fringe = (
-            [] if behind else _chains(u[above], v[above], FRINGE, (-TEMPLE[0], TEMPLE[0]), TIPS)
+        sides = _place_chains(
+            u, v, LOOSE_FROM, (-9, 9) if behind else None, BACK_SPRINGS if behind else LOCK_SPRINGS
         )
-        parent = _main(next(iter(some.values())))
+        above = v < LOOSE_FROM
+        fringe = (
+            []
+            if behind
+            else _place_chains(
+                u[above],
+                v[above],
+                FRINGE_LOOSE_FROM,
+                (-FRINGE_ENDS_BETWEEN[0], FRINGE_ENDS_BETWEEN[0]),
+                FRINGE_SPRINGS,
+            )
+        )
+        parent = _main_bone(next(iter(some.values())))
         first = {}
         for chain in (*sides, *fringe):
             first[chain] = len(places)
             name = f"{slot}_{len(first)}"
             at = face.place(np.array([chain.u]), np.array([chain.top]))[0]
             hair.roots[f"{name}_0"] = Root(slot, at, places[parent].degrees)
-            made += _bones(skeleton, places, face, chain, name, names[parent])
+            made += _add_links(skeleton, places, face, chain, name, names[parent])
         for part, mesh in some.items():
             before |= {bone for weights in mesh.weights for bone in weights} - {parent}
             seat = face.seat(mesh.at)
             beside = np.maximum(
-                ease((np.abs(seat[0]) - TEMPLE[0]) / (TEMPLE[1] - TEMPLE[0])), ease(seat[1] / LOOSE)
+                ease(
+                    (np.abs(seat[0]) - FRINGE_ENDS_BETWEEN[0])
+                    / (FRINGE_ENDS_BETWEEN[1] - FRINGE_ENDS_BETWEEN[0])
+                ),
+                ease(seat[1] / LOOSE_FROM),
             )
-            shares = _shares(sides, first, *seat, np.ones(len(beside)) if not fringe else beside)
-            shares |= _shares(fringe, first, *seat, 1 - beside)
+            shares = _link_weights(
+                sides, first, *seat, np.ones(len(beside)) if not fringe else beside
+            )
+            shares |= _link_weights(fringe, first, *seat, 1 - beside)
             held = np.sum(list(shares.values()), axis=0) if shares else np.zeros(len(beside))
             mesh.weights = [
                 {parent: 1 - float(held[i])}
@@ -144,8 +128,7 @@ def hang(
     return hair
 
 
-def _main(mesh: Mesh) -> int:
-    """The bone that carries most of it."""
+def _main_bone(mesh: Mesh) -> int:
     total: dict[int, float] = {}
     for weights in mesh.weights:
         for bone, weight in weights.items():
@@ -153,32 +136,30 @@ def _main(mesh: Mesh) -> int:
     return max(total, key=lambda bone: total[bone])
 
 
-def _chains(
+def _place_chains(
     u: Array, v: Array, top: float, among: tuple[float, float] | None, springs: tuple[Spring, ...]
 ) -> list[Chain]:
-    """Evenly across the hair that hangs below `top`, or one on each side of the face."""
     if among is None:
-        beside = _chains(u, v, top, (-9, -TEMPLE[1]), springs)[:1]
-        return beside + _chains(u, v, top, (TEMPLE[1], 9), springs)[-1:]
+        beside = _place_chains(u, v, top, (-9, -FRINGE_ENDS_BETWEEN[1]), springs)[:1]
+        return beside + _place_chains(u, v, top, (FRINGE_ENDS_BETWEEN[1], 9), springs)[-1:]
     low, high = among
     below = (v > top) & (u >= low) & (u <= high)
-    if not below.any() or v[below].max() < top + SHORT:
+    if not below.any() or v[below].max() < top + SHORTEST_THAT_SWINGS:
         return []
     left, right = float(u[below].min()), float(u[below].max())
-    count = max(1, round((right - left) / GAP))
+    count = max(1, round((right - left) / BETWEEN_CHAINS))
     edges = np.linspace(left, right, count + 1)
     found = []
     for a, b in pairwise(edges.tolist()):
         mine = v[below & (u >= a - 0.05) & (u <= b + 0.05)]
-        if len(mine) and mine.max() > top + SHORT:
+        if len(mine) and mine.max() > top + SHORTEST_THAT_SWINGS:
             found.append(Chain((a + b) / 2, top, float(mine.max()), springs))
     return found
 
 
-def _bones(
+def _add_links(
     skeleton: Document, places: list[Placed], face: Face, chain: Chain, name: str, parent: str
 ) -> list[Document]:
-    """One bone per link and the constraints that move them."""
     over = places[[bone["name"] for bone in skeleton["bones"]].index(parent)]
     length = (chain.low - chain.top) / chain.links * face.wide
     x, y = face.place(np.array([chain.u]), np.array([chain.top]))[0].tolist()
@@ -198,16 +179,15 @@ def _bones(
             {
                 "type": "physics", "name": f"{name}_{k}", "bone": f"{name}_{k}", "rotate": 1,
                 "strength": spring.strength, "gravity": spring.gravity, "damping": spring.damping,
-                "inertia": spring.inertia, "limit": FAST,
+                "inertia": spring.inertia, "limit": FASTEST_FELT,
             }
         )  # fmt: skip
     return rules
 
 
-def _shares(
+def _link_weights(
     chains: list[Chain], first: dict[Chain, int], u: Array, v: Array, much: Array
 ) -> dict[int, Array]:
-    """The weight of every link. Each point hangs between two chains and between two links."""
     shares = {}
     for i, chain in enumerate(chains):
         across = np.interp(u, [some.u for some in chains], np.eye(len(chains))[i])

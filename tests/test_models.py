@@ -1,5 +1,3 @@
-"""B5: one scheduler owns the GPU. The user goes first and memory never runs over."""
-
 import asyncio
 from datetime import timedelta
 
@@ -18,8 +16,6 @@ USER, TASK, LOOK, SPARE = Priority
 
 
 class Fake:
-    """A model program that takes ten seconds to load."""
-
     def __init__(self, name, *abilities, memory=7000, slots=2, keep=600, broken=False):
         self.name, self.abilities = name, frozenset(abilities)
         self.memory, self.slots, self.keep = memory, slots, timedelta(seconds=keep)
@@ -107,7 +103,7 @@ async def test_a_long_job_gives_way_at_its_checkpoint_and_continues(clock):
     draw, chat = Fake("draw", "draw", slots=1), Fake("chat", "chat")
     bench = Bench(clock, draw, chat)
     bench.job("picture", DRAW, SPARE, 20, steps=3, pausable=True)
-    await asyncio.sleep(15)  # in the first step
+    await asyncio.sleep(15)
     bench.job("hi", CHAT, USER, 5)
     await bench.finish()
     assert bench.done == ["picture:draw", "hi:chat", "hi done", "picture done"]
@@ -123,7 +119,7 @@ async def test_the_whole_card_is_lent_only_after_two_quiet_minutes(clock):
     assert await loan.want() == "wait"
     await asyncio.sleep(119)
     assert chat.alive and await loan.want() == "wait"
-    await asyncio.sleep(2)  # one second to unload
+    await asyncio.sleep(2)
     assert not chat.alive and await loan.want() == "go"
     with pytest.raises(Unavailable, match="yielding"):
         async with models.use(CHAT, LOOK):
