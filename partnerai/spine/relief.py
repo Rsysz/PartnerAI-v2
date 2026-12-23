@@ -298,12 +298,7 @@ def relief(
         skin[slot][name] = mesh.json()
         closing = _closing(eyes.get((slot, name)), mesh.at, creases.get((slot, name)))
         for clip, move in moves.items():
-            steps = [(time, move(angle)) for time, angle in _angles(clip)]
-            if clip == "head_y" and closing:
-                steps = [
-                    (time, some + closing(LOWERED * max(0, 2 * time - 1))) for time, some in steps
-                ]
-            _key(clips[clip], mesh, slot, name, steps)
+            _key(clips[clip], mesh, slot, name, [(time, move(at)) for time, at in _angles(clip)])
         if closing:
             steps = [(k / KEYS, closing(k / KEYS)) for k in range(KEYS + 1)]
             _key(clips["lids"], mesh, slot, name, steps)
@@ -322,6 +317,11 @@ def relief(
         for time, angle in _angles("head_x")
     ]
     clips["head_x"]["bones"]["head"] = {"rotate": lean}
+    if clips["lids"]["attachments"]["default"]:
+        # Through their control, because no lid goes further than closed.
+        clips["head_y"]["bones"][_aim("lids")[0]] = {
+            "translatey": [{}, {"time": 0.5}, {"time": 1, "value": -AIM * LOWERED}]
+        }
     for bone, root in hair.roots.items():
         for clip in ("head_x", "head_y"):
             ways = [

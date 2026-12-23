@@ -5,7 +5,7 @@ import math
 import numpy as np
 import pytest
 
-from partnerai.spine.hair import hang
+from partnerai.spine.hair import LOOSE, hang
 from partnerai.spine.head import Array, Face
 from partnerai.spine.mesh import Mesh, turning
 from partnerai.spine.relief import ANGLES
@@ -144,3 +144,5 @@ def test_hair_hangs_on_chains_and_the_roots_stay(face: Face) -> None:
             assert set(weights) == {1}, "the crown belongs to the head"
     held = hair.held["hair_front", "hair_front"]
     assert set(held) == set(hair.roots) and sum(held.values()).max() == pytest.approx(1)
+    first = [root for root in held if face.seat(hair.roots[root].at[None])[1][0] < 0]
+    assert first and all(held[root][v > LOOSE].max() < 1e-9 for root in first), "only the fringe"

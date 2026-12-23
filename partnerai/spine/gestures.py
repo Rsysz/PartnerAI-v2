@@ -17,7 +17,7 @@ from collections.abc import Callable, Iterable
 from itertools import pairwise
 from pathlib import Path
 
-from .book import BOOK, PALMS, REACH, Gesture, Key, Point, Target
+from .book import BOOK, BREATH, PALMS, REACH, Gesture, Key, Point, Target
 from .fingers import FINGERS, fingers
 from .mesh import pictures
 from .relief import AIM, has_face, height, relief
@@ -455,6 +455,7 @@ def gestures(skeleton: Document, unit: float, book: dict[str, Gesture] = BOOK) -
     if "alive" in made and "lids_aim" in bones:
         for name in ("eye_r", "eye_l", "brow_r", "brow_l"):
             idle.pop(name, None)
+        _breathe(idle)
     for part, angle in STAND.items():
         for key in idle.get(f"sleeve_{part}", {}).get("rotate", []):
             lower = angle * SIDES[part[0]]
@@ -462,6 +463,18 @@ def gestures(skeleton: Document, unit: float, book: dict[str, Gesture] = BOOK) -
             if isinstance(key.get("curve"), list):
                 key["curve"][1::2] = [round(n + lower, 4) for n in key["curve"][1::2]]
     return made
+
+
+def _breathe(idle: Document) -> None:
+    """rig-c lets her breathe at its own pace. Both have to breathe together."""
+    rows = [keys for tracks in idle.values() for keys in tracks.values()]
+    end = max((keys[-1].get("time", 0) for keys in rows), default=0)
+    if not end:
+        return
+    for key in (key for keys in rows for key in keys):
+        key["time"] = round(key.get("time", 0) * BREATH / end, 5)
+        if isinstance(key.get("curve"), list):
+            key["curve"][::2] = [round(n * BREATH / end, 5) for n in key["curve"][::2]]
 
 
 def _loop(points: list[Point]) -> list[Document]:

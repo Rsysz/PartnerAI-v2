@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 from PIL import Image
 
-from partnerai.spine.book import BOOK
+from partnerai.spine.book import BOOK, BREATH
 from partnerai.spine.eyes import Eye
 from partnerai.spine.gestures import LONGEST, Curve, enliven, finer, gestures
 from partnerai.spine.head import Face
@@ -219,6 +219,33 @@ def test_long_curves_become_short_ones_of_the_same_shape() -> None:
             t, y = (v**3 * start + 3 * v * v * u * np.array([x1, y1])
                     + 3 * v * u * u * np.array([x2, y2]) + u**3 * end)  # fmt: skip
             assert y == pytest.approx(whole.at(t)[0], abs=0.01)
+
+
+def test_idle_ends_as_it_begins() -> None:
+    for part, keys in BOOK["alive"].items():
+        curve = Curve(keys)
+        assert curve.keys[-1][0] == 20, part
+        assert curve.at(20)[0] == pytest.approx(curve.at(0)[0]), part
+        assert curve.at(20)[1] == pytest.approx(curve.at(0)[2]), part
+
+
+def test_the_rig_breathes_at_the_pace_of_the_book() -> None:
+    chest: Document = {"translatey": [
+        {"curve": [0.3, 0, 0.6, 9]}, {"time": 0.9, "value": 9, "curve": "stepped"}, {"time": 3.6}
+    ]}  # fmt: skip
+    skeleton: Document = {
+        "bones": [{"name": "head_aim"}, {"name": "lids_aim"}],
+        "slots": [],
+        "skins": [{"name": "default", "attachments": {}}],
+        "animations": {"idle": {"bones": {"chest_ctl": chest, "eye_r": {"scaley": [{}]}}}},
+    }
+    gestures(skeleton, 100, {"alive": {"lids": [(0, 0), (20, 0)]}})
+    assert skeleton["animations"]["idle"]["bones"].keys() == {"chest_ctl"}
+    keys = chest["translatey"]
+    assert [key["time"] for key in keys] == pytest.approx([0, BREATH / 4, BREATH])
+    assert keys[0]["curve"] == pytest.approx(
+        [0.3 / 3.6 * BREATH, 0, 0.6 / 3.6 * BREATH, 9], abs=1e-4
+    )
 
 
 def test_the_hip_turns_back_without_a_corner() -> None:

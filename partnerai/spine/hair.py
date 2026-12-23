@@ -25,7 +25,7 @@ LOOSE = 0.3
 """Hair beside the face hangs free from here on down, in half face widths below the eyes."""
 FRINGE = -1.0
 """The same for the fringe."""
-TEMPLE = (0.85, 1.05)
+TEMPLE = (0.55, 0.9)
 """Between these the fringe passes into the hair beside the face."""
 GAP = 0.6
 """Distance between two chains."""
@@ -44,11 +44,18 @@ class Spring:
     strength: float
     gravity: float
     damping: float
+    inertia: float
+    """The share of the way that it stays behind."""
 
 
-LOCK = (Spring(75, 150, 0.88), Spring(45, 90, 0.91), Spring(32, 70, 0.92))
-TIPS = (Spring(150, 80, 0.86), Spring(90, 60, 0.88))
-"""From the root down. The fringe is lighter."""
+BACK = (Spring(75, 150, 0.88, 0.5), Spring(45, 90, 0.91, 0.45), Spring(32, 70, 0.92, 0.4))
+LOCK = (Spring(75, 150, 0.88, 0.3), Spring(45, 90, 0.91, 0.28), Spring(32, 70, 0.92, 0.25))
+TIPS = (Spring(170, 80, 0.86, 0.2), Spring(130, 60, 0.88, 0.2))
+"""From the root down. Hair beside the face must not sweep across it, and the fringe hardly moves.
+In Brown Dust 2 the tips stay behind by 5 to 9 percent of the height of the face."""
+FAST = 110
+"""Pixels in a second. Hair does not notice what goes beyond, or it would fly when she shakes her
+head."""
 
 
 @dataclass(frozen=True)
@@ -95,8 +102,12 @@ def hang(
             continue
         seats = [face.seat(mesh.at) for mesh in some.values()]
         u, v = (np.concatenate([seat[i] for seat in seats]) for i in (0, 1))
-        sides = _chains(u, v, LOOSE, (-9, 9) if slot == "hair_back" else None)
-        fringe = [] if slot == "hair_back" else _chains(u, v, FRINGE, (-TEMPLE[0], TEMPLE[0]))
+        behind = slot == "hair_back"
+        sides = _chains(u, v, LOOSE, (-9, 9) if behind else None, BACK if behind else LOCK)
+        above = v < LOOSE
+        fringe = (
+            [] if behind else _chains(u[above], v[above], FRINGE, (-TEMPLE[0], TEMPLE[0]), TIPS)
+        )
         parent = _main(next(iter(some.values())))
         first = {}
         for chain in (*sides, *fringe):
@@ -108,7 +119,9 @@ def hang(
         for part, mesh in some.items():
             before |= {bone for weights in mesh.weights for bone in weights} - {parent}
             seat = face.seat(mesh.at)
-            beside = ease((np.abs(seat[0]) - TEMPLE[0]) / (TEMPLE[1] - TEMPLE[0]))
+            beside = np.maximum(
+                ease((np.abs(seat[0]) - TEMPLE[0]) / (TEMPLE[1] - TEMPLE[0])), ease(seat[1] / LOOSE)
+            )
             shares = _shares(sides, first, *seat, np.ones(len(beside)) if not fringe else beside)
             shares |= _shares(fringe, first, *seat, 1 - beside)
             held = np.sum(list(shares.values()), axis=0) if shares else np.zeros(len(beside))
@@ -140,11 +153,13 @@ def _main(mesh: Mesh) -> int:
     return max(total, key=lambda bone: total[bone])
 
 
-def _chains(u: Array, v: Array, top: float, among: tuple[float, float] | None) -> list[Chain]:
+def _chains(
+    u: Array, v: Array, top: float, among: tuple[float, float] | None, springs: tuple[Spring, ...]
+) -> list[Chain]:
     """Evenly across the hair that hangs below `top`, or one on each side of the face."""
     if among is None:
-        beside = _chains(u, v, top, (-9, -TEMPLE[1]))[:1]
-        return beside + _chains(u, v, top, (TEMPLE[1], 9))[-1:]
+        beside = _chains(u, v, top, (-9, -TEMPLE[1]), springs)[:1]
+        return beside + _chains(u, v, top, (TEMPLE[1], 9), springs)[-1:]
     low, high = among
     below = (v > top) & (u >= low) & (u <= high)
     if not below.any() or v[below].max() < top + SHORT:
@@ -152,7 +167,6 @@ def _chains(u: Array, v: Array, top: float, among: tuple[float, float] | None) -
     left, right = float(u[below].min()), float(u[below].max())
     count = max(1, round((right - left) / GAP))
     edges = np.linspace(left, right, count + 1)
-    springs = TIPS if top < 0 else LOCK
     found = []
     for a, b in pairwise(edges.tolist()):
         mine = v[below & (u >= a - 0.05) & (u <= b + 0.05)]
@@ -184,6 +198,7 @@ def _bones(
             {
                 "type": "physics", "name": f"{name}_{k}", "bone": f"{name}_{k}", "rotate": 1,
                 "strength": spring.strength, "gravity": spring.gravity, "damping": spring.damping,
+                "inertia": spring.inertia, "limit": FAST,
             }
         )  # fmt: skip
     return rules
