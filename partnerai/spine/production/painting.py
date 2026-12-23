@@ -113,7 +113,8 @@ class Painter:
         crop = base.crop((left, top, right, bottom))
         mask = mask.resize(crop.size, Image.Resampling.LANCZOS).filter(ImageFilter.MaxFilter(5))
         scene = f"portrait, close-up, face focus, front view, facing viewer, {words}"
-        texts = prompts(self._drawing, scene, costume)
+        positive, negative = prompts(self._drawing, scene, costume)
+        texts = positive, negative + NOT_ON_A_FACE
         face = keep_marks(self._portrait(crop, mask, texts, seed, denoise=0.6, steps=20), crop)
         base.paste(face, (left, top), mask.filter(ImageFilter.GaussianBlur(1.5)))
         return png(base)
@@ -198,6 +199,8 @@ HAND = (
     "wrist, bare hand, five fingers, anime illustration, detailed, soft shading, "
     "simple background, white background"
 )
+NOT_ON_A_FACE = ", stray hair, hair strand, hair over face, hair on cheek"
+"""Painted on the skin, it would move with the cheek and not with the hair."""
 NOT_A_HAND = (
     "worst quality, low quality, bad hands, bad anatomy, extra digits, fewer digits, "
     "missing finger, extra hands, multiple hands, face, head, person, text, watermark, sleeve, "
