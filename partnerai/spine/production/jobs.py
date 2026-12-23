@@ -41,6 +41,7 @@ class Garment(BaseModel):
     alias: str | None = None
     hem: str | None = None
     tint: str | None = None
+    worn_open: bool = False
 
     def is_another_try_of(self, other: "Garment | None") -> bool:
         return other is not None and (self.of, self.part) == (other.of, other.part)
@@ -132,15 +133,20 @@ class Queue:
         alias: str | None = None,
         hem: str | None = None,
         tint: str | None = None,
+        worn_open: bool = False,
     ) -> Path:
         if part not in dressing.PARTS:
             raise ValueError(f"只能選 {' 或 '.join(dressing.PARTS)}")
         dressing.check_length(part, hem, tint)
+        dressing.check_opening(part, worn_open)
         if alias is not None:
             if len(alias) > 20 or not NAME.fullmatch(alias):
                 raise ValueError("穿搭名稱只能用文字、數字、空格、逗號和減號，最長 20 個字")
             dressing.check_name(alias)
-        garment = Garment(of=person, part=part, avoid=avoid, alias=alias, hem=hem, tint=tint)
+        garment = Garment(
+            of=person, part=part, avoid=avoid, alias=alias, hem=hem, tint=tint,
+            worn_open=worn_open,
+        )  # fmt: skip
         return self._over(name, costume, garment)
 
     def face(self, person: str, feeling: str, words: str = "") -> Path:

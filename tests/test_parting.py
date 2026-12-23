@@ -1,7 +1,10 @@
+import json
+
 import cv2
 import numpy as np
 
-from partnerai.spine.production.parting import part
+from partnerai.spine.production.parting import give_the_rest_to_the_skirt, part
+from partnerai.spine.production.restore import on_whole_canvas, read_run
 
 NAVY, BLACK, BUTTON = (70, 48, 46), (42, 36, 38), (30, 40, 60)
 SIZE = (300, 240)
@@ -34,3 +37,26 @@ def test_a_dark_jacket_comes_off_a_dark_skirt():
     assert not found[235:].any()
     assert not found[box(180, 230, 112, 128)].any()
     assert found[SKIRT & ~JACKET].mean() < 0.1
+
+
+def test_every_pixel_keeps_an_owner(tmp_path):
+    height, width = SIZE
+    together = np.dstack([painted(), np.where(JACKET | SKIRT, 255, 0).astype(np.uint8)])
+    square = np.zeros((height, height, 4), np.uint8)
+    square[:, (height - width) // 2 : (height + width) // 2] = together
+    (tmp_path / "parts").mkdir()
+    whole = {"left": 0, "top": 0, "right": height, "bottom": height}
+    empty = {"left": 0, "top": 0, "right": 10, "bottom": 10}
+    for name, art in (("topwear", square), ("bottomwear", np.zeros((10, 10, 4), np.uint8))):
+        cv2.imencode(".png", art)[1].tofile(str(tmp_path / f"parts/{name}.png"))
+    layers = [{"name": "topwear", **whole}, {"name": "bottomwear", **empty}]
+    meta = {"width": height, "height": height, "layers": layers}
+    (tmp_path / "layers.json").write_text(json.dumps(meta), encoding="utf-8")
+    coat = JACKET & ~OPENING
+    give_the_rest_to_the_skirt(tmp_path, coat, (width, height))
+    run = read_run(tmp_path, (width, height))
+    top, bottom = (
+        on_whole_canvas(run[name], (width, height)) for name in ("topwear", "bottomwear")
+    )
+    assert np.array_equal(top > 40, coat)
+    assert np.array_equal(bottom > 40, (JACKET | SKIRT) & ~coat)

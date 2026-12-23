@@ -61,7 +61,7 @@ def _new(given: argparse.Namespace, _: Library, queue: Queue) -> None:
 def _dress(given: argparse.Namespace, _: Library, queue: Queue) -> None:
     queue.dress(
         given.person, given.name, given.part, given.costume, given.avoid, given.alias,
-        given.hem, given.tint,
+        given.hem, given.tint, given.worn_open,
     )  # fmt: skip
     print("排好了，接著執行 run。畫好四張以後請你挑一張")
 
@@ -338,6 +338,9 @@ def _parser() -> argparse.ArgumentParser:
         "--hem", choices=HEM_ON_THE_SHIN, help="裙子蓋到膝蓋、小腿或腳踝，沒寫就是原本的長度"
     )
     dress.add_argument("--tint", help="長裙的底色，例如 #a02030，沒寫就用她現在裙子的顏色")
+    dress.add_argument(
+        "--open", dest="worn_open", action="store_true", help="外套敞開穿，裡面露出她自己的上衣"
+    )
 
     face = commands.add_parser("face", help="替做好的角色多畫一種表情，或重畫一種")
     face.add_argument("person", help="做好的角色")

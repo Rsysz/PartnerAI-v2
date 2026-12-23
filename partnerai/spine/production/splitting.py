@@ -18,6 +18,7 @@ from . import accessories, closeup, depth, dressing, hands, portrait
 from .anatomy import arm_points, shoulder_discs
 from .jobs import HEAD_PICTURE, PAINTINGS_TO_CHOOSE_FROM, Garment, choose, load, wear
 from .layers import FACE_PARTS, face_mask, has_art
+from .opening import show_her_own_sweater_in_the_opening
 from .painting import POSE, Box, config, picture, png
 from .parting import take_her_skirt_out_of
 from .rigc import plan_from, tail
@@ -380,4 +381,7 @@ def put_on(work: Work) -> None:
     person = work.where.parent / garment.of
     if garment.part == "coat" and take_her_skirt_out_of(work.where, person):
         print("　外套和底下的裙子分開了")
+    if garment.worn_open:
+        show_her_own_sweater_in_the_opening(work.where, person)
+        print("　開口裡換成她自己的毛衣了")
     wear(person, work.where, garment.alias or garment.part, part=garment.part)

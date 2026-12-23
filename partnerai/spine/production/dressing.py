@@ -148,6 +148,11 @@ def check_length(part: str, hem: str | None, tint: str | None) -> None:
             raise ValueError(f"看不懂底色「{tint}」，請寫成 #a02030 這樣") from None
 
 
+def check_opening(part: str, worn_open: bool) -> None:
+    if worn_open and part != "coat":
+        raise ValueError("只有外套可以指定敞開")
+
+
 def wear(
     person: Path, garment: Path, alias: str, parts: Sequence[str] | None = None, *, part: str = ""
 ) -> None:

@@ -64,13 +64,13 @@ npm run character -- publish <版本>
 替做好的角色加一件可以穿脫的衣服，要多挑一次圖：
 
 ```powershell
-npm run character -- dress 毛衣短裙 西裝外套 coat "open dark purple blazer over an ivory turtleneck sweater, black pleated skirt"
+npm run character -- dress 毛衣短裙新版 西裝外套 coat "open dark purple blazer over an ivory turtleneck sweater, black pleated skirt" --open
 npm run character -- run
 npm run character -- pick 西裝外套 2
 npm run character -- run
 ```
 
-第一次 `run` 畫四張，合成 `choices.png` 請你挑。第二次把挑中的那件加到她身上，建出新版本。裙子把 `coat` 換成 `skirt`。
+第一次 `run` 畫四張，合成 `choices.png` 請你挑。第二次把挑中的那件加到她身上，建出新版本。裙子把 `coat` 換成 `skirt`。敞開穿的外套加上 `--open`，開口裡就會是她自己的上衣。扣起來的外套不要加。
 
 長裙要用 `--hem` 指定長度，寫在描述裡沒有用。選 `knee`、`calf` 或 `ankle`。底色預設是她現在裙子的顏色，要換顏色就加 `--tint`：
 

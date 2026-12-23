@@ -515,6 +515,15 @@ def test_a_length_that_makes_no_sense_is_refused(tmp_path, part, hem, tint, why)
     assert queue.jobs() == [person]
 
 
+def test_only_a_coat_can_be_worn_open(tmp_path):
+    queue = Queue(tmp_path)
+    person = queue.new("毛衣", "navy sweater", DRAWING, seed=10)
+    assert Studio(person).make()
+    with pytest.raises(ValueError, match="只有外套"):
+        queue.dress(person.name, "新衣", "skirt", "words", worn_open=True)
+    assert queue.jobs() == [person]
+
+
 def test_only_her_own_body_is_measured_again(tmp_path):
     queue = Queue(tmp_path)
     drawing = DRAWING.model_copy(update={"faces": {"happy": "smiling"}})
