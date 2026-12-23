@@ -5,7 +5,7 @@
   {"schema_version": 1, "type": "SourceGrants", "sources": [{"source_id": "activity", "kind": "activity", "label": "正在用的程式"}, {"source_id": "window:4917018:0", "kind": "window", "label": "npm run build"}]},
   {"schema_version": 1, "type": "Settings", "observe": true, "speak_first": true, "speak_aloud": true, "focus_until": "2026-12-22T11:00:00.000Z", "permissions": ["game.control"]},
   {"schema_version": 1, "type": "Sample", "observation_id": "o-17", "source_id": "window:4917018:0", "problem": "closed"},
-  {"schema_version": 1, "type": "RigAbilities", "version": "built-in", "animations": ["wave", "nod", "bow"], "emotions": [], "outfits": ["coat"], "worn": []},
+  {"schema_version": 1, "type": "RigAbilities", "version": "built-in", "animations": ["wave", "nod", "bow"], "emotions": [], "outfits": ["coat", "貓耳"], "worn": ["貓耳"]},
   {"schema_version": 1, "type": "Touched", "animation": "tilt"},
   {"schema_version": 1, "type": "Recording", "recording_id": "r-5", "audio": "AAABAP//"},
   {"schema_version": 1, "type": "PlaybackStatus", "turn_id": "t-17", "seq": 2, "state": "started"},

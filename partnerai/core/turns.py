@@ -354,7 +354,9 @@ class Turns:
     async def _dress(self, text: str) -> Clothes | None:
         """The same for clothes. None when the sentence has nothing to do with them."""
         rig = self._abilities()
-        if rig is None or not rig.outfits or not CLOTHES.search(text):
+        if rig is None or not rig.outfits:
+            return None
+        if not CLOTHES.search(text) and not any(name in text for name in rig.outfits):
             return None
         change = await self._speaker.dress(text, rig.outfits)
         return Clothes({name: name in rig.worn for name in rig.outfits}, change)

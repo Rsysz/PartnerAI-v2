@@ -505,12 +505,16 @@ def _piece(name: str) -> str:
 
 
 def _verb(name: str, on: bool) -> str:
+    if name not in OUTFITS:  # he named it himself, and it can be anything
+        return "換上" if on else "拿掉"
     if name in ON_THE_HEAD:
         return "戴上" if on else "拿下"
     return "穿上" if on else "脫下"
 
 
 def _state(name: str, on: bool) -> str:
+    if name not in OUTFITS:
+        return f"身上{'有' if on else '沒有'}{name}"
     verb = "戴" if name in ON_THE_HEAD else "穿"
     return (f"{verb}著" if on else f"沒{verb}") + _piece(name)
 

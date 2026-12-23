@@ -139,6 +139,7 @@ class Room:
         async def ring(reminder):
             raise AssertionError("nothing rings here")
 
+        self.abilities = RIG
         self.records = Records(
             "pc", self.notes, send=self.desk.sent.append, ask=ask, now=clock, new_id=new_id
         )
@@ -164,7 +165,7 @@ class Room:
             self.history,
             voice,
             records=self.records.live,
-            abilities=lambda: RIG,
+            abilities=lambda: self.abilities,
             send=self.send,
             changed=self.busy.append,
             speaking=self.speaking.append,
@@ -480,6 +481,15 @@ async def test_clothes_change_with_the_first_word_and_only_when_he_asks(room):
     assert second.clothes == Clothes({"coat": True, "accessories": False}, off)
     cues = [m for m in room.sent if m.type == "CharacterCue"]
     assert [cue.outfit for cue in cues] == [None, off]
+
+
+async def test_the_name_that_he_gave_to_clothes_is_enough(room):
+    room.abilities = RIG.model_copy(update={"outfits": ["貓耳"], "worn": []})
+    on = room.speaker.change = OutfitChange(name="貓耳", on=True)
+    for text in ("今天好冷", "貓耳呢"):
+        room.say(text)
+        await asyncio.sleep(3)
+    assert [talk.clothes for talk in room.speaker.talks] == [None, Clothes({"貓耳": False}, on)]
 
 
 async def test_a_missing_model_is_said_out_loud(room):

@@ -337,7 +337,7 @@
       "description": "One piece of clothing. Asking for what she already wears changes nothing.",
       "properties": {
         "name": {
-          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$",
+          "pattern": "^[^\\s<>:\"/\\\\|?*][^\\n\\r\\t<>:\"/\\\\|?*]{0,39}$",
           "type": "string"
         },
         "on": {

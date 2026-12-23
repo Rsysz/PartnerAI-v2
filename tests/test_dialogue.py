@@ -110,6 +110,8 @@ async def test_whether_she_shall_change_is_a_question_of_its_own(room):
     ]  # fmt: skip
     room.engine.answer = {"kind": "稱讚或發問", "change": "none"}
     assert await room.dialogue.dress("外套好看", ["coat"]) is None
+    room.engine.answer = {"kind": "要她換", "change": "換上貓耳"}  # a name of his own
+    assert await room.dialogue.dress("貓耳呢", ["貓耳"]) == OutfitChange(name="貓耳", on=True)
     await room.models.close()
 
 
