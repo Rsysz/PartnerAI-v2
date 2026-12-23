@@ -72,6 +72,14 @@ npm run character -- run
 
 第一次 `run` 畫四張，合成 `choices.png` 請你挑。第二次把挑中的那件加到她身上，建出新版本。裙子把 `coat` 換成 `skirt`。
 
+頭飾和耳環也一樣，把 `coat` 換成 `accessories`，只描述要戴的東西：
+
+```powershell
+npm run character -- dress 毛衣短裙 聖誕配件 accessories "red antlers headband, red ball earrings" --as 鹿角
+```
+
+`--as` 是她和選單使用的名稱，三種都能用。沒寫的時候，新的外套會取代舊的外套。同一個部位有好幾件時，穿上一件就會換下另一件。整套服裝寫在角色資料夾的 `extras/extras.json`，例如 `"costumes": {"聖誕裝": ["聖誕外套", "聖誕裙", "鹿角"]}`，再執行 `build`。
+
 | 其他指令 | 用途 |
 |---|---|
 | `list` | 每個角色做到哪裡，以及所有版本 |
