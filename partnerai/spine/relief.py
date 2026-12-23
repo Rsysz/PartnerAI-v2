@@ -37,6 +37,7 @@ EYE_CELL = 3
 DEPTH_BEND = 2
 CAMERA_DISTANCE = 8000
 SKULL_AHEAD_OF_NECK = 0.8
+WAIST_BENDS_OVER_HIP_TO_CHEST = 1.3
 HEAD_PARTS = (
     "hair_back", "ear", "face", "eyewhite", "mouth", "iris", "lash", "brow", "hair_front", "shine",
     "headwear", "earwear",
@@ -92,7 +93,8 @@ class Body:
         return move, 1 - side * np.sin(turn) / 2000
 
     def bend(self, at: Array, z: Array, pitch: float) -> tuple[Array, Array]:
-        soft, a = 90.0, math.radians(pitch) or 1e-6
+        soft = WAIST_BENDS_OVER_HIP_TO_CHEST * (self.chest[1] - self.hip[1])
+        a = math.radians(pitch) or 1e-6
         s = np.maximum(at[:, 1] - self.hip[1], 0)
         k = np.minimum(s, soft)
         angle = a * k / soft
