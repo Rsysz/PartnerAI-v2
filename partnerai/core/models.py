@@ -132,7 +132,7 @@ class Models:
         self._talked = -SOON.total_seconds()
         """When the user or a task last needed a model."""
         self._later: asyncio.TimerHandle | None = None
-        self._closed = False
+        self._closed = asyncio.Event()
         self.pressure: str | None = None
         for room in self._rooms:
             if room.engine.memory > budget:
@@ -203,8 +203,12 @@ class Models:
                 if self._idle(room) and now - room.used >= keep.total_seconds():
                     self._send_away(room)
 
+    async def until_closed(self) -> None:
+        """An outside borrower may still hold a lease when she quits."""
+        await self._closed.wait()
+
     async def close(self) -> None:
-        self._closed = True
+        self._closed.set()
         if self._later:
             self._later.cancel()
         for lease in list(self._waiting):
@@ -213,6 +217,7 @@ class Models:
         for task in loading:
             task.cancel()
         await asyncio.gather(*loading, *self._chores, return_exceptions=True)
+        await asyncio.sleep(0)  # let holders leave
         for room in self._rooms:
             if room.here:
                 await self._empty(room)
@@ -333,7 +338,7 @@ class Models:
     # ── One lease ──
 
     async def _enter(self, lease: Lease[object]) -> None:
-        if self._closed:
+        if self._closed.is_set():
             raise Unavailable("closed")
         if not self._rooms_for(lease):
             raise Unavailable(f"no_model:{lease.ability}")
@@ -375,6 +380,8 @@ class Models:
             room.used = asyncio.get_running_loop().time()
             if lease.priority <= Priority.TASK:
                 self._talked = room.used
+            if self._closed.is_set():
+                return
             if self.pressure and lease.priority >= Priority.OBSERVATION and self._idle(room):
                 self._send_away(room)
         self._dispatch()
@@ -405,7 +412,7 @@ class Models:
         finally:
             room.loading = None
             room.used = asyncio.get_running_loop().time()
-            if not self._closed:
+            if not self._closed.is_set():
                 self._dispatch()
 
     def _send_away(self, room: _Room) -> None:

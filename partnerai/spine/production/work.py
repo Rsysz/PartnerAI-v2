@@ -58,6 +58,7 @@ class Tools:
     comfy: str
     """Address of ComfyUI, which also runs See-through."""
     correct: Callable[..., None] = restore.correct
+    bun: str = "bun"
 
 
 class Work:
@@ -78,14 +79,15 @@ class Work:
         self.place = where.name
         """Which job and which step, for him."""
 
-    def save(self) -> None:
-        """If he ordered something else for this job meanwhile, that counts."""
-        found = load(self.where)
-        if found == self._known:
-            save(self.where, self.job)
-        else:
-            self.job = found
+    def changed(self) -> bool:
+        return load(self.where) != self._known
+
+    def save(self) -> bool:
+        """A different order needs fresh tools, including its own drawing description."""
+        if not save(self.where, self.job, self._known):
+            return False
         self._known = self.job.model_copy(deep=True)
+        return True
 
     def go_on(self) -> None:
         """Between two pictures it can stop without losing anything."""
@@ -95,7 +97,7 @@ class Work:
     def waits(self) -> None:
         """Until the graphics card is free."""
         self.tell(f"{self.place}，等顯示卡空出來")
-        if self.stop():
+        if self.stop() or self.changed():
             raise Stopped
 
     # ── rig-c ──
@@ -109,7 +111,7 @@ class Work:
         return self._bun(rigc.core(self.tools.rigc), words, 600)
 
     def _bun(self, program: Path, words: Sequence[object], limit: float) -> str:
-        return self.tools.run([rigc.bun(), "run", str(program), *map(str, words)], limit)
+        return self.tools.run([self.tools.bun, "run", str(program), *map(str, words)], limit)
 
     # ── Files ──
 

@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from .process import HIDDEN
-from .windows import end_with_us
+from .windows import end_all, end_with_us
 
 START_LIMIT = 180
 RENDER_LIMIT = 600
@@ -38,9 +38,14 @@ class Comfy:
 
     def __exit__(self, *_: object) -> None:
         if self._process:
+            end_all(self._job)
+            self._job = None
             self._process.kill()
             self._process.wait()
             self._process = None
+        else:
+            with suppress(OSError):
+                self.free()  # a server he started himself stays up
 
     def upload(self, picture: bytes, name: str) -> None:
         """Into the input folder, where `LoadImage` finds it. The same name replaces the old one."""
@@ -61,8 +66,9 @@ class Comfy:
             try:
                 self._go_on()
             except BaseException:
-                with suppress(OSError):
-                    self._post("/interrupt", {"prompt_id": job})
+                if not self._process:
+                    with suppress(OSError):
+                        self._post("/interrupt", {"prompt_id": job})
                 raise
             done = json.loads(self._call(f"/history/{job}")).get(job)
             if done:
@@ -94,10 +100,10 @@ class Comfy:
             stderr=subprocess.DEVNULL,
             creationflags=HIDDEN,
         )  # fmt: skip
-        if os.name == "nt":
-            self._job = end_with_us(self._process.pid)
         end = time.monotonic() + START_LIMIT
         try:
+            if os.name == "nt":
+                self._job = end_with_us(self._process.pid)
             while not self._answers():
                 self._go_on()
                 if self._process.poll() is not None or time.monotonic() > end:

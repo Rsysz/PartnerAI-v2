@@ -34,6 +34,10 @@ BUSY = "已經有人在做了，它會把排好的都做完"
 NAME = re.compile(r"\w[\w ,-]{0,69}")
 
 
+class Busy(ValueError):
+    """Another maker holds the queue."""
+
+
 class Garment(BaseModel):
     """Clothes painted over a finished person, to put on and take off."""
 
@@ -63,6 +67,9 @@ class Job(BaseModel):
     """The user has to pick one of the paintings first."""
     check: Literal["", "pass", "review"] = ""
     """`review`: the compiler found a gap so small that a person has to judge it."""
+    batch: str = ""
+    """One task may outlive several runs. Its report includes earlier results too."""
+    version: str = ""
 
     @property
     def steps(self) -> tuple[str, ...]:
@@ -70,14 +77,21 @@ class Job(BaseModel):
 
     def go_to(self, step: str) -> None:
         self.step, self.done, self.tries, self.error, self.failed = step, False, 0, "", ""
+        self.batch = self.version = ""
 
 
 def load(where: Path) -> Job:
     return Job.model_validate(read(where / "job.json"))
 
 
-def save(where: Path, job: Job) -> None:
-    write(where / "job.json", job.model_dump(mode="json"), sort=False)
+def save(where: Path, job: Job, expected: Job | None = None) -> bool:
+    """An order and a finished step can arrive together. Only the step may be superseded."""
+    with (where / ".order").open("wb") as lock:
+        msvcrt.locking(lock.fileno(), msvcrt.LK_LOCK, 1)
+        if expected is not None and load(where) != expected:
+            return False
+        write(where / "job.json", job.model_dump(mode="json"), sort=False)
+        return True
 
 
 class Queue:
@@ -92,7 +106,7 @@ class Queue:
             try:
                 msvcrt.locking(file.fileno(), msvcrt.LK_NBLCK, 1)
             except OSError:
-                raise ValueError(BUSY) from None
+                raise Busy(BUSY) from None
             yield
 
     def where(self, name: str) -> Path:
@@ -101,13 +115,17 @@ class Queue:
             raise ValueError(f"找不到「{name}」")
         return self.folder / name
 
-    def new(self, name: str, costume: str, drawing: Drawing, seed: int | None = None) -> Path:
+    def _create(self, name: str) -> Path:
         if not NAME.fullmatch(name):
             raise ValueError("名稱只能用文字、數字、空格、逗號和減號，最長 70 個字")
         where = self.folder / name
         if where.exists():
             raise ValueError(f"已經有「{name}」了，請換一個名稱")
         where.mkdir(parents=True)
+        return where
+
+    def new(self, name: str, costume: str, drawing: Drawing, seed: int | None = None) -> Path:
+        where = self._create(name)
         seed = int(time.time()) % 100000 if seed is None else seed
         save(where, Job(costume=costume, seed=seed, drawing=drawing))
         return where
@@ -127,8 +145,9 @@ class Queue:
             job.costume, job.seed, job.choose = costume, job.seed + CANDIDATES, False
             (where / "choices.png").unlink(missing_ok=True)
         else:
-            where = self.new(name, costume, base.drawing)
-            job = load(where)
+            # A maker already running must never see a half-written order as a person.
+            where = self._create(name)
+            job = Job(costume=costume, seed=int(time.time()) % 100000, drawing=base.drawing)
         job.garment = Garment(of=person, part=part, avoid=avoid)
         job.go_to("paint")
         save(where, job)

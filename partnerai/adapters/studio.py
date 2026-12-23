@@ -69,8 +69,10 @@ async def serve(loan: Loan, reader: asyncio.StreamReader, writer: asyncio.Stream
     except OSError:
         log.info("the program that makes characters is gone")
     finally:
-        await loan.free()
         writer.close()
+        await loan.free()
+        with suppress(OSError):
+            await writer.wait_closed()
 
 
 # ── The other side ──
@@ -86,25 +88,31 @@ class Borrowed:
 
     def take(self, go_on: Callable[[], None]) -> None:
         """Wait for it. `go_on` raises when the waiting shall end."""
-        while self._ask(WANT) != "go":
+        while (answer := self._ask()) != "go":
+            if answer == "give":  # granted and called back between two questions
+                self.give()
             go_on()
             time.sleep(ASK)
         self._mine = True
 
     def wanted(self) -> bool:
         """She needs it now. Only what holds the card can be in her way."""
-        return self._mine and self._ask(WANT) != "go"
+        return self._mine and self._ask() != "go"
 
     def give(self) -> None:
         self._mine = False
-        self._ask(FREE)
+        line, self._line = self._line, None
+        if line:
+            with suppress(OSError), line:
+                line.write(FREE + b"\n")
+                line.readline()
 
-    def _ask(self, word: bytes) -> str:
+    def _ask(self) -> str:
         for _ in range(2):  # the old line may be broken because she has started again
             try:
                 if self._line is None:
                     self._line = FileIO(self._name, "r+")
-                self._line.write(word + b"\n")
+                self._line.write(WANT + b"\n")
                 if answer := self._line.readline():
                     return answer.decode().strip()
             except FileNotFoundError:
@@ -128,10 +136,9 @@ class Studio:
 
     @contextmanager
     def open(self, go_on: Callable[[], None]) -> Iterator[None]:
-        self._card.take(go_on)
         try:
+            self._card.take(go_on)
             with self._comfy:
                 yield
         finally:
-            with suppress(OSError):
-                self._card.give()
+            self._card.give()

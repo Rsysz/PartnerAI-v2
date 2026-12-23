@@ -8,22 +8,24 @@ import os
 import signal
 import sys
 import threading
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
+from io import TextIOWrapper
 from pathlib import Path
 
 from ..adapters.comfy import Comfy
 from ..adapters.studio import Borrowed, Studio, door
+from ..adapters.workshop import BUSY_EXIT
 from ..app import Config
 from .build import read
 from .library import SHEET, Library
 from .motion import GESTURES
 from .production.dressing import PARTS
-from .production.jobs import PERSON, Job, Queue, load, state, wear
+from .production.jobs import PERSON, Busy, Queue, load, state, wear
 from .production.judging import Score, judge
 from .production.painting import Drawing, Painter
-from .production.pipeline import make
-from .production.rigc import Runner
+from .production.pipeline import run
+from .production.rigc import Runner, bun
 from .production.stops import Stopped
 from .production.work import Tools, Work
 from .review import CHANGES, ROOT, review
@@ -33,13 +35,16 @@ DRAWING = ROOT / "character/drawing.json"
 
 
 def main(words: list[str] | None = None) -> int:
+    for stream in (sys.stdout, sys.stderr):
+        if isinstance(stream, TextIOWrapper):
+            stream.reconfigure(encoding="utf-8")
     given = _parser().parse_args(words)
     library, queue = Library(given.data / "library"), Queue(given.data / "characters")
     try:
         COMMANDS[given.command](given, library, queue)
     except (ValueError, OSError) as err:
         print(f"沒有完成：{err}", file=sys.stderr)
-        return 1
+        return BUSY_EXIT if isinstance(err, Busy) else 1
     return 0
 
 
@@ -88,8 +93,7 @@ def _run(given: argparse.Namespace, library: Library, queue: Queue) -> None:
         _reported(library, queue, given.data, stopping)
         return
     with queue.alone():
-        for _ in _make(library, queue, given.data, stopping, _once(print)):
-            pass
+        _make(library, queue, given.data, stopping, _once(print))
     if stopping.is_set():
         print("停下來了，再執行一次 run 會從同一步接著做")
     else:
@@ -102,19 +106,19 @@ def _reported(library: Library, queue: Queue, data: Path, stopping: threading.Ev
     out, sys.stdout = sys.stdout, sys.stderr
 
     def say(**fields: object) -> None:
-        print(json.dumps(fields), file=out, flush=True)
+        print(json.dumps(fields, ensure_ascii=False), file=out, flush=True)
 
     def listen() -> None:
-        sys.stdin.read()
+        # A daemon holding the buffered reader's lock can hang Python on exit.
+        while os.read(sys.stdin.fileno(), 1024):
+            pass
         stopping.set()
 
     threading.Thread(target=listen, daemon=True).start()
     with queue.alone():
-        made: dict[str, dict[str, str]] = {}
-        for one in _make(library, queue, data, stopping, _once(lambda text: say(note=text))):
-            made[one["name"]] = one
+        made = _make(library, queue, data, stopping, _once(lambda text: say(note=text)))
         if not stopping.is_set():
-            say(made=list(made.values()))
+            say(made=made)
 
 
 def _once(say: Callable[[str], None]) -> Callable[[str], None]:
@@ -136,7 +140,7 @@ def _make(
     data: Path,
     stopping: threading.Event,
     tell: Callable[[str], None],
-) -> Iterator[dict[str, str]]:
+) -> list[dict[str, str]]:
     """What became of each job, as `Made` in partnerai/skills/making.py wants it."""
     config = Config.read(data)
     card = Borrowed(door(data))
@@ -149,10 +153,8 @@ def _make(
             raise Stopped
 
     comfy = Comfy(config.comfy, config.comfy_folder, go_on)
-    left: dict[Path, Job] = {}
-    # He may pick a painting or order something new while this runs.
-    while waiting := [where for where in queue.waiting() if load(where) != left.get(where)]:
-        where = waiting[0]
+
+    def start(where: Path) -> Work:
         tools = Tools(
             studio=Studio(card, comfy),
             artist=Painter(comfy, load(where).drawing),
@@ -160,22 +162,12 @@ def _make(
             run=Runner(where, stop, comfy.address),
             rigc=config.rigc,
             comfy=comfy.address,
+            bun=bun(),
         )
-        work = Work(where, tools, stopping.is_set, tell)
-        finished = make(work)
-        job = left[where] = load(where)
-        if stopping.is_set():
-            return
-        if finished and not job.garment:
-            try:
-                yield {"name": where.name, "state": "made", "version": _version(library, where)}
-            except (ValueError, OSError) as err:
-                print(f"{where.name}：沒有建成版本：{err}", file=sys.stderr)
-                yield {"name": where.name, "state": "stuck", "problem": str(err)[:300]}
-        elif job.choose:
-            yield {"name": where.name, "state": "choose"}
-        elif not finished:
-            yield {"name": where.name, "state": "stuck", "problem": job.error[:300]}
+        return Work(where, tools, stopping.is_set, tell)
+
+    batch = os.getenv("PARTNERAI_BATCH", "")
+    return run(queue, start, lambda where: _version(library, where), batch)
 
 
 def _judge(config: Config, go_on: Callable[[], None]) -> Callable[[Sequence[Path]], list[Score]]:
@@ -187,13 +179,21 @@ def _judge(config: Config, go_on: Callable[[], None]) -> Callable[[Sequence[Path
             raise ValueError("看臉需要視覺模型，請在 config.toml 填 vision_projector")
 
         async def ask(messages: list[Document], schema: Document) -> str:
-            go_on()
             return await model.write(messages, schema=schema, temperature=0, max_tokens=200)
 
-        await model.load()
-        try:
+        async def score() -> list[Score]:
+            await model.load()
             return await judge(paintings, ask)
+
+        scoring = asyncio.create_task(score())
+        try:
+            while not scoring.done():
+                go_on()
+                await asyncio.wait({scoring}, timeout=0.5)
+            return scoring.result()
         finally:
+            scoring.cancel()
+            await asyncio.gather(scoring, return_exceptions=True)
             await model.unload()
 
     return lambda paintings: asyncio.run(look(paintings))

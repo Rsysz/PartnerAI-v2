@@ -67,6 +67,6 @@ class Loan:
                 async with self._models.use(CARD, Priority.BACKGROUND, pausable=True) as lease:
                     self._wanted = lambda: lease.wanted
                     self._granted.set()
-                    await asyncio.Event().wait()
+                    await self._models.until_closed()
         finally:
             self._granted.clear()

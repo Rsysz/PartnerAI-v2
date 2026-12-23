@@ -5,6 +5,7 @@ from datetime import timedelta
 
 import pytest
 
+from partnerai.core.card import Card, Loan
 from partnerai.core.models import Ability, Models, Priority, Unavailable
 from tests.support import settle
 
@@ -111,6 +112,37 @@ async def test_a_long_job_gives_way_at_its_checkpoint_and_continues(clock):
     await bench.finish()
     assert bench.done == ["picture:draw", "hi:chat", "hi done", "picture done"]
     assert draw.log == ["load", "unload", "load", "unload"], "both do not fit into 12 GB"
+
+
+async def test_the_whole_card_is_lent_only_after_two_quiet_minutes(clock):
+    chat = Fake("chat", "chat")
+    models = Models([chat, Card(12000)], budget=12000, now=clock)
+    loan = Loan(models)
+    async with models.use(CHAT, USER):
+        pass
+    assert await loan.want() == "wait"
+    await asyncio.sleep(119)
+    assert chat.alive and await loan.want() == "wait"
+    await asyncio.sleep(2)  # one second to unload
+    assert not chat.alive and await loan.want() == "go"
+    with pytest.raises(Unavailable, match="yielding"):
+        async with models.use(CHAT, LOOK):
+            pytest.fail("a look interrupted the drawing")
+    assert await loan.want() == "go"
+    models.prepare(CHAT, USER)
+    await settle()
+    assert await loan.want() == "give" and not chat.alive
+    await loan.free()
+    await asyncio.sleep(11)
+    assert chat.alive and await loan.want() == "wait"
+    await models.close()
+
+
+async def test_quitting_ends_a_loan_even_while_the_card_is_out(clock):
+    models = Models([Card(12000)], budget=12000, now=clock)
+    loan = Loan(models)
+    assert await loan.want() == "go"
+    await models.close()
 
 
 async def test_the_least_recently_used_model_leaves_first(clock):

@@ -1,12 +1,13 @@
-"""C1 and C2 · Runs the steps of one job until it is finished or needs somebody."""
+"""C1 and C2 · Work through the queue until every job is finished or needs somebody."""
 
 import sys
 import time
 from collections.abc import Callable
 from contextlib import nullcontext
+from pathlib import Path
 
 from . import rigging, splitting
-from .jobs import CANDIDATES, TRIES
+from .jobs import CANDIDATES, TRIES, Job, Queue, load
 from .stops import Blocked, Stopped
 from .work import Work
 
@@ -44,11 +45,46 @@ SETTINGS = ("CONFIG_", "ASSEMBLE_ALT_")
 """What rig-c says when the settings are wrong. Another painting would not help."""
 
 
-def make(work: Work) -> bool:
+def run(
+    queue: Queue, start: Callable[[Path], Work], review: Callable[[Path], str], batch: str = ""
+) -> list[dict[str, str]]:
+    """Check the queue again after each job. He may have picked a picture or ordered more."""
+    made: dict[Path, Job] = {}
+    if batch:
+        for where in queue.jobs():
+            job = load(where)
+            if job.batch == batch and (job.done or job.choose or job.tries >= TRIES):
+                made[where] = job
+    while waiting := [w for w in queue.waiting() if load(w) != made.get(w)]:
+        where = waiting[0]
+        work = start(where)
+        work.job.batch = batch
+        make(work, review)
+        if work.stop():
+            return []
+        if not work.changed():
+            made[where] = work.job
+    return [_result(w.name, job) for w, job in made.items() if not (job.garment and job.done)]
+
+
+def _result(name: str, job: Job) -> dict[str, str]:
+    if job.done:
+        return {"name": name, "state": "made", "version": job.version}
+    if job.choose:
+        return {"name": name, "state": "choose"}
+    again = (
+        "先執行 npm run character -- retry，再叫我繼續做"
+        if job.tries >= TRIES
+        else "處理好再叫我繼續做"
+    )
+    return {"name": name, "state": "stuck", "problem": f"{job.error[:250]}。{again}"}
+
+
+def make(work: Work, review: Callable[[Path], str] | None = None) -> bool:
     """False when it stopped before the end. The job says why, and what to do is up to the user."""
     where = work.where
     while not (job := work.job).done:
-        if job.choose:
+        if job.choose or work.stop():
             return False
         step = job.step
         number = job.steps.index(step) + 1
@@ -56,11 +92,21 @@ def make(work: Work) -> bool:
         paints = step in PAINTS and (step != "faces" or bool(job.drawing.faces))
         try:
             with work.tools.studio.open(work.waits) if paints else nullcontext():
+                if work.stop() or work.changed():
+                    return False
                 work.tell(work.place)
                 began = time.monotonic()
                 STEPS[step](work)
+                # A shutdown while drawing the review must leave the person in the queue.
+                if step == "pack" and review and not work.changed():
+                    work.go_on()
+                    work.tell(f"{where.name}：建版本、畫姿勢")
+                    try:
+                        job.version = review(where)
+                    except (ValueError, OSError) as err:
+                        raise Blocked(f"沒有建成版本：{err}") from err
         except Stopped:
-            if work.stop():
+            if work.stop() or work.changed():
                 return False
             continue
         except Exception as err:
@@ -75,8 +121,7 @@ def make(work: Work) -> bool:
                 work.save()
                 return False
             job.tries, job.seed, job.step = job.tries + 1, job.seed + CANDIDATES, job.steps[0]
-            work.save()
-            if work.job.tries >= TRIES:
+            if not work.save() or job.tries >= TRIES:
                 return False
             continue
         print(f"{where.name}：{step} 好了，{time.monotonic() - began:.0f} 秒", flush=True)
@@ -84,5 +129,6 @@ def make(work: Work) -> bool:
         if not job.choose:
             job.done = number == len(job.steps)
             job.step = step if job.done else job.steps[number]
-        work.save()
+        if not work.save():
+            return False
     return True
