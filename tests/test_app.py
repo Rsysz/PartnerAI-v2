@@ -38,6 +38,7 @@ from partnerai.core.contracts import (
 )
 from partnerai.core.observing import Seen
 from partnerai.skills import CATALOG
+from partnerai.skills.making import Made
 from partnerai.skills.watching import Program
 from tests.support import Brain, Ears, Mouth, Player
 
@@ -101,6 +102,11 @@ class Desk:
         await asyncio.sleep(120)
         return program.ended(120_000_000_000, 0)
 
+    async def make(self, batch, tell):
+        tell("毛衣短裙：畫圖（1/11）")
+        await asyncio.sleep(3600)
+        return [Made(name="毛衣短裙", state="made", version="abcdef123456")]
+
     @asynccontextmanager
     async def running(self):
         """The program from its start to the moment the desktop hangs up."""
@@ -117,6 +123,7 @@ class Desk:
             self.screen, self.database, CHARACTER, SCRIPT, Shelf(self.folder / "lines", "v1"),
             [self.brain, self.mouth, self.ears], self,
             gpu_memory=1000, connect_game=game, programs=self,
+            workshop=self, lend_card=lambda models: asyncio.Event().wait(),
             phone=phone, polish=lambda text: text,
             linked=self.linked, now=self.clock, new_id=lambda: f"n-{next(self.numbers)}",
         )  # fmt: skip
@@ -281,6 +288,40 @@ async def test_stopping_a_game_leaves_the_newer_watch_alone(desk):
         await asyncio.sleep(3)
         assert desk.database.tasks.open() == []
         assert screen.of("Notice")[-1].text == "不再看著 npm build"
+
+
+async def test_he_asks_once_and_she_tells_him_where_to_look_before_approval(desk):
+    desk.brain.skill = "character.make"
+    async with desk.running() as screen:
+        desk.say("繼續做角色")
+        await asyncio.sleep(3)
+        (row,) = screen.of("Tasks")[-1].tasks
+        assert (row.title, row.note) == ("把排好的角色和衣服做完", "毛衣短裙：畫圖（1/11）")
+        assert not screen.of("ApprovalRequest")
+        await asyncio.sleep(3605)
+        assert screen.of("Tasks")[-1].tasks[0].state == "completed"
+        assert "data/library/reviews/abcdef123456" in screen.said[-1]
+        assert "approve abcdef123456" in screen.said[-1]
+        assert "publish abcdef123456" in screen.said[-1]
+
+
+@pytest.mark.parametrize("stop", ["先別做角色了", "不要做角色了"])
+async def test_he_can_pause_resume_and_stop_making_without_a_final_report(desk, stop):
+    desk.brain.skill = "character.make"
+    async with desk.running() as screen:
+        steps = [
+            ("把排好的角色做完", "running"),
+            ("暫停做角色", "paused"),
+            ("繼續做角色", "running"),
+            (stop, "cancelled"),
+        ]
+        for n, (words, state) in enumerate(steps):
+            desk.say(words, f"t-{n}")
+            await asyncio.sleep(4)
+            (row,) = screen.of("Tasks")[-1].tasks
+            assert row.state == state
+        await asyncio.sleep(3605)
+        assert not [turn for turn in screen.of("TurnOpened") if turn.source == "answer"]
 
 
 async def test_a_request_from_muse_asks_on_the_screen(desk):

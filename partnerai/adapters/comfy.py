@@ -8,11 +8,13 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from collections.abc import Callable
+from contextlib import suppress
 from pathlib import Path
 from typing import Any
 
 from .process import HIDDEN
-from .windows import end_with_us
+from .windows import end_all, end_with_us
 
 START_LIMIT = 180
 RENDER_LIMIT = 600
@@ -21,9 +23,11 @@ RENDER_LIMIT = 600
 class Comfy:
     """Uses a ComfyUI that already runs, or starts one that ends together with this program."""
 
-    def __init__(self, address: str, folder: Path) -> None:
+    def __init__(self, address: str, folder: Path, go_on: Callable[[], None]) -> None:
+        """`go_on` is called while it waits, and raises when it shall not wait any longer."""
         self.address = address.rstrip("/")
         self._folder = folder
+        self._go_on = go_on
         self._process: subprocess.Popen[bytes] | None = None
         self._job: object = None
 
@@ -34,9 +38,14 @@ class Comfy:
 
     def __exit__(self, *_: object) -> None:
         if self._process:
+            end_all(self._job)
+            self._job = None
             self._process.kill()
             self._process.wait()
             self._process = None
+        else:
+            with suppress(OSError):
+                self.free()  # a server he started himself stays up
 
     def upload(self, picture: bytes, name: str) -> None:
         """Into the input folder, where `LoadImage` finds it. The same name replaces the old one."""
@@ -54,6 +63,13 @@ class Comfy:
         job = json.loads(self._post("/prompt", {"prompt": workflow}))["prompt_id"]
         end = time.monotonic() + RENDER_LIMIT
         while time.monotonic() < end:
+            try:
+                self._go_on()
+            except BaseException:
+                if not self._process:
+                    with suppress(OSError):
+                        self._post("/interrupt", {"prompt_id": job})
+                raise
             done = json.loads(self._call(f"/history/{job}")).get(job)
             if done:
                 if done["status"]["status_str"] != "success":
@@ -84,14 +100,18 @@ class Comfy:
             stderr=subprocess.DEVNULL,
             creationflags=HIDDEN,
         )  # fmt: skip
-        if os.name == "nt":
-            self._job = end_with_us(self._process.pid)
         end = time.monotonic() + START_LIMIT
-        while not self._answers():
-            if self._process.poll() is not None or time.monotonic() > end:
-                self.__exit__()
-                raise ConnectionError(f"ComfyUI 開不起來：{self._folder}")
-            time.sleep(1)
+        try:
+            if os.name == "nt":
+                self._job = end_with_us(self._process.pid)
+            while not self._answers():
+                self._go_on()
+                if self._process.poll() is not None or time.monotonic() > end:
+                    raise ConnectionError(f"ComfyUI 開不起來：{self._folder}")
+                time.sleep(1)
+        except BaseException:
+            self.__exit__()
+            raise
 
     def _answers(self) -> bool:
         try:

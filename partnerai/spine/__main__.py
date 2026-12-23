@@ -3,25 +3,30 @@
 
 import argparse
 import asyncio
+import json
 import os
 import signal
 import sys
 import threading
 from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
+from io import TextIOWrapper
 from pathlib import Path
 
 from ..adapters.comfy import Comfy
+from ..adapters.studio import Borrowed, Studio, door
+from ..adapters.workshop import BUSY_EXIT
 from ..app import Config
 from .build import read
 from .library import SHEET, Library
 from .motion import GESTURES
 from .production.dressing import PARTS
-from .production.jobs import PERSON, Queue, load, state, wear
+from .production.jobs import PERSON, Busy, Queue, load, state, wear
 from .production.judging import Score, judge
 from .production.painting import Drawing, Painter
-from .production.pipeline import make
-from .production.rigc import Runner
+from .production.pipeline import run
+from .production.rigc import Runner, bun
+from .production.stops import Stopped
 from .production.work import Tools, Work
 from .review import CHANGES, ROOT, review
 from .validation import Document
@@ -30,13 +35,16 @@ DRAWING = ROOT / "character/drawing.json"
 
 
 def main(words: list[str] | None = None) -> int:
+    for stream in (sys.stdout, sys.stderr):
+        if isinstance(stream, TextIOWrapper):
+            stream.reconfigure(encoding="utf-8")
     given = _parser().parse_args(words)
     library, queue = Library(given.data / "library"), Queue(given.data / "characters")
     try:
         COMMANDS[given.command](given, library, queue)
     except (ValueError, OSError) as err:
         print(f"沒有完成：{err}", file=sys.stderr)
-        return 1
+        return BUSY_EXIT if isinstance(err, Busy) else 1
     return 0
 
 
@@ -79,32 +87,90 @@ def _retry(_: argparse.Namespace, __: Library, queue: Queue) -> None:
 
 def _run(given: argparse.Namespace, library: Library, queue: Queue) -> None:
     """Everything that waits. A finished person becomes a version with pictures to look at."""
-    config = Config.read(given.data)
     stopping = threading.Event()
     signal.signal(signal.SIGINT, lambda *_: stopping.set())
-    seen: set[Path] = set()
-    with Comfy(config.comfy, config.comfy_folder) as comfy:
-        while left := [where for where in queue.waiting() if where not in seen]:
-            where = left[0]
-            seen.add(where)
-            job = load(where)
-            tools = Tools(
-                artist=Painter(comfy, job.drawing),
-                judge=_judge(config),
-                run=Runner(where, stopping.is_set, comfy.address),
-                rigc=config.rigc,
-                comfy=comfy.address,
-            )
-            print(f"{where.name}：{state(job)}", flush=True)
-            if make(Work(where, tools, stopping.is_set)) and not job.garment:
-                _version(library, where)
-            if stopping.is_set():
-                print("停下來了，再執行一次 run 會從同一步接著做")
-                return
-    _list(given, library, queue)
+    if given.report:
+        _reported(library, queue, given.data, stopping)
+        return
+    with queue.alone():
+        _make(library, queue, given.data, stopping, _once(print))
+    if stopping.is_set():
+        print("停下來了，再執行一次 run 會從同一步接著做")
+    else:
+        _list(given, library, queue)
 
 
-def _judge(config: Config) -> Callable[[Sequence[Path]], list[Score]]:
+def _reported(library: Library, queue: Queue, data: Path, stopping: threading.Event) -> None:
+    """For the desktop companion, which starts this in the background: a JSON object per line.
+    She closes the input when it shall stop."""
+    out, sys.stdout = sys.stdout, sys.stderr
+
+    def say(**fields: object) -> None:
+        print(json.dumps(fields, ensure_ascii=False), file=out, flush=True)
+
+    def listen() -> None:
+        # A daemon holding the buffered reader's lock can hang Python on exit.
+        while os.read(sys.stdin.fileno(), 1024):
+            pass
+        stopping.set()
+
+    threading.Thread(target=listen, daemon=True).start()
+    with queue.alone():
+        made = _make(library, queue, data, stopping, _once(lambda text: say(note=text)))
+        if not stopping.is_set():
+            say(made=made)
+
+
+def _once(say: Callable[[str], None]) -> Callable[[str], None]:
+    """While it waits, the same thing comes again and again."""
+    last = ""
+
+    def tell(text: str) -> None:
+        nonlocal last
+        if text != last:
+            last = text
+            say(text)
+
+    return tell
+
+
+def _make(
+    library: Library,
+    queue: Queue,
+    data: Path,
+    stopping: threading.Event,
+    tell: Callable[[str], None],
+) -> list[dict[str, str]]:
+    """What became of each job, as `Made` in partnerai/skills/making.py wants it."""
+    config = Config.read(data)
+    card = Borrowed(door(data))
+
+    def stop() -> bool:
+        return stopping.is_set() or card.wanted()
+
+    def go_on() -> None:
+        if stop():
+            raise Stopped
+
+    comfy = Comfy(config.comfy, config.comfy_folder, go_on)
+
+    def start(where: Path) -> Work:
+        tools = Tools(
+            studio=Studio(card, comfy),
+            artist=Painter(comfy, load(where).drawing),
+            judge=_judge(config, go_on),
+            run=Runner(where, stop, comfy.address),
+            rigc=config.rigc,
+            comfy=comfy.address,
+            bun=bun(),
+        )
+        return Work(where, tools, stopping.is_set, tell)
+
+    batch = os.getenv("PARTNERAI_BATCH", "")
+    return run(queue, start, lambda where: _version(library, where), batch)
+
+
+def _judge(config: Config, go_on: Callable[[], None]) -> Callable[[Sequence[Path]], list[Score]]:
     """The model only stays loaded while it looks, because everything else here needs its room."""
 
     async def look(paintings: Sequence[Path]) -> list[Score]:
@@ -115,10 +181,19 @@ def _judge(config: Config) -> Callable[[Sequence[Path]], list[Score]]:
         async def ask(messages: list[Document], schema: Document) -> str:
             return await model.write(messages, schema=schema, temperature=0, max_tokens=200)
 
-        await model.load()
-        try:
+        async def score() -> list[Score]:
+            await model.load()
             return await judge(paintings, ask)
+
+        scoring = asyncio.create_task(score())
+        try:
+            while not scoring.done():
+                go_on()
+                await asyncio.wait({scoring}, timeout=0.5)
+            return scoring.result()
         finally:
+            scoring.cancel()
+            await asyncio.gather(scoring, return_exceptions=True)
             await model.unload()
 
     return lambda paintings: asyncio.run(look(paintings))
@@ -134,7 +209,7 @@ def _build(given: argparse.Namespace, library: Library, queue: Queue) -> None:
     _version(library, project, given.gesture)
 
 
-def _version(library: Library, project: Path, gestures: Sequence[str] = ()) -> None:
+def _version(library: Library, project: Path, gestures: Sequence[str] = ()) -> str:
     version = library.add(project, gestures)
     manifest, current = library.check(version), library.current
     print(f"{version[:12]} 建好了")
@@ -147,6 +222,7 @@ def _version(library: Library, project: Path, gestures: Sequence[str] = ()) -> N
         if lost := sorted(old - new):
             print(f"比使用中的版本少了：{'、'.join(lost)}")
     _pictures(library, version)
+    return version
 
 
 def _review(given: argparse.Namespace, library: Library, _: Queue) -> None:
@@ -246,7 +322,8 @@ def _parser() -> argparse.ArgumentParser:
     put_on.add_argument("outfit", help="這套衣服的名稱，例如 shoes")
     put_on.add_argument("parts", nargs="+", help="部位，例如 shoes legwear")
 
-    commands.add_parser("run", help="做完所有排好的工作，角色做好會自動建成版本並畫出所有姿勢")
+    run = commands.add_parser("run", help="做完所有排好的工作，角色做好會自動建成版本並畫出姿勢")
+    run.add_argument("--report", action="store_true", help=argparse.SUPPRESS)
     redo = commands.add_parser("redo", help="回到某一步重做")
     redo.add_argument("name")
     redo.add_argument("step", choices=[*PERSON, "wear"])

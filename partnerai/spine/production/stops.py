@@ -2,7 +2,8 @@
 
 
 class Stopped(Exception):
-    """The user returned. Start the unfinished step again next time."""
+    """The user ended it, or somebody else needs the graphics card. What is finished stays, and
+    the unfinished step begins again."""
 
 
 class Blocked(RuntimeError):

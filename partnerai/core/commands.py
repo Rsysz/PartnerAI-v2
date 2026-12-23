@@ -23,6 +23,7 @@ from .timers import Reminders
 log = logging.getLogger(__name__)
 
 REASONS = {
+    "already_making": "已經有人在做了，會把排好的角色和衣服都做完",
     "approval_expired": "等不到你同意，所以沒有做",
     "calendar_denied": "手機那邊沒有行事曆的權限",
     "cancelled": "已經取消",
@@ -35,6 +36,7 @@ REASONS = {
     "no_legal_move": "一直選不出能下的步，先停了",
     "no_program": "終端機裡沒看到正在跑的程式，也沒看到正在下載的檔案",
     "not_collected": "手機那邊一直沒有來收，這次沒辦成",
+    "nothing_to_make": "沒有排好的角色或衣服",
     "program_unavailable": "我看不到程式或下載的狀態",
     "time_limit": "花太久，先停了",
     "wrong_executor": "這件事不能在這裡做",
@@ -140,6 +142,8 @@ class Commands:
     def _steer(self, action: str, skill_id: str) -> str | None:
         """Only while something runs here. Otherwise the sentence is plain conversation."""
         mine = [t for t in self._journal.open() if t.executor == self._side]
+        if skill_id == "character.make" and action == "resume":
+            mine = [t for t in mine if t.state == "paused"]
         task = next((t for t in reversed(mine) if t.skill_id == skill_id), None)
         if task is None:
             return None
@@ -147,6 +151,8 @@ class Commands:
         self._runner.control(kind(requester=task.requester, task_id=task.task_id), self._side)
         if skill_id == "program.watch":
             return f"不再{task.note}" if task.note.startswith("看著") else "不看著了"
+        if skill_id == "character.make":
+            return {"pause": "暫停做角色", "resume": "繼續做角色", "cancel": "停止做角色"}[action]
         return {"pause": "遊戲暫停", "resume": "遊戲繼續", "cancel": "遊戲停止"}[action]
 
     # ── What the model decides ──

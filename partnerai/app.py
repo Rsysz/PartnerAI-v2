@@ -31,9 +31,12 @@ from .adapters.programs import WindowsPrograms, downloads
 from .adapters.relay import GitBoxes, Relay
 from .adapters.shelf import Shelf
 from .adapters.stdio import Desktop
+from .adapters.studio import door, lend
 from .adapters.tictactoe import TicTacToe
 from .adapters.windows import Windows, traditional, words_in
+from .adapters.workshop import Workshop
 from .core.approvals import Approvals, Device
+from .core.card import Card
 from .core.catalog import Fields
 from .core.commands import Commands
 from .core.contracts import (
@@ -84,6 +87,7 @@ from .core.turns import Turns
 from .skills import CATALOG
 from .skills.companion import SayInputs, SayWorker
 from .skills.game import PERMISSION, Game, GameWorker, Move, Outcome, Position
+from .skills.making import Maker, MakeWorker
 from .skills.watching import Programs, WatchWorker
 
 log = logging.getLogger(__name__)
@@ -211,6 +215,8 @@ class Agent:
         gpu_memory: int,
         connect_game: Callable[[], Awaitable[Game]],
         programs: Programs,
+        workshop: Maker,
+        lend_card: Callable[[Models], Awaitable[None]],
         phone: Callable[[str], Awaitable[bool]] | None,
         polish: Callable[[str], str],
         linked: bool,
@@ -222,6 +228,7 @@ class Agent:
         self._database = database
         self._view = view
         self._connect_game = connect_game
+        self._lend_card = lend_card
         self._linked = linked
         self._now = now
         zone = timezone(timedelta(hours=character.utc_offset))
@@ -245,7 +252,9 @@ class Agent:
         self._approvals = Approvals(now=now, new_id=new_id, device=self._device)
         # A record that may not leave yet is only shown here, never sent along with the question.
         self._sharing = Approvals(now=now, new_id=new_id, device=lambda: self._here)
-        self._models = Models(engines, budget=gpu_memory, now=now, changed=self._models_changed)
+        self._models = Models(
+            [*engines, Card(gpu_memory)], budget=gpu_memory, now=now, changed=self._models_changed
+        )
         self._status: Status = "idle"
         self._heard = False
         """Her voice can still be heard."""
@@ -268,6 +277,7 @@ class Agent:
                 "game.play": GameWorker(self._open_game, self._choose, self._act),
                 "companion.say": SayWorker(self._say_for_muse),
                 "program.watch": WatchWorker(programs),
+                "character.make": MakeWorker(workshop),
             },
             database.stores,
             ask=self._approvals.ask,
@@ -335,6 +345,7 @@ class Agent:
             ("主動說話", self._policy.run),
             ("觀察", self._observer.run),
             ("模型", self._models.run),
+            ("顯示卡出借", lambda: self._lend_card(self._models)),
             ("點擊台詞", self._quips.run),
             ("在場狀態", self._watch),
             *routes,
@@ -616,6 +627,8 @@ async def serve(config: Config, folder: Path, line: Desktop) -> None:
         gpu_memory=config.gpu_memory,
         connect_game=game,
         programs=WindowsPrograms(view, downloads, time.time_ns),
+        workshop=Workshop(HOME, folder),
+        lend_card=lambda models: lend(models, door(folder)),
         phone=Phone(folder / "phone.txt", character.nickname).send,
         polish=traditional,
         linked=bool(config.muse_device or config.relay),
