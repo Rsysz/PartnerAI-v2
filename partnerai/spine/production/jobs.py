@@ -18,7 +18,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict
 
 from ..build import read, write
-from . import accessories, dressing
+from . import accessories, dressing, hands
 from .painting import Drawing
 from .stops import Blocked
 
@@ -28,6 +28,7 @@ PERSON = (
 )  # fmt: skip
 GARMENT = ("paint", "full", "wear")
 ACCESSORIES = ("paint", "head", "wear")
+OTHERS = {"accessories": ACCESSORIES, "face": ACCESSORIES, "hand": ("paint", "wear")}
 TRIES = 3
 """How often a person is painted again with other seeds when no rig can be made from a painting."""
 CANDIDATES = 4
@@ -41,7 +42,7 @@ class Busy(ValueError):
 
 
 class Garment(BaseModel):
-    """Clothes painted over a finished person, to put on and take off."""
+    """Painted over a finished person: clothes to put on and take off, a face or a hand."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -70,6 +71,8 @@ class Job(BaseModel):
     """The user has to pick one of the paintings first."""
     check: Literal["", "pass", "review"] = ""
     """`review`: the compiler found a gap so small that a person has to judge it."""
+    checked: str = ""
+    """Her own body when rig-c last measured it. Faces and clothes do not change it."""
     batch: str = ""
     """One task may outlive several runs. Its report includes earlier results too."""
     version: str = ""
@@ -78,7 +81,7 @@ class Job(BaseModel):
     def steps(self) -> tuple[str, ...]:
         if not self.garment:
             return PERSON
-        return ACCESSORIES if self.garment.part == "accessories" else GARMENT
+        return OTHERS.get(self.garment.part, GARMENT)
 
     def go_to(self, step: str) -> None:
         self.step, self.done, self.tries, self.error, self.failed = step, False, 0, "", ""
@@ -145,15 +148,33 @@ class Queue:
         alias: str | None = None,
     ) -> Path:
         """Paint clothes for a finished person. The same name again gives four more paintings."""
-        base = load(self.where(person))
-        if base.garment or not base.done:
-            raise ValueError(f"「{person}」不是做好的角色")
         if part not in dressing.PARTS:
             raise ValueError(f"只能選 {' 或 '.join(dressing.PARTS)}")
         if alias is not None:
             if len(alias) > 20 or not NAME.fullmatch(alias):
                 raise ValueError("穿搭名稱只能用文字、數字、空格、逗號和減號，最長 20 個字")
             dressing.check_name(alias)
+        return self._over(person, name, part, costume, avoid, alias)
+
+    def face(self, person: str, feeling: str, words: str = "") -> Path:
+        """Four more faces for one feeling. She keeps the old one until he has picked."""
+        words = words or load(self.where(person)).drawing.faces.get(feeling, "")
+        if not words:
+            raise ValueError(f"「{person}」還沒有「{feeling}」，請用英文寫出那是什麼表情")
+        return self._over(person, f"{person} {feeling}", "face", words, "", feeling)
+
+    def hand(self, person: str, shape: str, words: str = "") -> Path:
+        """Four pictures of her hand in another shape."""
+        hands.view(self.where(person))
+        words = words or hands.SHAPES[shape]
+        return self._over(person, f"{person} {shape}", "hand", words, "", shape)
+
+    def _over(
+        self, person: str, name: str, part: str, costume: str, avoid: str, alias: str | None
+    ) -> Path:
+        base = load(self.where(person))
+        if base.garment or not base.done:
+            raise ValueError(f"「{person}」不是做好的角色")
         if (self.folder / name).exists():
             where = self.where(name)
             job = load(where)
@@ -229,16 +250,32 @@ def wear(
     """Only clothes that replace parts of the body need the layers corrected again."""
     job = load(person)
     # Another pick may already have put her back in the queue.
-    if part and not job.done and (job.error or job.step not in ("touchup", "pack")):
+    if part and not job.done and (job.error or job.step not in ("faces", "touchup", "pack")):
         raise Blocked(f"「{person.name}」還沒做完")
-    if part == "accessories":
-        accessories.wear(person, garment, alias)
+    if part in ("accessories", "hand"):
+        (hands if part == "hand" else accessories).wear(person, garment, alias)
         if job.done:
             job.go_to("pack")
+    elif part == "face":
+        _feel(person, garment, alias)
+        feelings = job.drawing.faces | {alias: load(garment).costume}
+        job.drawing = job.drawing.model_copy(update={"faces": feelings})
+        job.go_to("faces")
     else:
         dressing.wear(person, garment, alias, parts, part=part)
-        job.go_to("touchup")
+        job.go_to("faces" if job.step == "faces" and not job.done else "touchup")
     save(person, job)
+
+
+def _feel(person: Path, order: Path, feeling: str) -> None:
+    """The step `faces` takes a face that is painted and split as it is."""
+    face = person / "alt" / feeling
+    (face / "split").unlink(missing_ok=True)
+    face.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(order / "painting.png", face / "painting.png")
+    shutil.rmtree(face / "layers/head", ignore_errors=True)
+    shutil.copytree(order / "layers/head", face / "layers/head")
+    (face / "split").touch()
 
 
 def state(job: Job) -> str:

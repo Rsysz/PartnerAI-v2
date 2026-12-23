@@ -1,18 +1,17 @@
 """C1 and C2 · Paint around the head and give the pieces to the finished rig."""
 
-import hashlib
 from collections.abc import Iterator
-from contextlib import ExitStack
 from pathlib import Path
 
 import cv2
 import numpy as np
 from PIL import Image, ImageDraw
 
-from ..build import read, write
-from ..extras import EXTRAS, Extras, Piece
+from ..build import read
+from ..extras import Piece
 from . import restore
-from .painting import Box, Mask, png
+from .painting import Box, Mask
+from .pieces import exchange
 
 
 def crop(head: Box, size: restore.Size) -> tuple[int, int, int, int]:
@@ -101,25 +100,8 @@ def wear(person: Path, order: Path, alias: str) -> None:
     if not pieces:
         raise ValueError("See-through 沒拆出頭飾或耳環，請用 dress 再畫一次")
 
-    path = person / EXTRAS
-    path.parent.mkdir(exist_ok=True)
-    extras = Extras.model_validate(read(path, otherwise={"canvas": size, "pieces": []}))
-    old = {p.name for p in extras.pieces}
-    kept = [p for p in extras.pieces if p.shape or p.set != alias]
-    # Until the new file takes its place, the old one still needs all its pictures.
-    with ExitStack() as undo:
-        for slot, picture, at in pieces:
-            data = png(picture)
-            key = hashlib.sha256(alias.encode() + data).hexdigest()[:16]
-            name = f"{slot}_{key}"
-            if name not in old:
-                target = path.with_name(f"{name}.png")
-                undo.callback(target.unlink, missing_ok=True)
-                target.write_bytes(data)
-            piece = Piece(name=name, at=at, slot=slot, bone="head", over="hair_front", set=alias)
-            kept.append(piece)
-        updated = extras.model_copy(update={"pieces": kept})
-        write(path, updated.model_dump(mode="json", exclude_unset=True), sort=False)
-        undo.pop_all()
-    for name in old - {p.name for p in kept}:
-        path.with_name(f"{name}.png").unlink(missing_ok=True)
+    new = [
+        (Piece(name=slot, at=at, slot=slot, bone="head", over="hair_front", set=alias), picture)
+        for slot, picture, at in pieces
+    ]
+    exchange(person, size, lambda piece: not piece.shape and piece.set == alias, new)

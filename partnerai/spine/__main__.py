@@ -12,15 +12,18 @@ from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
 from io import TextIOWrapper
 from pathlib import Path
+from typing import get_args
 
 from ..adapters.comfy import Comfy
 from ..adapters.studio import Borrowed, Studio, door
 from ..adapters.workshop import BUSY_EXIT
 from ..app import Config
+from ..core.contracts import Emotion
 from .build import read
 from .library import SHEET, Library
 from .motion import GESTURES
 from .production.dressing import PARTS
+from .production.hands import SHAPES
 from .production.jobs import PERSON, Busy, Queue, load, state, wear
 from .production.judging import Score, judge
 from .production.painting import Drawing, Painter
@@ -62,6 +65,16 @@ def _new(given: argparse.Namespace, _: Library, queue: Queue) -> None:
 def _dress(given: argparse.Namespace, _: Library, queue: Queue) -> None:
     queue.dress(given.person, given.name, given.part, given.costume, given.avoid, given.alias)
     print("排好了，接著執行 run。畫好四張以後請你挑一張")
+
+
+def _face(given: argparse.Namespace, _: Library, queue: Queue) -> None:
+    where = queue.face(given.person, given.feeling, given.words)
+    print(f"排好了：{where.name}。執行 run 會畫四張，再用 pick 挑一張")
+
+
+def _hand(given: argparse.Namespace, _: Library, queue: Queue) -> None:
+    where = queue.hand(given.person, given.shape, given.words)
+    print(f"排好了：{where.name}。執行 run 會畫四張，再用 pick 挑一張")
 
 
 def _pick(given: argparse.Namespace, _: Library, queue: Queue) -> None:
@@ -275,6 +288,8 @@ def _list(_: argparse.Namespace, library: Library, queue: Queue) -> None:
 COMMANDS: dict[str, Callable[[argparse.Namespace, Library, Queue], None]] = {
     "new": _new,
     "dress": _dress,
+    "face": _face,
+    "hand": _hand,
     "pick": _pick,
     "wear": _wear,
     "run": _run,
@@ -312,6 +327,16 @@ def _parser() -> argparse.ArgumentParser:
     dress.add_argument("costume", help="用英文描述整身穿搭，配件只要描述頭飾和耳環")
     dress.add_argument("--avoid", default="", help="不要出現的東西")
     dress.add_argument("--as", dest="alias", help="選單上的名稱，最多 20 個字，同名會取代舊的")
+
+    face = commands.add_parser("face", help="替做好的角色多畫一種表情，或重畫一種")
+    face.add_argument("person", help="做好的角色")
+    face.add_argument("feeling", choices=get_args(Emotion), help="表情的名稱")
+    face.add_argument("words", nargs="?", default="", help="用英文描述，沒寫就用原本的描述")
+
+    hand = commands.add_parser("hand", help="替做好的角色畫另一種手勢，左右手一起")
+    hand.add_argument("person", help="做好的角色")
+    hand.add_argument("shape", choices=sorted(SHAPES), help="手勢的名稱")
+    hand.add_argument("words", nargs="?", default="", help="用英文描述，沒寫就用內建的描述")
 
     pick = commands.add_parser("pick", help="從畫好的四張圖挑一張")
     pick.add_argument("name")

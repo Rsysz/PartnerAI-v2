@@ -155,6 +155,12 @@ class Painter:
         with Image.open(io.BytesIO(self._canvas.render(flow))) as made:
             return made.convert("RGB").resize(crop.size, Image.Resampling.LANCZOS)
 
+    def hand(self, base: Image.Image, mask: Image.Image, words: str, seed: int) -> Image.Image:
+        """Without her body in the description, or the model paints all of her."""
+        _adult(words)
+        texts = HAND.format(words), NOT_A_HAND
+        return self._portrait(base, mask, texts, seed, denoise=1.0, steps=24)
+
     def garment(
         self, painting: Path, mask: Mask, part: str, costume: str, avoid: str, seed: int
     ) -> bytes:
@@ -178,14 +184,25 @@ class Painter:
             return png(blend(made.convert("RGB"), mask, base))
 
 
+HAND = (
+    "masterpiece, best quality, amazing quality, close-up, hand focus, 1 hand, {}, raised hand, "
+    "wrist, bare hand, five fingers, anime illustration, detailed, soft shading, "
+    "simple background, white background"
+)
+NOT_A_HAND = (
+    "worst quality, low quality, bad hands, bad anatomy, extra digits, fewer digits, "
+    "missing finger, extra hands, multiple hands, face, head, person, text, watermark, sleeve, "
+    "gloves, nail polish, jewelry, middle finger, back of hand, monochrome, sketch"
+)
+
+
 def dressed(costume: str) -> str:
     return f"{costume}, fully clothed, empty hands"
 
 
 def prompts(drawing: Drawing, scene: str, clothes: str) -> tuple[str, str]:
     """What to paint and what to avoid."""
-    if MINOR.search(f"{scene} {clothes} {drawing.who} {drawing.body}"):
-        raise ValueError("描述裡有未成年相關的字，不產生")
+    _adult(f"{scene} {clothes} {drawing.who} {drawing.body}")
     body, negative = drawing.body, NEGATIVE
     if EYES_SHUT.search(scene):  # otherwise the usual "open eyes" would win
         body = body.replace("open eyes, ", "")
@@ -197,6 +214,11 @@ def prompts(drawing: Drawing, scene: str, clothes: str) -> tuple[str, str]:
         drawing.who, drawing.trigger, scene, body, clothes,
     )  # fmt: skip
     return ", ".join(filter(None, parts)), f"{negative}, {AGE_LOCK}"
+
+
+def _adult(words: str) -> None:
+    if MINOR.search(words):
+        raise ValueError("描述裡有未成年相關的字，不產生")
 
 
 def blend(new: Image.Image, mask: Mask, base: Image.Image) -> Image.Image:

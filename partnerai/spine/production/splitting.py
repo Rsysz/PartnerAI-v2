@@ -12,11 +12,11 @@ from PIL import Image
 
 from ..build import read
 from ..validation import Document
-from . import accessories, dressing
+from . import accessories, dressing, hands
 from .anatomy import arm_points, shoulders
-from .jobs import CANDIDATES, choose, load, wear
+from .jobs import CANDIDATES, Garment, choose, load, wear
 from .layers import FACE_PARTS, face_mask, has_art
-from .painting import POSE, config
+from .painting import POSE, config, png
 from .rigc import plan_from, tail
 from .stops import Blocked
 from .tidy import only_clothes
@@ -29,17 +29,9 @@ def paint(work: Work) -> None:
     settings = config(job.drawing, job.costume, job.seed)
     if garment := job.garment:
         person = work.where.parent / garment.of
-        mask = dressing.region(person, garment.part)
-        base = person / "painting.png"
-        if garment.part == "accessories":
-            head = read(person / "config.json")["seethrough"]["head_box"]
-            box = accessories.crop(head, (mask.shape[1], mask.shape[0]))
+        draw, box = _over(work, person, garment)
+        if box:
             settings["seethrough"]["head_box"] = box
-            costume = load(person).costume
-            draw = partial(artist.accessories, base, mask, box, costume, job.costume, garment.avoid)
-        else:
-            box = None
-            draw = partial(artist.garment, base, mask, garment.part, job.costume, garment.avoid)
         shutil.copyfile(person / "pose.json", work.where / "pose.json")
         work.config = settings
         made = _candidates(work, draw)
@@ -57,6 +49,27 @@ def paint(work: Work) -> None:
     if not good:
         raise RuntimeError(f"臉都不合格：{'；'.join(score.why for score in scores)}")
     choose(work.where, job.seed + min(good, key=lambda i: (scores[i].rank, -scores[i].points)))
+
+
+def _over(
+    work: Work, person: Path, garment: Garment
+) -> tuple[Callable[[int], bytes], tuple[int, int, int, int] | None]:
+    """How to paint something over her, and the square around her head if only that matters."""
+    artist, base, words = work.tools.artist, person / "painting.png", work.job.costume
+    if garment.part == "hand":
+        close, area = hands.scene(person)
+        return lambda seed: png(hands.join(person, artist.hand(close, area, words, seed))), None
+    costume, settings = load(person).costume, read(person / "config.json")
+    if garment.part == "face":
+        box = tuple(settings["seethrough"]["head_box"])
+        skin = face_mask(person / "layers/head", settings["assemble"]["plan"])
+        return partial(artist.face, base, skin, box, costume, words), box
+    mask = dressing.region(person, garment.part)
+    if garment.part == "accessories":
+        size = (mask.shape[1], mask.shape[0])
+        box = accessories.crop(settings["seethrough"]["head_box"], size)
+        return partial(artist.accessories, base, mask, box, costume, words, garment.avoid), box
+    return partial(artist.garment, base, mask, garment.part, words, garment.avoid), None
 
 
 def _candidates(work: Work, paint: Callable[[int], bytes]) -> list[Path]:

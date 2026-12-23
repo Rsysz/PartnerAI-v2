@@ -131,7 +131,7 @@ class Studio:
         elif "--propose-plan" in command:
             return json.dumps({"plan": PLAN, "extend_below_crop": []})
         elif step == "assemble":
-            clean, rig = where / "layers/clean", where / "work/rig"
+            clean, rig = where / "layers/clean", where / command[-1] / "rig"
             (rig / "parts").mkdir(parents=True, exist_ok=True)
             parts = []
             for layer in read(clean / "layers.json")["layers"]:
@@ -143,7 +143,15 @@ class Studio:
             write(rig / "parts.json", info)
         elif step == "propose":
             write(where / "work/proposal.json", {"bones": [{"name": "hip", "at": [60, 76]}]})
+        elif step == "rig":
+            assert read(where / command[command.index("--parts") + 1] / "parts.json")["parts"]
+            (where / command[-1]).mkdir(parents=True)
+            for name in ("rig", "motion"):
+                write(where / command[-1] / f"{name}.json", {})
         elif step == "build":
+            if "--rig" in command:
+                self.commands[-1] = "skeleton"
+                assert (where / command[command.index("--motion") + 1]).is_file()
             if self.refusals:
                 self.refusals -= 1
                 return "FAIL bad seam"
@@ -409,6 +417,56 @@ def test_she_makes_the_person_again_with_the_skirt_he_picked(tmp_path):
         ("happy", ["face"]),
         ("skirt", ["bottomwear"]),
     ]
+
+
+def test_only_her_own_body_is_measured_again(tmp_path):
+    queue = Queue(tmp_path)
+    drawing = DRAWING.model_copy(update={"faces": {"happy": "smiling"}})
+    person = queue.new("毛衣", "navy sweater", drawing, seed=10)
+    studio = Studio(person)
+
+    def again(step):
+        queue.redo(person.name, step)
+        studio.commands.clear()
+        assert studio.make() and load(person).check == "pass"
+        return studio.commands[studio.commands.index("propose") + 1 :]
+
+    assert studio.make() and studio.commands[-2:] == ["build", "repack"]
+    shorter = ["assemble", "rig", "skeleton", "repack"]
+    assert again("faces")[-4:] == shorter
+    assert read(person / COMPILED / "skeleton.json")["assemble"]["alternates"]
+    config = read(person / "config.json")
+    write(person / "config.json", config | {"idle": {"breath": 2}})
+    assert again("faces")[-2:] == ["build", "repack"]
+    assert again("faces")[-4:] == shorter
+
+
+def test_he_picks_another_face_without_splitting_the_rest_again(tmp_path):
+    queue = Queue(tmp_path)
+    drawing = DRAWING.model_copy(update={"faces": {"happy": "smiling", "calm": "at ease"}})
+    person = queue.new("毛衣", "navy sweater", drawing, seed=10)
+    studio = Studio(person)
+    assert studio.make()
+    calm = (person / "alt/calm/painting.png").read_bytes()
+    with pytest.raises(ValueError, match="shy"):
+        queue.face(person.name, "shy")
+    for feeling, words, asked in (("happy", "", "smiling"), ("shy", "blushing", "blushing")):
+        where = queue.face(person.name, feeling, words)
+        artist = Studio(where)
+        assert not artist.make() and load(where).choose and load(where).costume == asked
+        assert picture(where / "choices.png").size == (4 * 840, 900)
+        queue.pick(where.name, 3)
+        studio.commands.clear()
+        assert artist.make() and studio.make()
+        assert artist.commands == ["inputs", "comfy"]
+        assert studio.commands[-4:] == ["assemble", "rig", "skeleton", "repack"]
+        assert "comfy" not in studio.commands
+        face = person / f"alt/{feeling}"
+        assert (face / "painting.png").read_bytes() == (where / "painting.png").read_bytes()
+        assert load(person).drawing.faces[feeling] == asked
+    assert (person / "alt/calm/painting.png").read_bytes() == calm
+    sets = read(person / PACKED / "skeleton.json")["assemble"]["alternates"]
+    assert [one["name"] for one in sets] == ["happy", "calm", "shy"]
 
 
 def test_a_bad_seam_repaints_but_retry_keeps_the_last_picture(tmp_path):

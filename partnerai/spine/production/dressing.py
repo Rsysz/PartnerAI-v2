@@ -16,6 +16,8 @@ from .painting import Mask
 
 CLOTHES = {"coat": ("topwear", "handwear_r", "handwear_l"), "skirt": ("bottomwear",)}
 PARTS = (*CLOTHES, "accessories")
+GREY = (96, 110, 120)
+"""Both light and dark edges show on it."""
 
 
 def region(person: Path, part: str) -> Mask:
@@ -88,7 +90,9 @@ def choices(paths: Sequence[Path], out: Path, box: tuple[int, int, int, int] | N
     pen = ImageDraw.Draw(sheet)
     for i, path in enumerate(paths):
         with Image.open(path) as image:
-            cell = image.resize((width, 840), Image.Resampling.LANCZOS, box=box)
+            whole = Image.new("RGB", image.size, GREY)
+            whole.paste(image, mask=image if image.mode == "RGBA" else None)
+            cell = whole.resize((width, 840), Image.Resampling.LANCZOS, box=box)
             sheet.paste(cell, (i * width, 60))
         pen.text(((i + 0.5) * width, 30), str(i + 1), font=font, fill="black", anchor="mm")
     sheet.save(out)
