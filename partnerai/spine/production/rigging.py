@@ -15,6 +15,8 @@ RIG = "work/rig"
 PAINTING = ("--source", "painting.png")
 LAYERS = (*PAINTING, "--full", "layers/clean")
 MADE_BY_RIGC = FILES[:3]
+PAGE = 4096
+"""Every graphics card takes a texture of this size. rig-c alone begins a second page at 2048."""
 
 
 def assemble(work: Work) -> None:
@@ -126,7 +128,10 @@ def pack(work: Work) -> None:
     work.fresh(PACKED.as_posix())
     said = work.pack(
         "repack", COMPILED.as_posix(), "--out", PACKED.as_posix(), "--padding", 8,
-        "--page-edges", "free", "--pack-shape", "polygon",
+        "--page-edges", "free", "--pack-shape", "polygon", "--page-size", PAGE,
     )  # fmt: skip
-    if not (work.where / PACKED / "skeleton.png").exists():
+    pages = list((work.where / PACKED).glob("*.png"))
+    if not pages:
         raise Blocked(f"貼圖重排失敗：{tail(said)}")
+    if len(pages) > 1:
+        raise Blocked("衣服和表情太多，一張貼圖放不下。要先從 config.json 的 alternates 拿掉幾套")

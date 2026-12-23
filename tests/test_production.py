@@ -56,6 +56,7 @@ class Studio:
         self.blocked = False
         self.notes = []
         self.commands = []
+        self.pages = 1
         self.after_picture = lambda: None
 
     def work(self):
@@ -155,6 +156,8 @@ class Studio:
             return "build: PASS"
         elif step == "repack":
             shutil.copytree(where / COMPILED, where / PACKED)
+            for page in range(2, self.pages + 1):
+                shutil.copyfile(where / "painting.png", where / PACKED / f"skeleton{page}.png")
         else:
             pytest.fail(f"unexpected command {command}")
         return ""
@@ -344,6 +347,16 @@ def test_she_says_when_there_is_nothing_to_wear(tmp_path, layers):
     (problem,) = run(queue, lambda w: artist.work(), review)
     assert problem["state"] == "stuck" and "沒拆出頭飾或耳環" in problem["problem"]
     assert load(person).done and not (person / EXTRAS).exists()
+
+
+def test_more_clothes_than_one_texture_holds_are_not_her_fault(tmp_path):
+    queue = Queue(tmp_path)
+    person = queue.new("毛衣", "navy sweater", DRAWING, seed=10)
+    studio = Studio(person)
+    studio.pages = 2
+    assert not studio.make()
+    job = load(person)
+    assert (job.step, job.tries) == ("pack", 0) and "一張貼圖放不下" in job.error
 
 
 def test_a_second_coat_has_its_own_name_and_the_old_order_still_works(tmp_path):
