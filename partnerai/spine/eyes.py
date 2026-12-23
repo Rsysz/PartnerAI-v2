@@ -1,13 +1,3 @@
-"""C2 · How her eyes close.
-
-The upper lashes come down as one line, the lower lid rises a little to meet them, and white and
-iris end up behind the lashes. The line they meet on is almost straight. If it follows the lower
-lid instead, a closed eye looks hollow. The crease above lies on the lid and not on its edge. It
-goes its own shorter way and gets flatter, as on the official figures.
-
-Units are those of `shape.py`, with y down.
-"""
-
 import numpy as np
 
 from .head import Array, ease
@@ -15,28 +5,17 @@ from .mesh import Mesh, Sheet
 from .shape import Frame
 
 STEP = 2
-"""The lines are measured in columns of this width."""
 OUTER, INNER = 0.6, 0.42
-"""Height of both corners of the closed eye, as shares of the way from the upper lid down."""
 SAG = 6
-"""How far its middle hangs below its corners."""
 CORNER = 46
-"""Beside the white the lids come to rest within this distance."""
 THIN = 0.36
-"""The band of lashes loses this share of its thickness, measured over its lower THICK."""
 THICK = 20
 CREASE = (34, 0.62, 9)
-"""The crease comes to rest near this height above the closed line, takes this share of its way
-there, and lies this much lower in all."""
 GAP = (10, 34)
-"""Between these distances above the edge of the lashes, bare skin parts them from the crease."""
 JOIN = (12, 38)
-"""Within this distance of the outer end of the white, crease and lashes become one again."""
 COVER = 9
-"""White and iris reach this far behind the lashes."""
 UNDER = 6.5
 CELL = 3
-"""Of the mesh of the lashes, in rig units."""
 
 
 class Eye:
@@ -68,7 +47,6 @@ class Eye:
         self._gap = self._bare(lash)
 
     def _bare(self, lash: Sheet) -> float:
-        """How far above the edge of the lashes there is least of them."""
         far = np.arange(*GAP)
         inside = np.abs(self.x) < self._outer - JOIN[1]
         x, edge = self.x[inside], self.edge[inside]
@@ -77,13 +55,10 @@ class Eye:
         return float(np.median(least))
 
     def _lines(self, x: Array) -> tuple[Array, Array, Array, Array]:
-        """Edge of the upper lashes, lower lid, line on which both meet, distance beside the eye."""
         edge, low, shut = (np.interp(x, self.x, line) for line in (self.edge, self.low, self.shut))
         return edge, low, shut, np.maximum(self.x[0] - x, x - self.x[-1])
 
     def lay(self, mesh: Mesh) -> Array:
-        """Lay the mesh of the lashes along the lid, with a cut below the crease. Returns how much
-        each point belongs to the crease."""
         frame = self.frame
         x, y = frame.seat(mesh.at)
         cell = CELL / frame.unit
@@ -99,7 +74,6 @@ class Eye:
         return np.concatenate([np.tile(on, above + 1), np.zeros((below + 1) * len(across))])
 
     def lashes(self, at: Array, crease: Array, much: float) -> Array:
-        """World displacement as the lids close from 0 to 1."""
         x, y = self.frame.seat(at)
         edge, low, shut, beside = self._lines(x)
         still = 1 - ease(beside / CORNER)
@@ -112,7 +86,6 @@ class Eye:
         return self.frame.out(0 * x, down)
 
     def ball(self, at: Array, much: float) -> Array:
-        """The same for white and iris. What the lids cover gathers behind their edges."""
         x, y = self.frame.seat(at)
         edge, low, shut, beside = self._lines(x)
         still = 1 - ease(beside / (CORNER / 2))
@@ -126,7 +99,6 @@ class Eye:
 
 
 def curve(line: Array) -> Array:
-    """The simple curve that a lid follows. Single lashes stick out of it."""
     x = np.linspace(-1, 1, len(line))
     known = np.isfinite(line)
     if known.sum() < 8:

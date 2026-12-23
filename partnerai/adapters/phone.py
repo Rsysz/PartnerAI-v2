@@ -1,5 +1,3 @@
-"""A short notice on the phone while the user is away (v1's night.py). Discord or ntfy."""
-
 import asyncio
 import json
 import logging
@@ -13,12 +11,10 @@ log = logging.getLogger(__name__)
 
 class Phone:
     def __init__(self, address: Path, name: str) -> None:
-        """`address` holds one https address. It works like a password, so nobody else sees it."""
         self._address = address
         self._name = name
 
     async def send(self, text: str) -> bool:
-        """False when it is not set up or did not work."""
         try:
             lines = self._address.read_text(encoding="utf-8-sig").split()
         except (OSError, ValueError):

@@ -1,17 +1,3 @@
-"""C2 · Turn key poses into Spine gestures for any outfit and character size.
-
-The player adds gestures to idle. The looping alive layer blinks, looks around and breathes.
-Each part lists seconds and values. Head, body and gaze axes run from -1 to 1, right and up
-positive. Lids go from open to closed. Head, chest and hip tilt left in degrees. Arms 0, 1 and 2
-lift upper arms, forearms and palms outward, with r0, l1 etc. for one side.
-Hands take a named reach or a target tuple, with None for rest. Shape keys select available
-hand pictures, with "" for open. Shortening a forearm makes it point toward the viewer.
-Fingers go from spread (-0.4) over open (0) to closed (1).
-Front lists the arms to draw in front, with "" to restore their order. Jump height, crouch,
-leg tuck, hip shift, chest lift, brow lift and the way of a foot to the right or off the ground
-are fractions of standing height.
-"""
-
 import math
 from collections.abc import Callable, Iterable
 from itertools import pairwise
@@ -26,24 +12,16 @@ from .shape import SKIN
 from .weights import Document, Placed, _place
 
 LATER = 0.045
-"""Seconds from one finger to the next."""
 DRAWN = {"peace", "point", "thumb", "ok"}
-"""Shapes that fingers cannot bend into. Without the picture there is no such gesture."""
 SWING = 0.4
-"""How much shorter the forearm looks on its way in front of her."""
 GLANCE = 0.2
 FLIP = 0.1
-"""Seconds. A shape shown for less than the first is left out, and turning takes twice this."""
 LONGEST = 0.16
-"""Seconds. A tenth of it is about one picture on the screen."""
-SIDES = {"r": -1, "l": 1}  # Sign of an outward turn.
+SIDES = {"r": -1, "l": 1}
 STAND = {"r0": -13, "l0": -12, "r1": -3, "l1": -5}
-"""Lower the arms at rest. They were spread for easier cutting in the source art."""
 
 
 class Curve:
-    """Cubic keys give time and value, optionally followed by incoming and outgoing speeds."""
-
     def __init__(self, keys: Iterable[Point | Key]) -> None:
         keys = sorted(keys, key=lambda key: key[0])
         t, v = [key[0] for key in keys], [key[1] for key in keys]
@@ -51,7 +29,6 @@ class Curve:
         self.keys: list[Key] = []
         for i, key in enumerate(keys):
             slope = 0.0
-            # Stop at ends and reversals. A harmonic mean avoids overshoot between them.
             if 0 < i < len(keys) - 1 and rate[i - 1] * rate[i] > 0:
                 a, b = t[i] - t[i - 1], t[i + 1] - t[i]
                 slope = 3 * (a + b) / ((2 * b + a) / rate[i - 1] + (b + 2 * a) / rate[i])
@@ -59,7 +36,6 @@ class Curve:
             self.keys.append((t[i], v[i], *speeds))
 
     def at(self, t: float) -> tuple[float, float, float]:
-        """Value and speeds just before and after t."""
         first, last = self.keys[0], self.keys[-1]
         if t <= first[0]:
             return first[1:] if t == first[0] else (first[1], 0.0, 0.0)
@@ -81,7 +57,6 @@ class Curve:
         return out
 
     def plus(self, other: "Curve") -> "Curve":
-        """The sum is cubic between successive keys so no sampling is needed."""
         out = Curve([])
         for t in sorted({key[0] for key in self.keys + other.keys}):
             x, a, b = self.at(t)
@@ -90,13 +65,11 @@ class Curve:
         return out
 
     def later(self, lag: float) -> "Curve":
-        """Everything between the first and the last key comes a little later."""
         end = self.keys[-1][0]
         soft = 4 * lag or 1
         return Curve([(t + lag * min(1, t / soft, (end - t) / soft), v) for t, v, *_ in self.keys])
 
     def json(self, base: float = 0.0) -> list[Document]:
-        """A single scalar track in Spine."""
         rows = []
         for i, (t, v, _, out) in enumerate(self.keys):
             row: Document = ({"time": round(t, 4)} if t else {}) | {"value": round(base + v, 4)}
@@ -111,8 +84,6 @@ class Curve:
 
 
 class Arm:
-    """Solve for a palm position on one side."""
-
     def __init__(
         self, side: str, bones: dict[str, Document], places: dict[str, Placed], unit: float
     ) -> None:
@@ -124,11 +95,9 @@ class Arm:
         half = 0.42 * bones[f"sleeve_{side}2"].get("length", 0)
         palm = wrist.x + c * half, wrist.y + s * half
         self.fore = math.dist((elbow.x, elbow.y), palm)
-        # Offset from the forearm bone to the centre of the palm.
         self.bent = math.degrees(math.atan2(palm[1] - elbow.y, palm[0] - elbow.x)) - elbow.degrees
 
     def reach(self, where: str | Target | None) -> tuple[float, float, float]:
-        """Upper and lower arm turns from rest, and how much the upper arm shortens."""
         if where is None:
             return 0.0, 0.0, 0.0
         bone, out, up, short, way = REACH[where] if isinstance(where, str) else where
@@ -145,10 +114,8 @@ class Arm:
         ex, ey = (upper * f(math.radians(first)) for f in (math.cos, math.sin))
         bend = math.degrees(math.atan2(y - ey, x - ex)) - self.bent - first
         bend = math.radians((bend + 180) % 360 - 180)
-        # Compensate for the skew from shortening the upper arm.
         bend = math.degrees(math.atan2(short * math.sin(bend), math.cos(bend)))
         rest = [STAND.get(f"{self.side}{i}", 0) * self.way for i in (0, 1)]
-        # With a low elbow the forearm comes up in front of the body, with a high one beside it.
         middle = 90 * self.way * (-1 if way == "low" else 1)
         bend -= self.turn[1] - self.turn[0] + rest[1] + middle
         return (
@@ -161,7 +128,6 @@ class Arm:
 def score(
     gesture: Gesture, bones: dict[str, Document], unit: float, places: dict[str, Placed]
 ) -> dict[str, dict[str, Curve]]:
-    """Build tracks for the bones present on this rig."""
     made: dict[str, dict[str, Curve]] = {}
 
     def add(bone: str, track: str, curve: Curve) -> None:
@@ -171,7 +137,6 @@ def score(
 
     legs = [name for name in ("leg_r0", "leg_r1", "leg_l0", "leg_l1") if name in bones]
     long = sum(bones[name].get("length", 0) for name in legs) / 2 or 1
-    # Shortening needs the elbow angle, so it comes last.
     for part, keys in sorted(gesture.items(), key=lambda item: item[0].startswith("short")):
         if part in ("front", "shape_r", "shape_l"):
             continue
@@ -205,8 +170,7 @@ def score(
         elif part == "air":
             add("root", "translatey", curve.times(unit))
         elif part in ("crouch", "tuck"):
-            # Knees bend forward. From the front the legs shorten without folding sideways.
-            if part == "crouch":  # Lower the body while keeping the feet planted.
+            if part == "crouch":
                 add("root", "translatey", curve.times(-unit))
             for foot in ("ankle_r_ik", "ankle_l_ik"):
                 add(foot, "translatey", curve.times(unit))
@@ -229,9 +193,6 @@ def score(
 
 
 def _swing(keys: list[tuple[float, str | Target | None]]) -> Curve | None:
-    """Between hanging down and a place in front of her the forearm points at the viewer for a
-    moment, and so the hand passes beside the hip and not low across the skirt."""
-
     def low(where: str | Target | None) -> bool:
         return where is not None and (REACH[where] if isinstance(where, str) else where)[4] == "low"
 
@@ -244,7 +205,6 @@ def _swing(keys: list[tuple[float, str | Target | None]]) -> Curve | None:
 
 
 def _short_way(turns: Iterable[float]) -> list[float]:
-    """From one pose to the next without going around the shoulder. At rest nothing is turned."""
     out = [0.0]
     for turn in turns:
         out.append(turn + 360 * round((out[-1] - turn) / 360) if turn else 0.0)
@@ -254,8 +214,6 @@ def _short_way(turns: Iterable[float]) -> list[float]:
 def _curl(
     add: Callable[[str, str, Curve], None], side: str, curve: Curve, places: dict[str, Placed]
 ) -> None:
-    """Bent fingers point toward the viewer and look shorter, and they move together. The little
-    finger leads and the thumb comes last."""
     for kind in FINGERS:
         if names := sorted(name for name in places if name.startswith(f"{kind}_{side}")):
             _bend(add, names, curve, places)
@@ -284,7 +242,6 @@ def _shorten(
     turn: Curve | None,
     unit: float,
 ) -> None:
-    """Shift back to cover the gap outside the elbow as its round end flattens."""
     if not forearm:
         return
     add(forearm["name"], "scalex", curve.times(-1))
@@ -300,13 +257,10 @@ def _shorten(
 
 
 def _shown(gesture: Gesture, side: str, rest: str, drawn: set[str]) -> list[tuple[float, str]]:
-    """What the hand shows from when on: "" is the open palm, and `rest` is what hangs down."""
-
     def facing(where: str | Target | None) -> str:
         return "" if isinstance(where, str) and where in PALMS else rest
 
     keys = gesture.get(f"hand_{side}") or gesture.get("hands") or [(0, None)]
-    # Halfway to the next place the hand is fastest, and there it turns.
     turns = [(0.0, facing(keys[0][1]))]
     turns += [(round((t + u) / 2, 3), facing(there)) for (t, _), (u, there) in pairwise(keys)]
     made = [(-1.0, "")] + [
@@ -317,7 +271,7 @@ def _shown(gesture: Gesture, side: str, rest: str, drawn: set[str]) -> list[tupl
     for time in sorted({t for t, _ in turns + made if t >= 0}):
         own, asked = (next(v for t, v in reversed(some) if t <= time) for some in (turns, made))
         now = "" if asked == "palm" else asked or own
-        if len(shown) > 1 and time - shown[-1][0] < GLANCE:  # nobody would see that one
+        if len(shown) > 1 and time - shown[-1][0] < GLANCE:
             time = shown.pop()[0]
         if not shown or now != shown[-1][1]:
             shown.append((time, now))
@@ -325,7 +279,6 @@ def _shown(gesture: Gesture, side: str, rest: str, drawn: set[str]) -> list[tupl
 
 
 def _flip(shown: list[tuple[float, str]], rest: str, end: float) -> Curve | None:
-    """From the palm to the back a hand turns around the forearm, so for a moment it is narrow."""
     turns = [t for (_, a), (t, b) in pairwise(shown) if rest and (a == rest) != (b == rest)]
     if not turns:
         return None
@@ -336,7 +289,6 @@ def _flip(shown: list[tuple[float, str]], rest: str, end: float) -> Curve | None
 
 
 def _other(hand: str, keys: list[tuple[float, str]], first: int) -> dict[str, Document]:
-    """Another picture over the hand, which cannot be seen meanwhile."""
     return {
         f"{hand}_shape": {
             "attachment": [
@@ -352,8 +304,6 @@ def _other(hand: str, keys: list[tuple[float, str]], first: int) -> dict[str, Do
 
 
 def _over_skirt(slots: list[Document]) -> None:
-    """Hanging arms belong in front of the legs and the skirt, still behind the top. Otherwise a
-    hand on its way to the body goes behind the skirt and jumps out."""
     names = [slot["name"] for slot in slots]
     if not {"bottomwear", "topwear"} <= set(names):
         return
@@ -366,7 +316,6 @@ def _over_skirt(slots: list[Document]) -> None:
 
 
 def _front(keys: list[tuple[float, str]], slots: list[str]) -> list[Document]:
-    """Bring hands and forearms forward. Keep shoulders behind the clothes."""
     rows = []
     for time, sides in keys:
         arms = [
@@ -385,18 +334,15 @@ def _front(keys: list[tuple[float, str]], slots: list[str]) -> list[Document]:
 
 
 def gestures(skeleton: Document, unit: float, book: dict[str, Gesture] = BOOK) -> list[str]:
-    """Add missing gestures in place on rigs with depth controls. Unit is standing height."""
     bones = {bone["name"]: bone for bone in skeleton["bones"]}
     if "head_aim" not in bones:
         return []
-    # Reaching toward the viewer shortens the upper arm. Keep forearm and hand intact.
     for name in ("sleeve_r1", "sleeve_r2", "sleeve_l1", "sleeve_l2"):
         if name in bones:
             bones[name]["inherit"] = "noScale"
     _over_skirt(skeleton["slots"])
     places = dict(zip(bones, _place(skeleton["bones"]), strict=True))
     hands = next(some for some in skeleton["skins"] if some["name"] == "default")["attachments"]
-    # What each hand shows at rest: its back once that is painted, else the open palm.
     rest = {
         side: "back" if f"back_hand_{side}" in hands.get(f"hand_{side}_shape", {}) else ""
         for side in SIDES
@@ -446,13 +392,11 @@ def gestures(skeleton: Document, unit: float, book: dict[str, Gesture] = BOOK) -
                 gesture["front"], [slot["name"] for slot in skeleton["slots"]]
             )
         made.append(name)
-    # A smaller weight shift keeps the tops of the thighs from separating.
     for track, much in (("translatex", 0.45), ("translatey", 0.35)):
         hip = clips.get("sway", {}).get("bones", {}).get("hip", {})
         if track in hip:
             hip[track] = _loop([(k.get("time", 0), much * k.get("value", 0)) for k in hip[track]])
     idle = clips.get("idle", {}).get("bones", {})
-    # Idle squashed the eyes at the same instant each loop. Let alive blink instead.
     if "alive" in made and "lids_aim" in bones:
         for name in ("eye_r", "eye_l", "brow_r", "brow_l"):
             idle.pop(name, None)
@@ -467,7 +411,6 @@ def gestures(skeleton: Document, unit: float, book: dict[str, Gesture] = BOOK) -
 
 
 def _breathe(idle: Document) -> None:
-    """rig-c lets her breathe at its own pace. Both have to breathe together."""
     rows = [keys for tracks in idle.values() for keys in tracks.values()]
     end = max((keys[-1].get("time", 0) for keys in rows), default=0)
     if not end:
@@ -479,7 +422,6 @@ def _breathe(idle: Document) -> None:
 
 
 def _loop(points: list[Point]) -> list[Document]:
-    """rig-c turns the hip back at sharp corners. The end also has to run into the start."""
     end = points[-1][0]
     before, after = ([(t + shift, v) for t, v in points] for shift in (-end, end))
     whole = Curve(before[:-1] + points + after[1:])
@@ -488,8 +430,6 @@ def _loop(points: list[Point]) -> list[Document]:
 
 
 def finer(clips: Document) -> None:
-    """The player draws every curve as ten straight lines. That shows in a long one, so it
-    becomes several short ones of exactly the same shape."""
     for clip in clips.values():
         for tracks in clip.get("bones", {}).values():
             for track, keys in tracks.items():
@@ -506,7 +446,6 @@ def _pieces(key: Document, after: Document, usual: float) -> list[Document]:
     points = [start, tuple(curve[:2]), tuple(curve[2:]), end]
     count, out = math.ceil((end[0] - start[0]) / LONGEST - 1e-6), []
     for left in range(count, 0, -1):
-        # De Casteljau: the first part of what is left, and then the rest.
         rows = [points]
         while len(rows[-1]) > 1:
             rows.append([
@@ -527,7 +466,6 @@ def enliven(
     bust: Document | None = None,
     sets: Document | None = None,
 ) -> list[str]:
-    """Add depth and gestures once to a freshly compiled skeleton and return the new gestures."""
     if not has_face(skeleton):
         return []
     art = pictures(atlas, picture)

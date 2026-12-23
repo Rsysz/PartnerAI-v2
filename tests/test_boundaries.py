@@ -1,5 +1,3 @@
-"""The dependency rule: core decides, adapters connect, only entry points wire them together."""
-
 import ast
 from graphlib import TopologicalSorter
 from pathlib import Path
@@ -24,7 +22,6 @@ def modules() -> dict[str, ast.Module]:
 
 
 def imports(name: str, tree: ast.Module, known: set[str]) -> set[str]:
-    """Absolute names of everything a module imports."""
     package = name if name in packages(known) else name.rpartition(".")[0]
     found = set()
     for node in ast.walk(tree):
@@ -71,6 +68,5 @@ def test_no_import_cycles():
     graph = {}
     for name, tree in trees.items():
         used = imports(name, tree, known) & known
-        # `from .core import x` names the package too, which only re-exports nothing here.
         graph[name] = {u for u in used if u != name and not name.startswith(u + ".")}
     TopologicalSorter(graph).prepare()

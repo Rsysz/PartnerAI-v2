@@ -1,9 +1,3 @@
-"""C1 · Which painting has the best face. The eyes decide, because they blink and look around.
-
-Each face is checked alone first. Then the good ones are compared side by side, because alone
-the model gives nearly all of them nine points.
-"""
-
 import base64
 import json
 from collections.abc import Awaitable, Callable, Sequence
@@ -18,12 +12,9 @@ from ..validation import Document
 from .painting import picture, png
 
 Ask = Callable[[list[Document], Document], Awaitable[str]]
-"""Messages and the schema of the answer, for a model that can see."""
 
 GOOD = 7
-"""Points out of ten that a face needs."""
 HEAD = 0.17
-"""Share of the height of a person that the head takes."""
 CHECK = """You check the face of an anime character illustration before it is cut into layers for a 2D rig.
 The face must work when animated: eyes blink, mouth opens. Judge strictly.
 Return JSON: front (face looks at the viewer, head not tilted or turned), eyes_open (both eyes open, irises visible),
@@ -53,7 +44,6 @@ class Score:
     points: int
     why: str
     rank: float = 0
-    """Among the good ones, smaller is better."""
 
 
 async def judge(paintings: Sequence[Path], ask: Ask) -> list[Score]:
@@ -66,8 +56,6 @@ async def judge(paintings: Sequence[Path], ask: Ask) -> list[Score]:
     left = [i for i, score in enumerate(scores) if score.good]
     if len(left) < 2:
         return scores
-    # The model prefers what stands first. So it compares them forwards and backwards, and the
-    # places are added. With equal sums the first comparison counts.
     total = dict.fromkeys(left, 0.0)
     for shown, extra in ((left, 0.1), (left[::-1], 0.0)):
         strips = eyes([paintings[i] for i in shown])
@@ -81,7 +69,6 @@ async def judge(paintings: Sequence[Path], ask: Ask) -> list[Score]:
 
 
 def face(painting: Path) -> Image.Image:
-    """The head as a large square. It is the top of everything that is not white."""
     image = picture(painting)
     ink = np.asarray(image).min(-1) < 235
     rows = np.flatnonzero(ink.any(1))
@@ -93,7 +80,6 @@ def face(painting: Path) -> Image.Image:
 
 
 def eyes(paintings: Sequence[Path]) -> Image.Image:
-    """A strip with the eyes of each painting, numbered from the top."""
     high = 270
     sheet = Image.new("RGB", (848, high * len(paintings)), "white")
     pen, font = ImageDraw.Draw(sheet), ImageFont.load_default(56)

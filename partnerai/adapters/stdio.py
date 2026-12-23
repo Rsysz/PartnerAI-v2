@@ -1,5 +1,3 @@
-"""The line to the desktop program: one JSON message per line on standard input and output."""
-
 import asyncio
 import logging
 import queue
@@ -15,8 +13,6 @@ log = logging.getLogger(__name__)
 
 
 class Desktop:
-    """Threads do the blocking reads and writes, so a slow desktop never stops the agent."""
-
     def __init__(self, source: BinaryIO, sink: BinaryIO) -> None:
         self._loop = asyncio.get_running_loop()
         self._lines: asyncio.Queue[bytes | None] = asyncio.Queue()
@@ -30,19 +26,17 @@ class Desktop:
         self._out.put(dump(message).encode() + b"\n")
 
     async def messages(self) -> AsyncIterator[FromDesktop]:
-        """Ends when the desktop is gone. An unreadable line is reported and skipped."""
         while (line := await self._lines.get()) is not None:
             if not line.strip():
                 continue
             try:
-                message, line = load(from_desktop, line), b""  # it may hold a picture
+                message, line = load(from_desktop, line), b""
                 yield message
                 del message
             except (ValidationError, ValueError) as err:
                 log.error("unreadable message from the desktop: %s", complaint(err))
 
     def close(self) -> None:
-        """Write what is left."""
         self._out.put(None)
         self._writer.join(timeout=5)
 
@@ -50,9 +44,9 @@ class Desktop:
         try:
             for line in source:
                 self._loop.call_soon_threadsafe(self._lines.put_nowait, line)
-                del line  # The next one may be hours away.
+                del line
             self._loop.call_soon_threadsafe(self._lines.put_nowait, None)
-        except (OSError, ValueError, RuntimeError):  # the pipe or the loop is already closed
+        except (OSError, ValueError, RuntimeError):
             pass
 
     def _write(self, sink: BinaryIO) -> None:

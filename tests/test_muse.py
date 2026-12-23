@@ -1,5 +1,3 @@
-"""MUSE's side: every call is a new program, and only the files stay."""
-
 import asyncio
 import json
 import re
@@ -31,8 +29,6 @@ from tests.test_routes import remote  # noqa: F401
 
 
 class Phone:
-    """The user's phone: the agent there calls the program again and again."""
-
     def __init__(self, clock, folder):
         self.clock, self.folder = clock, folder
         self.numbers = iter(range(1, 1000))
@@ -146,9 +142,8 @@ async def test_a_fact_crosses_only_after_the_user_agreed(sides, phone):
 
 
 async def test_a_to_do_is_brought_up_once_on_its_day(sides, phone, clock):
-    """On the day where he lives. For the clock of MUSE's computer it is still yesterday."""
     pc = sides[0]
-    evening = clock().replace(hour=15, minute=30)  # 23:30 where he lives
+    evening = clock().replace(hour=15, minute=30)
     await pc.end.records.add("todo", "面試", evening + timedelta(hours=9))
     await pc.end.records.add("todo", "買蛋糕")
     await asyncio.sleep((evening - clock()).total_seconds() % 86400)
@@ -178,22 +173,17 @@ async def test_the_next_call_still_knows_where_he_is(sides, phone, clock):
         assert muse.report()["user_at_pc"] is None
 
 
-# ── Both real programs ──
-
-
 def real_now() -> datetime:
     return datetime.now(UTC)
 
 
 @pytest.fixture
 def boxes(remote, tmp_path):  # noqa: F811
-    """The PC's way to the repository."""
     return GitBoxes(tmp_path / "pc.git", str(remote), "box-pc", "box-muse")
 
 
 @pytest.fixture
 def program(remote, tmp_path):  # noqa: F811
-    """`python -m partnerai.muse`, called by the agent on the phone."""
     folder = tmp_path / "phone"
     folder.mkdir()
     relay = f"relay = '{remote.as_posix()}'"
@@ -208,8 +198,6 @@ def program(remote, tmp_path):  # noqa: F811
 
 @asynccontextmanager
 async def listening(end, port=0, *, allowed=None, met=lambda: None, notice=lambda text: None):
-    """The PC's direct route, without Tailscale."""
-
     async def loopback():
         return "127.0.0.1"
 
@@ -230,7 +218,6 @@ async def listening(end, port=0, *, allowed=None, met=lambda: None, notice=lambd
 
 @pytest.mark.integration
 async def test_the_private_network_is_enough(program, tmp_path):
-    """Without a relay the PC's messages wait on the PC until MUSE's schedule comes by."""
     pc = Side("pc", real_now, tmp_path)
     day = CalendarInputs(start=real_now(), end=real_now() + timedelta(days=1))
     pc.end.requests.start("calendar.lookup", day)
@@ -252,7 +239,6 @@ async def test_the_private_network_is_enough(program, tmp_path):
 
 @pytest.mark.integration
 async def test_a_question_for_the_phone_comes_back_at_once(program, tmp_path):
-    """Nobody is at the PC, so the agent has to ask. It must not wait for its own answer."""
     desk = Desk(real_now, tmp_path)
     desk.seen = Seen("code.exe", "", timedelta(minutes=6), False)
     async with desk.running(), listening(desk.agent.end) as address:
@@ -319,8 +305,6 @@ async def test_a_game_from_the_phone_over_the_relay(boxes, program, tmp_path):
 
 
 class Mac:
-    """The always-on Mac. It answers like v1's gate.py and notes what it was asked."""
-
     def __init__(self, wake):
         self.asked, self._wake = [], wake
 
@@ -340,8 +324,6 @@ class Mac:
 @pytest.mark.integration
 @pytest.mark.parametrize("seen", ["ready", "awake"])
 async def test_the_mac_wakes_the_pc_and_the_game_runs_once(boxes, program, tmp_path, seen):
-    """The PC stays asleep the first time and comes up the second time. The Mac may look at
-    another port and only see that the PC is on. Then the address in the relay still counts."""
     pc = Side("pc", real_now, tmp_path)
     asleep = True
     with socket.socket() as probe:

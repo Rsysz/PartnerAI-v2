@@ -1,15 +1,3 @@
-"""C2 · Give flat artwork depth with Spine 4.3 slider constraints.
-
-Every point of the head goes where its depth takes it (`shape.py`). The body turns like an
-ellipse whose chest lies beyond the waist, and a coat sits a little farther forward than the
-top beneath it so the two shift apart. Subdivide rigid head rectangles and sparse meshes first
-so they can bend.
-
-Everything lives in the skeleton and works in any 4.3 player. Move head_aim to turn
-or nod, body_aim to twist or lean, gaze_aim to look around and lids_aim down to blink
-by lowering the upper lids instead of squashing the eyes (`eyes.py`).
-"""
-
 import math
 from collections.abc import Callable
 from functools import partial
@@ -40,35 +28,27 @@ ANGLES = {
     "gaze_y": (-0.03, 0.03),
     "lids": (0, 1),
 }
-"""Degrees, except gaze in half face widths and lids as a fraction closed. Beyond these angles
-the head would show parts that were never painted. Positive is right, and down."""
-AIM = 100  # Distance from the origin at full travel.
-KEYS = 8  # Fewer linear intervals make a turn look jerky.
-CELL = 16  # Head grid in rig units, roughly source pixels.
-FACE = 12  # The face needs a finer grid to keep the line of the jaw.
-FINE = 45  # Bisect longer body edges.
-TINY = 3  # Eye grid.
-BENT = 2  # Bisect edges of the head whose depth is this far from a straight line.
-FAR = 8000  # Camera distance. The head grows a little as a bow brings it closer.
+AIM = 100
+KEYS = 8
+CELL = 16
+FACE = 12
+FINE = 45
+TINY = 3
+BENT = 2
+FAR = 8000
 SKULL = 0.8
-"""Head offset in front of the neck in half face widths. It drops well below the shoulders."""
 HEAD = (
     "hair_back", "ear", "face", "eyewhite", "mouth", "iris", "lash", "brow", "hair_front", "shine",
     "headwear", "earwear",
 )  # fmt: skip
 TORSO = ("neck", "topwear", "bottomwear", "upperarm")
-"""Includes layers such as coat_topwear. Only the shoulder follows the torso on an upper arm."""
 EYES = ("eyewhite", "iris", "lash")
 SKINS = ("mouth", "brow", "ear")
 LEAN = -1.45
-"""Degrees that the head leans on a full turn. Exactly level it would look like a turntable."""
 LOWERED = 0.25
-"""How far the lids come down when she looks down. Otherwise she would seem to glare."""
 
 
 class Body:
-    """An elliptical torso with extra depth at the chest."""
-
     def __init__(
         self, hip: Array, chest: Array, apexes: list[Array], radius: float, outline: Array
     ) -> None:
@@ -76,8 +56,6 @@ class Body:
         self.rows, self.half = self.sides(outline)
 
     def sides(self, at: Array) -> tuple[int, Profile]:
-        """Smooth the half width from the body centreline across neighbouring heights."""
-
         low, high = int(at[:, 1].min()), int(at[:, 1].max()) + 1
         half = np.zeros(high - low, np.float32)
         np.maximum.at(
@@ -95,8 +73,6 @@ class Body:
         return low, np.maximum(cast(Profile, smooth)[:, 0], 20)
 
     def depth(self, at: Array, rows: int, half: Profile, lift: float = 0.0) -> Array:
-        """Distance from the torso axis, using the garment's own outline."""
-
         def wide(low: int, some: Profile) -> Array:
             return np.interp(at[:, 1], low + np.arange(len(some)), some)
 
@@ -108,7 +84,6 @@ class Body:
         return deep + lift * (1 - side**4)
 
     def twist(self, at: Array, z: Array, yaw: float) -> tuple[Array, Array]:
-        """Turn less below the waist and fully above the chest. The nearer arm grows."""
         rise = np.clip((at[:, 1] - self.hip[1]) / (self.chest[1] - self.hip[1]), 0, 1)
         turn = np.radians(yaw) * (0.3 + 0.7 * rise * rise * (3 - 2 * rise))
         move = np.zeros_like(at)
@@ -117,11 +92,8 @@ class Body:
         return move, 1 - side * np.sin(turn) / 2000
 
     def bend(self, at: Array, z: Array, pitch: float) -> tuple[Array, Array]:
-        """Bend at the hip. Higher points drop farther and grow as they approach the camera."""
-        # Zero pitch would give 0/0.
         soft, a = 90.0, math.radians(pitch) or 1e-6
         s = np.maximum(at[:, 1] - self.hip[1], 0)
-        # Bend gradually at the waist and keep the rest straight.
         k = np.minimum(s, soft)
         angle = a * k / soft
         up = soft / a * np.sin(angle) + (s - k) * math.cos(a)
@@ -135,7 +107,6 @@ class Body:
 
 
 def _angles(name: str) -> list[tuple[float, float]]:
-    """Time and angle with the setup pose at the middle key."""
     low, high = ANGLES[name]
     half = KEYS // 2
     return [
@@ -162,7 +133,6 @@ def _meshes(
     places: list[Placed],
     art: dict[str, Mask],
 ) -> tuple[dict[Part, Mesh], dict[Part, Sheet]]:
-    """Everything on the head and the torso, with its artwork."""
     meshes: dict[Part, Mesh] = {}
     sheets: dict[Part, Sheet] = {}
     for slot, some in skin.items():
@@ -178,7 +148,6 @@ def _meshes(
 def _divide(
     meshes: dict[Part, Mesh], face: Face, shape: Shape, eyes: dict[Part, Eye]
 ) -> dict[Part, Array]:
-    """Make everything fine enough to bend. Returns where lashes belong to the crease above them."""
     creases = {}
     for (slot, name), mesh in meshes.items():
         head, eye = _family(slot, HEAD), eyes.get((slot, name))
@@ -198,14 +167,11 @@ def _divide(
 
 
 def _bent(shape: Shape, family: str, a: Array, b: Array) -> NDArray[np.bool_]:
-    """Where the middle of an edge lies much deeper or higher than its ends say. There a thin
-    lock would get waves as she turns."""
     ends, middle = (shape.depth(family, *shape.frame.seat(at)) for at in (np.r_[a, b], (a + b) / 2))
     return np.asarray(np.abs(ends.reshape(2, -1).mean(0) - middle) > BENT)
 
 
 def has_face(skeleton: Document) -> bool:
-    """Depth and gestures need a head, eyes and a body to work with."""
     names = {bone["name"] for bone in skeleton["bones"]}
     slots = {slot["name"] for slot in skeleton.get("slots", [])}
     return {"head", "chest", "hip", "eye_r", "eye_l"} <= names and {"face", "topwear"} <= slots
@@ -217,8 +183,6 @@ def relief(
     bust: Document | None = None,
     charts: dict[str, Mask] | None = None,
 ) -> None:
-    """Add depth controls and replace head regions in place, on a rig with a face. `charts` are
-    the measured depths of the head, if she has them."""
     names = [bone["name"] for bone in skeleton["bones"]]
     index = {name: i for i, name in enumerate(names)}
     slots = {slot["name"]: slot for slot in skeleton.get("slots", [])}
@@ -257,7 +221,6 @@ def relief(
     }
 
     def carried(root: Root, clip: str, angle: float) -> Array:
-        """The way of a chain of hair."""
         x, y = shape.frame.seat(root.at[None])
         more = DRIVE * math.sin(math.radians(angle)) if clip == "head_x" else 0
         way: Array = shape.move(root.slot, x, y, *_way(clip, angle))[0]
@@ -266,7 +229,6 @@ def relief(
     def turned(
         clip: str, family: str, seat: tuple[Array, Array], held: dict[str, Array], angle: float
     ) -> Array:
-        """The way of the drawing, without what the hair on it already does."""
         way = shape.move(family, *seat, *_way(clip, angle))
         for root, share in held.items():
             way = way - share[:, None] * carried(hair.roots[root], clip, angle)
@@ -277,7 +239,7 @@ def relief(
         moves: dict[str, Callable[[float], Array]] = {}
         if family:
             x, y = shape.frame.seat(mesh.at)
-            if family == "earwear":  # it hangs from the ear and keeps its form
+            if family == "earwear":
                 x, y = (np.full(len(x), some[mesh.at[:, 1].argmax()]) for some in (x, y))
             z = shape.depth(family, x, y)
             held = hair.held.get((slot, name), {})
@@ -293,7 +255,7 @@ def relief(
             share = joints.held(mesh.weights)
             for clip, way in (("body_x", body.twist), ("body_y", body.bend)):
                 moves[clip] = partial(_rest, way, mesh.at, z, joints, share, much)
-            z = z + 0.6 * mesh.at[:, 1]  # as in a bow, so the chest covers the waist
+            z = z + 0.6 * mesh.at[:, 1]
         mesh.near(z)
         skin[slot][name] = mesh.json()
         closing = _closing(eyes.get((slot, name)), mesh.at, creases.get((slot, name)))
@@ -318,7 +280,6 @@ def relief(
     ]
     clips["head_x"]["bones"]["head"] = {"rotate": lean}
     if clips["lids"]["attachments"]["default"]:
-        # Through their control, because no lid goes further than closed.
         clips["head_y"]["bones"][_aim("lids")[0]] = {
             "translatey": [{}, {"time": 0.5}, {"time": 1, "value": -AIM * LOWERED}]
         }
@@ -338,7 +299,6 @@ def relief(
 
 
 def _way(clip: str, angle: float) -> tuple[float, float]:
-    """Degrees to the right and upwards."""
     return (angle, 0.0) if clip == "head_x" else (0.0, -angle)
 
 
@@ -351,7 +311,6 @@ def _closing(eye: Eye | None, at: Array, crease: Array | None) -> Callable[[floa
 
 
 def _ears_back(slots: list[Document]) -> None:
-    """An ear in front of the cheek would cover the face as she turns that way."""
     names = [slot["name"] for slot in slots]
     face = names.index("face")
     late = [s for s in slots[face:] if s["name"] in ("ear_r", "ear_l")]
@@ -362,7 +321,6 @@ def _ears_back(slots: list[Document]) -> None:
 
 
 def _controls(skeleton: Document, root: str, clips: dict[str, Document]) -> None:
-    """Connect each active clip to a control bone through a slider."""
     clips = {
         name: clip
         for name, clip in clips.items()
@@ -372,7 +330,6 @@ def _controls(skeleton: Document, root: str, clips: dict[str, Document]) -> None
     skeleton["bones"] += [
         {"name": name, "parent": root} for name in dict.fromkeys(_aim(clip)[0] for clip in clips)
     ]
-    # Run before IK and physics so limbs and hair follow the turned body.
     skeleton["constraints"] = [
         {
             "type": "slider",
@@ -391,7 +348,6 @@ def _controls(skeleton: Document, root: str, clips: dict[str, Document]) -> None
 
 
 def _aim(clip: str) -> tuple[str, str, float, float]:
-    """Control bone, axis, time at rest and time per full stroke. Positive y runs backward."""
     if clip == "lids":
         return "lids_aim", "y", 0, -1
     return f"{clip[:-2]}_aim", clip[-1], 0.5, 0.5 if clip[-1] == "x" else -0.5
@@ -400,7 +356,6 @@ def _aim(clip: str) -> tuple[str, str, float, float]:
 def _key(
     clip: Document, mesh: Mesh, slot: str, name: str, moves: list[tuple[float, Array]]
 ) -> None:
-    """Write displacements as a deform track, skipping stationary attachments."""
     keys = []
     for time, move in moves:
         flat = np.round(mesh.deform(move), 2).ravel()
@@ -413,8 +368,6 @@ def _key(
 
 
 def _eyes(frame: Frame, sheets: dict[Part, Sheet]) -> dict[Part, Eye]:
-    """The eye that each picture of white, iris and lashes belongs to. Eyes drawn closed lack
-    whites and need no blink."""
     found = {}
     for (slot, name), white in sheets.items():
         if _family(slot, HEAD) != "eyewhite" or white.solid.sum() < 60:
@@ -442,19 +395,15 @@ def _rest(
     much: float | Array,
     angle: float,
 ) -> Array:
-    """Subtract movement already supplied by the bones."""
     return (way(at, z, angle)[0] - held @ way(joints.at, joints.deep, angle)[0]) * much
 
 
 def _cap(at: Array, joint: Array) -> Array:
-    """Blend into the shoulder above the joint and leave the arm rigid below it."""
     x: Array = np.clip((at[:, 1] - joint[1]) / max(0.8 * (at[:, 1].max() - joint[1]), 1), 0, 1)
     return (x * x * (3 - 2 * x))[:, None]
 
 
 class Joints:
-    """Bones that move and scale with the torso. Depth is measured forward from its axis."""
-
     NAMES = ("chest", "neck", "head", "sleeve_r0", "sleeve_l0")
 
     def __init__(self, bones: list[Document], places: list[Placed], deep: dict[str, float]) -> None:
@@ -462,7 +411,6 @@ class Joints:
         self.names = [name for name in self.NAMES if name in index]
         self.at = np.array([xy(places[index[name]]) for name in self.names])
         self.deep = np.array([deep.get(name, 0.0) for name in self.names])
-        # Each bone follows its nearest moving ancestor.
         self.holder: list[int | None] = []
         for bone in bones:
             name, above = bone["name"], bone.get("parent")
@@ -477,7 +425,6 @@ class Joints:
         )
 
     def held(self, weights: list[Weights]) -> Array:
-        """Share of each vertex carried by each moving joint."""
         out = np.zeros((len(weights), len(self.names)))
         for i, some in enumerate(weights):
             for bone, w in some.items():
@@ -486,7 +433,6 @@ class Joints:
         return out
 
     def keys(self, clip: str, way: Motion) -> Document:
-        """Use parent-relative motion. Meshes handle torso scale, bones scale the head and arms."""
         rows: dict[str, dict[str, list[Document]]] = {
             name: {"translate": [], "scale": []} for name in self.names
         }
@@ -513,7 +459,6 @@ class Joints:
 
 
 def height(skeleton: Document) -> float:
-    """Standing height between the extremes of the worn artwork."""
     index = {bone["name"]: i for i, bone in enumerate(skeleton["bones"])}
     skin = next(some for some in skeleton["skins"] if some["name"] == "default")["attachments"]
     places = _place(skeleton["bones"])

@@ -1,5 +1,3 @@
-"""C2 · Compiler checks and the child process that runs rig-c."""
-
 import os
 import sys
 from pathlib import Path
@@ -31,9 +29,9 @@ def test_a_hairline_seam_while_shifting_weight_still_passes() -> None:
         "build: stopped at check; 1 bar(s) not met, so no loop was encoded and no artifact "
         "is reported"
     )
-    assert slight(seam.format(21))  # A 3 by 12 px outline along the slit.
-    assert not slight(seam.format(513))  # A large patch of thigh shows past the hem.
-    assert not slight(seam.format(21).replace('"sway"', '"idle"'))  # No gap at rest.
+    assert slight(seam.format(21))
+    assert not slight(seam.format(513))
+    assert not slight(seam.format(21).replace('"sway"', '"idle"'))
     assert not slight(seam.format(21) + "\n[check]   FAIL  CHECK_TIP_OVER_ROOT: x")
 
 

@@ -1,5 +1,3 @@
-"""P1 to P3: the agent decides when to look, reads only what is granted, and may stay quiet."""
-
 import asyncio
 from datetime import timedelta
 
@@ -30,8 +28,6 @@ def seen(app="code.exe", title="home.py", idle=0.0, full=False) -> Seen:
 
 
 class Model:
-    """Plans and judgements in advance. `None` means that no model is loaded."""
-
     def __init__(self, plans=(), judgements=()):
         self.plans, self.judgements = list(plans), list(judgements)
         self.offered, self.judged = [], []
@@ -101,9 +97,6 @@ class World:
         await asyncio.gather(work, return_exceptions=True)
 
 
-# ── P1 and the loop ──
-
-
 async def test_the_model_chooses_source_and_time_without_any_event(clock):
     model = Model([(BUILD.source_id, 30 * SECOND), (BUILD.source_id, 45 * SECOND)])
     world = World(clock, model, SCREEN, BUILD)
@@ -138,10 +131,10 @@ async def test_work_that_was_seen_running_is_news_when_it_ends(clock):
 @pytest.mark.parametrize(
     ("states", "news"),
     [
-        ([DONE, DONE], []),  # it ended before anybody looked
+        ([DONE, DONE], []),
         ([RUNNING, DONE, DONE, DONE], ["seen.done"]),
-        ([RUNNING, None, FAILED], ["seen.failed"]),  # no model in between
-        ([RUNNING, RUNNING, PLAIN, DONE], []),  # he already looked at something else
+        ([RUNNING, None, FAILED], ["seen.failed"]),
+        ([RUNNING, RUNNING, PLAIN, DONE], []),
         ([RUNNING, DONE, RUNNING, FAILED], ["seen.done", "seen.failed"]),
         ([PLAIN, PLAIN], []),
     ],
@@ -202,9 +195,6 @@ async def test_an_event_wakes_the_plan_early_but_only_for_a_granted_source(clock
     assert world.asked() == ["activity"], "a burst causes one read"
     work.cancel()
     await asyncio.gather(work, return_exceptions=True)
-
-
-# ── P2 ──
 
 
 async def test_revoking_before_the_timer_means_no_read(clock):
@@ -293,16 +283,11 @@ async def test_a_failing_model_does_not_end_the_loop(clock):
     assert len(world.requests) == 2
 
 
-# ── P3 · v1's watch.py cases ──
-
-
 class Day:
-    """Feeds one look per minute, like the fixed plan does."""
-
     def __init__(self, clock):
         self.rules = ActivityRules("Jack")
         self.at = clock.start.replace(hour=12)
-        self.step(seen())  # the first program after a start
+        self.step(seen())
 
     def step(self, look, after=MINUTE):
         self.at += after

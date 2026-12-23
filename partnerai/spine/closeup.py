@@ -1,9 +1,3 @@
-"""C2 · Shows the head at the size it was painted in.
-
-rig-c knows her head only as the small copy in the figure. Its parts hang on the bones as plain
-pictures, so each one is replaced by the large one from `close/` at the same place.
-"""
-
 from pathlib import Path
 
 from PIL import Image
@@ -16,12 +10,8 @@ from .weights import Document, _place
 FOLDER = Path("close")
 INDEX = FOLDER / "close.json"
 CLOSE = 1280
-"""Pixels of the square around the head."""
 SHINE = "shine"
-"""This layer adds its light to what lies below it."""
 CHARTS = "shape"
-"""The slot of the pictures with her depth. It never shows them. Their place in the skeleton tells
-everybody which part of the head they describe."""
 
 
 class Piece(BaseModel):
@@ -38,15 +28,11 @@ class Closeup(BaseModel):
 
     side: int
     box: tuple[int, int, int, int]
-    """The square in the painting."""
     pieces: list[Piece]
-    """From back to front."""
     square: tuple[float, float, float] | None = None
-    """Middle and side of the pictures of her depth, in pixels of the large picture."""
 
 
 def files(project: Path) -> list[Path]:
-    """All that is used, relative to the project."""
     if not (project / INDEX).is_file():
         return []
     close = _read(project)
@@ -55,7 +41,6 @@ def files(project: Path) -> list[Path]:
 
 
 def add(project: Path, skeleton: Document, stage: Path) -> None:
-    """Changes the skeleton and the texture in `stage`."""
     if not (project / INDEX).is_file():
         return
     close = _read(project)
@@ -70,7 +55,6 @@ def add(project: Path, skeleton: Document, stage: Path) -> None:
     for piece in close.pieces:
         names = [slot["name"] for slot in slots]
         if piece.slot not in names:
-            # rig-c leaves out what is tiny in the figure, like a brow behind the fringe.
             blend = {"blend": "additive"} if piece.slot == SHINE else {}
             slot = {"name": piece.slot, "bone": "head", "attachment": piece.name, **blend}
             slots.insert(last + 1, slot)

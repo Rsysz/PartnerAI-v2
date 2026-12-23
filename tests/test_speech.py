@@ -1,5 +1,3 @@
-"""Speaking and listening through a local speech worker."""
-
 import asyncio
 import base64
 import json
@@ -52,7 +50,7 @@ def test_the_default_file_wins_but_only_if_it_is_really_here(tmp_path):
     other.touch()
     listing = models(tmp_path)
     default.touch()
-    assert _file(listing, VOICE) == other  # the download is not finished
+    assert _file(listing, VOICE) == other
     listing = models(tmp_path)
     assert _file(listing, VOICE) == default
     default.unlink()

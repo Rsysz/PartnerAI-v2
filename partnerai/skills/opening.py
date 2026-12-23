@@ -1,5 +1,3 @@
-"""Open a named Start menu entry, a known folder or a web page."""
-
 import re
 from collections.abc import Awaitable, Callable, Sequence
 from datetime import datetime, timedelta, tzinfo
@@ -58,7 +56,6 @@ BARE = re.compile(r"\.(?:com|tw|org|net|io|ai|tv|cc|dev|gov|edu|app|me|jp)$", re
 
 
 def address(name: str) -> str | None:
-    """A whole web address. Never pick a domain out of a path or another scheme."""
     if not name.isprintable() or re.search(r'[\s\\<>"|]', name):
         return None
     url = name if re.match(r"https?://", name, re.I) else "https://" + name
@@ -71,7 +68,7 @@ def address(name: str) -> str | None:
             return None
     except ValueError:
         return None
-    if url != name and not BARE.search(host):  # report.pdf is a file, not a website
+    if url != name and not BARE.search(host):
         return None
     return url
 
@@ -101,8 +98,6 @@ class OpenOutput(Fields):
 
 
 class Target(Fields):
-    """The tool accepts a menu name, never an AppID from the requester."""
-
     kind: Literal["app", "folder", "web"]
     value: str
 
@@ -184,7 +179,6 @@ def flat(name: str) -> str:
 
 
 def best(want: str, names: Sequence[str]) -> str | None:
-    """A nickname first, then an exact match, a prefix or a part. Shorter wins a tie."""
     names = [name for name in names if not EXCLUDE.search(name)]
     for known in NICKNAMES.get(want.casefold(), ()):
         if known in names:
@@ -240,7 +234,7 @@ class OpenWorker:
             return Target(kind="app", value=app)
         if site := SITES.get(name.casefold()):
             return Target(kind="web", value=site)
-        if not local:  # A partial match could open a different app from the one he approved.
+        if not local:
             raise Refused("no_app")
         if not app and names:
             app = await self._choose(name, names)

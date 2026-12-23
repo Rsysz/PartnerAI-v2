@@ -1,14 +1,3 @@
-"""C1 · Take the painted light out of the large layers of the head.
-
-A shine that is painted on the hair goes round with her head as if it were a hairband. So it
-becomes a layer of its own, which hardly follows a turn, and the hair below it gets the strands
-from above and below. The slow change of brightness that is left goes too, because the desktop
-lights the hair itself. Tips, strands and outline stay.
-
-The painter also leaves a rim of white around the iris and fills the hidden part of the eye in
-another tone. Both would show as soon as she looks aside.
-"""
-
 from typing import cast
 
 import cv2
@@ -19,22 +8,15 @@ from .depth import Art, Field
 from .restore import spread
 
 TOP, LOW = -363, -228
-"""The ring of light lies between these heights, in units of `spine/shape.py`."""
 ACROSS = 290
 STRAND = (3, 61)
-"""Brighter than everything along a strand of this width and length is light."""
 BRIGHT = 16
 ABOVE, BELOW = 52, 60
-"""The strands under the light come from this far away."""
 COLOURED, DARK = 38, 150
-"""The iris is more colourful than this, or darker."""
 AROUND = 9
-"""Closer to the iris than this the white may be tinted."""
 
 
 def off_the_hair(hair: Art, middle: tuple[float, float], unit: float) -> tuple[Art, Art]:
-    """The hair with even light, and its shine to add on top. `middle` lies between the eyes, and
-    `unit` is the size of one unit in pixels."""
     colour, alpha = hair
     y, x = np.mgrid[: alpha.shape[0], : alpha.shape[1]].astype(np.float32)
     x, y = (x - middle[0]) / unit, (y - middle[1]) / unit
@@ -66,7 +48,6 @@ def off_the_hair(hair: Art, middle: tuple[float, float], unit: float) -> tuple[A
 
 
 def _level(colour: Field, solid: NDArray[np.bool_], x: Field, y: Field, unit: float) -> Field:
-    """Without the slow change of brightness across the crown, and without its blue tone."""
     known, light = solid.astype(np.float32), colour.mean(2) + 1
 
     def mean(wide: float, high: float) -> Field:
@@ -86,7 +67,6 @@ def _level(colour: Field, solid: NDArray[np.bool_], x: Field, y: Field, unit: fl
 
 
 def clear_eye(white: Art, iris: Art) -> tuple[Art, Art]:
-    """The iris without the white around it, and the white with one tone where the iris hides it."""
     colour, alpha = iris
     drawn = (np.ptp(colour, axis=2) > COLOURED) | (colour.max(2) < DARK)
     drawn &= alpha > 0.47

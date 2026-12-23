@@ -1,5 +1,3 @@
-"""One speech worker per model, speaking JSON Lines over its pipes."""
-
 import asyncio
 import base64
 import json
@@ -26,8 +24,6 @@ Message = dict[str, Any]
 
 @dataclass(frozen=True)
 class Limits:
-    """Seconds to start, between answers and to leave."""
-
     start: float = 120
     answer: float = 60
     stop: float = 3
@@ -44,7 +40,6 @@ def _object(line: bytes) -> Message:
 
 
 def _file(models: Message, name: str) -> Path:
-    """A name on the worker's command line could start a download."""
     for model in models["models"]:
         if model["name"] == name:
             files = sorted(model["files"], key=lambda f: f["type"] != model["type"])
@@ -57,7 +52,6 @@ def _file(models: Message, name: str) -> Path:
 
 
 def _problem(message: Message) -> OSError:
-    """The worker's explanation may quote the sentence."""
     error = message.get("error") or {}
     parts = ("speech", message["type"], error.get("code"), error.get("option"))
     return OSError(" ".join(part for part in parts if part))
@@ -72,8 +66,6 @@ def _chunks(sound: Sound) -> Iterator[Message]:
 
 @dataclass
 class _Answer:
-    """All the lines for one id. Even a progress report buys another minute."""
-
     lines: asyncio.Queue[Message | None] = field(default_factory=asyncio.Queue)
     pcm: bytearray = field(default_factory=bytearray)
 
@@ -123,7 +115,7 @@ class _Worker:
         began = clock()
         try:
             async with asyncio.timeout(self._limits.start):
-                await self.unload()  # the last worker may have crashed
+                await self.unload()
                 await self._start()
         except TimeoutError:
             self._end()
@@ -146,14 +138,14 @@ class _Worker:
         env = os.environ.copy()
         if self._voice:
             options = ("--add-voice", f"her={self._voice}")
-            env["GGML_VK_DISABLE_COOPMAT2"] = "1"  # saves GPU memory
+            env["GGML_VK_DISABLE_COOPMAT2"] = "1"
         self._process = await asyncio.create_subprocess_exec(
             str(self._program), "worker", str(model), *options,
             env=env,
             stdin=asyncio.subprocess.PIPE,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.DEVNULL,
-            limit=32 * 1024 * 1024,  # a whole sentence can arrive on one line
+            limit=32 * 1024 * 1024,
             creationflags=HIDDEN,
         )  # fmt: skip
         if os.name == "nt":
@@ -254,8 +246,6 @@ class _Worker:
 
 
 def _whole(sound: Sound) -> bool:
-    """The model sometimes stops in the middle of a word. Then the last 50 ms are nearly as loud
-    as the loudest, less than 35 dB below them (v1)."""
     samples, step = memoryview(sound.pcm).cast("h"), sound.rate // 20
     parts = [samples[end - step : end] for end in range(len(samples), step - 1, -step)]
     powers = [math.sumprod(part, part) for part in parts]

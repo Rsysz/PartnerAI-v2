@@ -1,5 +1,3 @@
-"""What is written comes back the same, also after a restart."""
-
 import sqlite3
 from datetime import datetime, timedelta, timezone
 

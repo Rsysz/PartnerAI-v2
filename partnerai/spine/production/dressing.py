@@ -1,5 +1,3 @@
-"""C1 · Paints other clothes over a finished person and hands them over to put on and take off."""
-
 from collections.abc import Sequence
 from pathlib import Path
 from typing import get_args
@@ -19,12 +17,9 @@ PARTS = (*CLOTHES, "accessories")
 HEMS = {"knee": 0.1, "calf": 0.5, "ankle": 0.85}
 FLARE = 0.25
 GREY = (96, 110, 120)
-"""Both light and dark edges show on it."""
 
 
 def region(person: Path, part: str) -> Mask:
-    """Where the clothes or accessories may be painted, in painting pixels. For accessories the
-    painting may have more rows on top."""
     if not (person / "layers/clean/layers.json").exists():
         raise ValueError(f"「{person.name}」還沒校正圖層，請先執行 redo {person.name} touchup")
     with Image.open(person / "painting.png") as image:
@@ -36,7 +31,6 @@ def region(person: Path, part: str) -> Mask:
         head = config["seethrough"]["head_box"]
         return accessories.mask(head, visible("ear_r"), visible("ear_l"))
 
-    # Lengths are in half shoulder widths.
     pose = read(person / "pose.json")
     points = {name: np.array(at) * w / pose["width"] for name, at in pose["points"].items()}
     unit = float(np.linalg.norm(points["l_shoulder"] - points["r_shoulder"]) / 2)
@@ -66,14 +60,11 @@ def region(person: Path, part: str) -> Mask:
             elbow + 0.75 * normal,
         ]  # fmt: skip
         cv2.fillConvexPoly(mask, np.rint(sleeve).astype(np.int32), 1)
-        # The cuff ends square to the forearm.
         past = (x - wrist[0]) * dx + (y - wrist[1]) * dy
         mask[(past >= 0) & (abs(x - wrist[0]) < 1.8 * unit)] = 0
-    # From the waist the hem widens down to the hips and leaves the hands free.
     hip = (points["l_hip"][1] + points["r_hip"][1]) / 2
     start = waist[0] if waist.size else hip - 2.5 * unit
     hem_area = (y >= start) & (y <= hip) & (abs(x - cx) <= unit + 0.3 * (y - start)) & ~arms
-    # The face and the V of the collar stay.
     collar = np.clip(0.5 * unit - (y - neck) * 0.8, 0, 0.5 * unit)
     coat: Mask = (
         ((mask > 0) | hem_area)
@@ -125,7 +116,6 @@ def _down_to(skirt: Mask, hem: float) -> Mask:
 
 
 def choices(paths: Sequence[Path], out: Path, box: tuple[int, int, int, int] | None = None) -> None:
-    """The paintings side by side, with their numbers."""
     font = ImageFont.load_default(44)
     with Image.open(paths[0]) as image:
         width = 840 if box else round(image.width * 840 / image.height)
@@ -161,7 +151,6 @@ def check_length(part: str, hem: str | None, tint: str | None) -> None:
 def wear(
     person: Path, garment: Path, alias: str, parts: Sequence[str] | None = None, *, part: str = ""
 ) -> None:
-    """Enter the parts of another painting in the settings of the person."""
     config = read(person / "config.json")
     check_name(alias)
     for needed in ("painting.png", "layers/full/layers.json"):

@@ -1,8 +1,3 @@
-"""L1 · Does what the user asked for in words, and tells what came of it.
-
-The conversation only gets sentences back. Reminders, records and tasks stay with their owners.
-"""
-
 import asyncio
 import logging
 from collections.abc import Callable, Coroutine
@@ -56,8 +51,6 @@ PERMISSIONS = {"calendar.read": "查看行事曆", "game.control": "操作遊戲
 
 @dataclass(frozen=True)
 class Deed:
-    """What the program did for a sentence, so that the character says the same."""
-
     state: Literal["done", "found", "started", "failed"]
     what: str
 
@@ -87,8 +80,6 @@ class Commands:
         local: Callable[[], datetime],
         new_id: Callable[[], str],
     ) -> None:
-        """`linked` tells whether the other side can be reached at all. `local` is the user's own
-        time, with its zone."""
         self._side = side
         self._catalog = catalog
         self._runner = runner
@@ -101,10 +92,7 @@ class Commands:
         self._new_id = new_id
         self._work: set[asyncio.Task[Any]] = set()
 
-    # ── What a rule decides ──
-
     def direct(self, text: str) -> Deed | None:
-        """Carry out a clear request at once."""
         done = self._carry_out(text)
         return Deed("done", done) if done else None
 
@@ -150,7 +138,6 @@ class Commands:
         return f"待辦「{text}」改到 {words.when(due, now)}"
 
     def _steer(self, action: str, skill_id: str) -> str | None:
-        """Only while something runs here. Otherwise the sentence is plain conversation."""
         mine = [t for t in self._journal.open() if t.executor == self._side]
         if skill_id == "character.make" and action == "resume":
             mine = [t for t in mine if t.state == "paused"]
@@ -165,15 +152,11 @@ class Commands:
             return {"pause": "暫停做角色", "resume": "繼續做角色", "cancel": "停止做角色"}[action]
         return {"pause": "遊戲暫停", "resume": "遊戲繼續", "cancel": "遊戲停止"}[action]
 
-    # ── What the model decides ──
-
     def cues(self, text: str) -> dict[str, Spoken[Any, Any]]:
-        """Skills that this sentence might mean. The model decides whether it really asks."""
         spoken = {s.skill_id: s.spoken for s in self._catalog if s.spoken}
         return {key: how for key, how in spoken.items() if how.cue.search(text)}
 
     async def start(self, skill_id: str, text: str) -> Deed:
-        """Start the skill with exact inputs, which the program reads from the sentence."""
         skill = self._catalog.get(skill_id)
         if skill is None or skill.spoken is None:
             return Deed("failed", "這件事我還不會")
@@ -196,10 +179,7 @@ class Commands:
             return Deed("failed", explain(str(refusal)))
         return Deed("started", skill.describe(inputs))
 
-    # ── What came of it ──
-
     def outcome(self, task: Task) -> Proposal | None:
-        """Tell the user about a finished task of their own, whenever it finishes."""
         skill = self._catalog.get(task.skill_id)
         if task.requester != self._side or not task.final or not skill or not skill.spoken:
             return None
@@ -225,10 +205,7 @@ class Commands:
         assert zone is not None
         return skill.spoken.report(inputs, output, zone)
 
-    # ── Inside ──
-
     def _spawn(self, work: Coroutine[Any, Any, Any]) -> None:
-        """Sharing may wait for the user's answer, and the conversation goes on meanwhile."""
         task = asyncio.create_task(work)
         self._work.add(task)
         task.add_done_callback(self._work.discard)

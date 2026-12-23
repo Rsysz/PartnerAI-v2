@@ -1,9 +1,3 @@
-"""X2 · Facts and experiences that both sides may know.
-
-The later change wins on both sides, as in v1. A withdrawal keeps no text, so an old copy
-that arrives afterwards cannot bring the content back.
-"""
-
 import hashlib
 import json
 from collections.abc import Awaitable, Callable
@@ -37,7 +31,6 @@ class Record:
     due: datetime | None = None
     withdrawn: bool = False
     sharing: Sharing = "private"
-    """Of this version. `crossed` tells whether the other side holds any version."""
     crossed: bool = False
 
     @property
@@ -50,8 +43,7 @@ class RecordStore(Protocol):
 
     def put(self, record: Record) -> None: ...
 
-    def all(self) -> list[Record]:
-        """Oldest first, withdrawn records included."""
+    def all(self) -> list[Record]: ...
 
 
 AskToShare = Callable[[Record], Awaitable[bool]]
@@ -74,8 +66,6 @@ class Records:
         self._ask = ask
         self._now = now
         self._new_id = new_id
-
-    # ── This side ──
 
     async def add(self, kind: RecordKind, text: str, due: datetime | None = None) -> Record:
         now = self._now()
@@ -101,24 +91,19 @@ class Records:
         return await self._share(record)
 
     def withdraw(self, record_id: str) -> None:
-        """Remove the content here and there. Removing never needs a question."""
         self._remove(self._live(record_id))
 
     def live(self, *kinds: RecordKind) -> list[Record]:
         return [r for r in self._store.all() if not r.withdrawn and (not kinds or r.kind in kinds)]
 
     async def resume(self) -> None:
-        """Ask again about records whose question was open when the program stopped."""
         for record in self.live():
             if record.sharing == "asking":
                 await self._share(record)
 
-    # ── The other side ──
-
     def receive(
         self, message: MemoryEvent | MemoryCorrection | MemoryWithdrawal, sender: Side
     ) -> bool:
-        """Adopt a newer version. False means it was old, repeated or not allowed."""
         known = self._store.get(message.record_id)
         if known and known.version >= (message.changed_at, message.changed_by):
             return False
@@ -163,10 +148,7 @@ class Records:
         )
         return True
 
-    # ── Repair ──
-
     def digest(self) -> str:
-        """Equal on both sides when they show the same shared versions."""
         rows = sorted(
             [r.record_id, r.changed_at.timestamp(), r.changed_by]
             for r in self.live()
@@ -175,12 +157,9 @@ class Records:
         return hashlib.sha256(json.dumps(rows).encode()).hexdigest()
 
     def send_all(self) -> None:
-        """After a difference both sides send what they have. The merge is harmless."""
         for record in self._store.all():
             if record.crossed and record.sharing == "shared":
                 self._send(self._message(record))
-
-    # ── Inside ──
 
     def _live(self, record_id: str) -> Record:
         record = self._store.get(record_id)
@@ -189,14 +168,13 @@ class Records:
         return record
 
     async def _share(self, record: Record) -> Record:
-        """To-dos and milestones cross by rule. Anything else shows its exact text first."""
         if record.kind not in SHARED_BY_RULE:
             record = replace(record, sharing="asking")
             self._store.put(record)
             allowed = await self._ask(record)
             current = self._store.get(record.record_id)
             if current is None or current.version != record.version:
-                return current or record  # changed while the question was open
+                return current or record
             if not allowed:
                 return self._keep_here(record)
         message = self._message(record, correction=record.crossed)
@@ -206,7 +184,6 @@ class Records:
         return record
 
     def _keep_here(self, record: Record) -> Record:
-        """A refused correction must not leave the outdated text on the other side."""
         if record.crossed:
             self._remove(record)
             record = replace(record, record_id=self._new_id(), crossed=False)

@@ -1,5 +1,3 @@
-"""Windows processes and unfinished downloads. Only a short name leaves the command line."""
-
 import asyncio
 import contextlib
 import ctypes
@@ -24,13 +22,12 @@ TERMINALS = SHELLS | {
 PARTIAL = {".crdownload", ".part", ".opdownload"}
 SCRIPT = re.compile(r"\.(?:pyw?|[cm]?[jt]s|ps1|sh|bat|cmd|rb|pl|jar)$", re.I)
 ARGUMENT = re.compile(r"[A-Za-z][\w-]{0,19}|[\w-]+(?:\.[\w-]+)+")
-ACCESS = 0x00100000 | 0x1000  # SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION
+ACCESS = 0x00100000 | 0x1000
 CONTINUOUS, SYSTEM_REQUIRED = 0x80000000, 1
-EPOCH = 116444736000000000  # 100 ns intervals from 1601 to 1970
+EPOCH = 116444736000000000
 
 
 def short_name(exe: str, arguments: Iterable[str]) -> str:
-    """An option can take a password that looks just like a subcommand."""
     parts = [exe]
     value = False
     for index, arg in enumerate(arguments):
@@ -53,7 +50,6 @@ def short_name(exe: str, arguments: Iterable[str]) -> str:
 
 
 def downloads() -> Path:
-    """The Downloads folder can be moved away from the user profile."""
     folder = UUID("374de290-123f-4565-9164-39c4925e467b").bytes_le
     path = wintypes.LPWSTR()
     shell = ctypes.WinDLL("shell32")
@@ -78,13 +74,12 @@ def _partials(folder: Path) -> Iterator[Program]:
                         file=info.st_ino,
                     )  # fmt: skip
             except FileNotFoundError:
-                pass  # renamed as the download finished
+                pass
     except FileNotFoundError:
         pass
 
 
 def _downloaded(program: Program) -> WatchOutput:
-    """The browser gives the complete file its real name in the same folder."""
     with contextlib.suppress(OSError):
         for file in Path(str(program.key)).parent.iterdir():
             info = file.stat()
@@ -95,8 +90,6 @@ def _downloaded(program: Program) -> WatchOutput:
 
 
 class _Entry(ctypes.Structure):
-    """PROCESSENTRY32W"""
-
     _fields_ = [
         ("size", wintypes.DWORD),
         ("usage", wintypes.DWORD),
@@ -136,8 +129,6 @@ def _ancestors(pid: int, processes: dict[int, Process]) -> Iterator[int]:
 def eligible(
     processes: dict[int, Process], agent: int, front: int | None
 ) -> Iterator[tuple[int, int | None, bool]]:
-    """Each candidate PID, its outermost shell and whether it runs in the window in front. The
-    program of that window itself may have no shell."""
     parents = list(_ancestors(agent, processes))
     ours = set()
     for pid in parents:
@@ -189,7 +180,7 @@ class WindowsPrograms:
                     if not handle or self._done(handle):
                         continue
                     started, _ = self._times(handle)
-                    if started > now:  # the PID has changed hands since the snapshot
+                    if started > now:
                         continue
                     name = processes[pid].name
                     if tree is not None and now - started >= 5_000_000_000:
@@ -200,7 +191,7 @@ class WindowsPrograms:
                     if pid == owner:
                         window = Program(name=name[:50], key=pid, started=started)
             except OSError:
-                continue  # a process we cannot query
+                continue
         found.extend(_partials(self._folder()))
         return found, window
 
@@ -214,7 +205,7 @@ class WindowsPrograms:
         return pid.value
 
     def _snapshot(self) -> dict[int, Process]:
-        raw = self._kernel.CreateToolhelp32Snapshot(2, 0)  # TH32CS_SNAPPROCESS
+        raw = self._kernel.CreateToolhelp32Snapshot(2, 0)
         if raw == wintypes.HANDLE(-1).value:
             raise ctypes.WinError(ctypes.get_last_error())
         snapshot = wintypes.HANDLE(raw)
@@ -233,7 +224,7 @@ class WindowsPrograms:
     def _name(self, handle: wintypes.HANDLE, exe: str) -> str:
         size = wintypes.ULONG()
         query = self._nt.NtQueryInformationProcess
-        query(handle, 60, None, 0, ctypes.byref(size))  # ProcessCommandLineInformation
+        query(handle, 60, None, 0, ctypes.byref(size))
         if not size.value:
             return exe[:50]
         block = ctypes.create_string_buffer(size.value)
@@ -254,7 +245,7 @@ class WindowsPrograms:
         handle = wintypes.HANDLE(self._kernel.OpenProcess(ACCESS, False, pid))
         if not handle:
             error = ctypes.get_last_error()
-            if error != 87:  # ERROR_INVALID_PARAMETER means the PID no longer exists
+            if error != 87:
                 raise ctypes.WinError(error)
             yield None
             return
@@ -273,7 +264,7 @@ class WindowsPrograms:
 
     def _done(self, handle: wintypes.HANDLE) -> bool:
         result: int = self._kernel.WaitForSingleObject(handle, 0)
-        if result not in (0, 258):  # WAIT_OBJECT_0 or WAIT_TIMEOUT
+        if result not in (0, 258):
             raise ctypes.WinError(ctypes.get_last_error())
         return result == 0
 
@@ -295,7 +286,6 @@ class WindowsPrograms:
 
     @contextlib.contextmanager
     def _awake(self) -> Iterator[None]:
-        """Both calls belong to the event loop thread, even with several watches."""
         if not self._waiting:
             self._kernel.SetThreadExecutionState(CONTINUOUS | SYSTEM_REQUIRED)
         self._waiting += 1

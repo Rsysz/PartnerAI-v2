@@ -1,5 +1,3 @@
-"""C2 · Depth and deformation on small hand-built meshes."""
-
 from itertools import pairwise
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -64,7 +62,6 @@ def test_near_draws_back_to_front_and_keeps_ties_in_order() -> None:
 def test_only_coarse_edges_are_cut() -> None:
     mesh = Mesh({"width": 8, "height": 8}, 0, _place([{"name": "root"}]))
     mesh.grid(4)
-    # Only what crosses the middle, and never more than four times.
     mesh.split(100, lambda a, b: a[:, 0] * b[:, 0] < 0)
     assert len(mesh.at) == 9
     mesh.split(100, lambda a, b: (a[:, 0] > 0) | (b[:, 0] > 0))
@@ -81,15 +78,12 @@ def test_zero_turn_leaves_the_torso_in_place() -> None:
     move, scale = body.twist(points, depth, 0)
     np.testing.assert_array_equal(move, np.zeros_like(points))
     np.testing.assert_array_equal(scale, np.ones(len(points)))
-    # Bend uses a tiny angle to avoid 0/0. The exported pose rounds back to rest.
     move, scale = body.bend(points, depth, 0)
     np.testing.assert_array_equal(np.round(move, 3), np.zeros_like(points))
     np.testing.assert_array_equal(np.round(scale, 4), np.ones(len(points)))
 
 
 class Painted(Sheet):
-    """Stands in for a picture whose opaque pixels are known, one in every unit."""
-
     def __init__(self, x: Array, y: Array) -> None:
         self.at = np.stack([x, -y], 1)
         self.known = {(round(a), round(b)) for a, b in self.at}
@@ -105,7 +99,6 @@ FLAT = Frame(np.zeros(2), 1, np.array([1.0, 0]), np.array([0.0, -1]))
 
 
 def eye() -> tuple[Eye, Array, Array]:
-    """An almond of 120 by 72 with lashes 14 thick above it, a crease 24 higher and lashes below."""
     x, y = (some.ravel().astype(float) for some in np.meshgrid(range(70, 201), range(-90, 60)))
     t = (x - 135) / 60
     top, low = -40 * (1 - t**2), 32 * (1 - t**2)
@@ -141,7 +134,6 @@ def test_the_lashes_part_from_the_crease_as_they_come_down() -> None:
     fell = -lids.lashes(mesh.at, crease, 1)[:, 1]
     assert above.any() and below.any()
     assert 2 < fell[above].max() < fell[below].min() - 4, "the lid shows between the two"
-    # Neither of the two may fold.
     for part in (crease > 0, crease == 0):
         for much in (0.25, 0.5, 0.75, 1):
             gone = mesh.at + lids.lashes(mesh.at, crease, much)
@@ -209,7 +201,7 @@ def test_long_curves_become_short_ones_of_the_same_shape() -> None:
     finer(clips)
     keys = clips["dance"]["bones"]["hip"]["rotate"]
     assert clips["dance"]["bones"]["hip"]["scalex"] == [{}, {"time": 1}]
-    assert keys[-2:] == [{"time": 2, "value": 10}, {"time": 4, "value": 10}]  # held, not cut
+    assert keys[-2:] == [{"time": 2, "value": 10}, {"time": 4, "value": 10}]
     for key, after in pairwise(keys[:-1]):
         assert 0 < after["time"] - key["time"] < LONGEST + 1e-4
         x1, y1, x2, y2 = key["curve"]
@@ -264,4 +256,4 @@ def test_the_hip_turns_back_without_a_corner() -> None:
            for key in keys[:-1]]  # fmt: skip
     into = (keys[4]["value"] - keys[3]["curve"][3]) / (4 - keys[3]["curve"][2])
     assert out == pytest.approx([1.35, 0, -1.35, 0], abs=0.01)
-    assert into == pytest.approx(out[0], abs=0.01)  # the end runs into the start
+    assert into == pytest.approx(out[0], abs=0.01)

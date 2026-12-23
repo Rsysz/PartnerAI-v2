@@ -1,9 +1,3 @@
-"""What Python itself asks Windows: the foreground program, the private list and text conversion.
-
-Only system calls, no screenshots. A window from the private list has no name for anyone else.
-The calls and the list come from v1's watch.py and chat.py.
-"""
-
 import ctypes
 import os
 import re
@@ -22,12 +16,11 @@ PRIVATE = re.compile(
     re.I,
 )
 DESKTOP = ("Progman", "WorkerW", "Shell_TrayWnd", "")
-LOCKED = 1  # or a screen saver. The lock screen covers the monitor, but it needs no GPU
-FULL_STATES = (2, 3, 4)  # busy, a full-screen game, a presentation
+LOCKED = 1
+FULL_STATES = (2, 3, 4)
 
 
 def words_in(file: Path) -> list[str]:
-    """The user's own words for private windows, one per line. Read again on every look."""
     try:
         text = file.read_text(encoding="utf-8-sig")
     except (OSError, ValueError):
@@ -41,8 +34,6 @@ def private(app: str, title: str, words: Sequence[str]) -> bool:
 
 
 class Windows:
-    """The PC's side of P2: `look` for structured activity, `is_private` before any picture."""
-
     def __init__(self, words: Callable[[], Sequence[str]]) -> None:
         self._words = words
         self._user = ctypes.WinDLL("user32")
@@ -66,18 +57,15 @@ class Windows:
         return Seen(app, title, self._idle(), full, locked, box)
 
     def is_private(self, source: Source) -> bool:
-        """For a screen, any visible private window counts, on whichever monitor it is."""
         words = self._words()
         if source.kind == "activity":
             return False
         if source.kind == "window":
             handle = source.source_id.split(":")[1:2]
             if not handle or not handle[0].isdigit():
-                return True  # it cannot be checked, so it is not read
+                return True
             return private(*self._names(wintypes.HWND(int(handle[0]))), words)
         return any(private(*self._names(window), words) for window in self._visible())
-
-    # ── One window ──
 
     def _names(self, window: wintypes.HWND) -> tuple[str, str]:
         title = ctypes.create_unicode_buffer(300)
@@ -87,7 +75,7 @@ class Windows:
         return self._program(owner.value).lower(), title.value.strip()[:120]
 
     def _program(self, process_id: int) -> str:
-        process = self._kernel.OpenProcess(0x1000, False, process_id)  # only its name
+        process = self._kernel.OpenProcess(0x1000, False, process_id)
         if not process:
             return ""
         try:
@@ -105,7 +93,7 @@ class Windows:
         def each(handle: int, _: int) -> bool:
             window = wintypes.HWND(handle)
             if self._user.IsWindowVisible(window) and not self._user.IsIconic(window):
-                hidden = wintypes.DWORD()  # a window on another virtual desktop is "cloaked"
+                hidden = wintypes.DWORD()
                 self._dwm.DwmGetWindowAttribute(window, 14, ctypes.byref(hidden), 4)
                 if not hidden.value:
                     found.append(window)
@@ -130,7 +118,6 @@ class Windows:
         return 0 if failed else state.value
 
     def _frame(self, window: wintypes.HWND) -> Rect | None:
-        """Where the user sees the window, without its invisible border (v1)."""
         if self._is_desktop(window) or self._user.IsZoomed(window) or self._user.IsIconic(window):
             return None
         box = wintypes.RECT()
@@ -145,7 +132,6 @@ class Windows:
         return name.value in DESKTOP
 
     def _covers_monitor(self, window: wintypes.HWND) -> bool:
-        """A borderless game or a video. The desktop itself does not count."""
         if self._is_desktop(window):
             return False
 
@@ -172,8 +158,6 @@ class Windows:
         )
 
 
-# ── Text ──
-
 WORDS = (
     ("屏幕", "螢幕"), ("視頻", "影片"), ("信息", "訊息"),
     ("怎么", "怎麼"), ("什么", "什麼"), ("那么", "那麼"), ("这么", "這麼"), ("這么", "這麼"),
@@ -182,11 +166,10 @@ WORDS = (
 )  # fmt: skip
 
 
-AFTER = re.compile(r"(?<![皇太王天母影歌封])后")  # 皇后 and 影后 are correct
+AFTER = re.compile(r"(?<![皇太王天母影歌封])后")
 
 
 def traditional(text: str) -> str:
-    """Small models slip into simplified characters. Windows knows the mapping (v1)."""
     if os.name == "nt" and text:
         out = ctypes.create_unicode_buffer(len(text) * 2 + 2)
         size = ctypes.WinDLL("kernel32").LCMapStringEx(
@@ -198,11 +181,7 @@ def traditional(text: str) -> str:
     return AFTER.sub("後", text)
 
 
-# ── Child programs ──
-
-
 def end_with_us(process_id: int) -> object:
-    """However this program ends, Windows also ends the child. Keep the returned handle (v1)."""
     kernel = ctypes.WinDLL("kernel32", use_last_error=True)
     kernel.CreateJobObjectW.restype = wintypes.HANDLE
     kernel.OpenProcess.restype = wintypes.HANDLE
@@ -212,9 +191,9 @@ def end_with_us(process_id: int) -> object:
     kernel.AssignProcessToJobObject.argtypes = [wintypes.HANDLE, wintypes.HANDLE]
     kernel.CloseHandle.argtypes = [wintypes.HANDLE]
     job = kernel.CreateJobObjectW(None, None)
-    info = (ctypes.c_byte * 144)()  # JOBOBJECT_EXTENDED_LIMIT_INFORMATION
-    ctypes.c_uint32.from_buffer(info, 16).value = 0x2000  # KILL_ON_JOB_CLOSE
-    process = kernel.OpenProcess(0x0101, False, process_id)  # terminate and set quota
+    info = (ctypes.c_byte * 144)()
+    ctypes.c_uint32.from_buffer(info, 16).value = 0x2000
+    process = kernel.OpenProcess(0x0101, False, process_id)
     try:
         ok = kernel.SetInformationJobObject(job, 9, info, len(info))
         if not ok or not kernel.AssignProcessToJobObject(job, process):
@@ -225,6 +204,5 @@ def end_with_us(process_id: int) -> object:
 
 
 def end_all(job: object) -> None:
-    """Whatever still runs in there ends when its handle closes."""
     if job is not None:
         ctypes.WinDLL("kernel32").CloseHandle(wintypes.HANDLE(job))  # type: ignore[arg-type]

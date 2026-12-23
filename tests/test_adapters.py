@@ -1,5 +1,3 @@
-"""The thin layers around Windows, the model server and the desktop program."""
-
 import asyncio
 import io
 import json
@@ -19,8 +17,6 @@ from partnerai.core.contracts import Notice, Source, UserInput, dump
 from tests.support import until
 
 ON_WINDOWS = pytest.mark.skipif(os.name != "nt", reason="needs Windows")
-
-# ── Windows ──
 
 
 @ON_WINDOWS
@@ -71,9 +67,6 @@ async def test_windows_answers_about_the_foreground():
     assert not here.is_private(activity) and here.is_private(unknown)
 
 
-# ── Phone ──
-
-
 async def test_without_an_address_nothing_is_sent(tmp_path):
     address = tmp_path / "phone.txt"
     phone = Phone(address, "希亞")
@@ -88,9 +81,6 @@ async def test_an_address_without_encryption_is_refused(tmp_path, caplog):
     address.write_text("http://example.org/secret", encoding="utf-8")
     assert await Phone(address, "希亞").send("嗨") is False
     assert "secret" not in caplog.text, "the address works like a password"
-
-
-# ── The desktop program ──
 
 
 @pytest.mark.integration
@@ -146,12 +136,7 @@ async def test_a_picture_does_not_stay_in_memory_until_the_next_message():
         assert await waiting is None
 
 
-# ── The model server ──
-
-
 class Server:
-    """Answers like llama-server, in pieces that end anywhere."""
-
     def __init__(self, status="200 OK", body=b"", cut=False):
         self.status, self.body, self.cut = status, body, cut
         self.request = b""
@@ -207,7 +192,6 @@ async def test_half_an_answer_is_an_error():
 
 @pytest.mark.integration
 async def test_stopping_closes_the_connection():
-    """That is how the server learns that nobody waits for the rest."""
     server = Server(body=stream("你", end=False), cut=True)
     seen: list[str] = []
     work = asyncio.create_task(ask(server, on_text=seen.append))

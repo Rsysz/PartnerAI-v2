@@ -1,5 +1,3 @@
-"""The Skill for MUSE: its text fits the program, and the package holds all that it needs."""
-
 import asyncio
 import json
 import os
@@ -19,6 +17,7 @@ from partnerai.adapters import tailscale
 from partnerai.adapters.database import Database
 from partnerai.core.contracts import PROTOCOL, Envelope, dump
 from partnerai.muse import Config, HandedIn, Muse, Reading, arguments, carry_out
+from partnerai.skills import CATALOG
 from partnerai.skills.calendar import CalendarInputs
 from tests.bench import Side
 from tests.test_muse import Mac, listening, real_now
@@ -69,6 +68,11 @@ async def test_each_pc_command_names_the_action_he_will_be_asked_about(tmp_path,
         assert muse.report()["running"][-1]["what"] == question
     await muse.close()
     database.close()
+
+
+def test_changed_skills_need_a_new_package_on_muse_and_then_a_new_value_here():
+    packed = "4666e84016124bc8fc493b01fef34308d4f171f8c812e35928e602335c72c122"
+    assert CATALOG.version == packed
 
 
 def test_every_part_of_the_report_is_explained(tmp_path):
@@ -124,7 +128,6 @@ def pc(tmp_path):
 
 
 async def run(skill, *words, **env):
-    """Only the extracted files, with a fresh interpreter and an ASCII console each time."""
     system = {k: v for k, v in os.environ.items() if k.upper() in ("SYSTEMROOT", "LANG")}
     done = await asyncio.to_thread(
         subprocess.run,
@@ -178,7 +181,6 @@ async def test_losing_the_reply_does_not_play_a_second_game(skill, pc):
         request = Envelope.model_validate_json(await socket.recv())
         pc.end.exchange.take(request)
         await pc.end.runner.rest()
-        # Close before confirming the request or sending the result.
 
     async with serve(cut_short, "127.0.0.1", 0) as server:
         configure(skill, f"127.0.0.1:{server.sockets[0].getsockname()[1]}")
@@ -237,7 +239,6 @@ async def test_a_sleeping_pc_can_wait_but_a_broken_proxy_needs_attention(skill):
 
 @pytest.mark.integration
 async def test_the_way_out_is_the_proxy_for_the_mac_and_the_pc(skill, pc):
-    """MUSE has no other way into the private network, whatever NO_PROXY says."""
     asked, answer = [], b"200 OK"
 
     async def pump(reader, writer):

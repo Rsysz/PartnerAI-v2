@@ -1,5 +1,3 @@
-"""B3: her Chinese becomes Japanese that he can trust, and is acted the way she means it."""
-
 import json
 from pathlib import Path
 
@@ -13,8 +11,6 @@ from tests.support import FakeEngine
 
 SCRIPT = Script.read(Path(__file__).parent.parent / "character")
 RULES = Rules(must=SCRIPT.must, never=SCRIPT.never, instead=SCRIPT.instead)
-
-# ── The checks ──
 
 
 @pytest.mark.parametrize(
@@ -70,17 +66,12 @@ def test_every_line_for_a_click_and_every_example_is_right():
     for chinese, japanese in pairs:
         assert clean(japanese, chinese, RULES) == japanese
         assert problems(chinese, japanese, RULES) == [], chinese
-    touched = {"wave", "tilt", "bounce", "stretch", "dance", "jump"}  # controller.ts
+    touched = {"wave", "tilt", "bounce", "stretch", "dance", "jump"}
     assert SCRIPT.quips().keys() == touched
     assert all(len(quips) > 1 for quips in SCRIPT.quips().values())
 
 
-# ── The questions to the model ──
-
-
 class Writer(FakeEngine):
-    """Gives prepared answers and keeps what it was asked."""
-
     abilities = frozenset({"chat"})
 
     def __init__(self, *answers):

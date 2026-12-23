@@ -1,9 +1,3 @@
-"""B7 and X1 · Tasks that outlast a chat turn, on the side that runs them and the side that asked.
-
-Every change of state is journaled before anyone hears about it. After a restart an interrupted
-task is `uncertain`: the skill checks what really happened, and nothing repeats on its own.
-"""
-
 import asyncio
 import logging
 from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
@@ -39,8 +33,6 @@ Verdict = Literal["approved", "declined", "expired"]
 
 @dataclass(frozen=True)
 class Task:
-    """One row of the journal. `requester` and `task_id` together identify it."""
-
     requester: Side
     task_id: str
     skill_id: str
@@ -54,7 +46,6 @@ class Task:
     output: Data = field(default_factory=dict)
     reason: str | None = None
     saved: Data | None = None
-    """What the skill stored to find its place again after a restart."""
 
     @property
     def key(self) -> Key:
@@ -66,63 +57,48 @@ class Task:
 
 
 class Journal(Protocol):
-    def add(self, task: Task) -> bool:
-        """False when the key already exists. Nothing is written then."""
-
+    def add(self, task: Task) -> bool: ...
     def get(self, key: Key) -> Task | None: ...
 
     def put(self, task: Task) -> None: ...
 
-    def open(self) -> list[Task]:
-        """Every task without a final state, oldest first."""
+    def open(self) -> list[Task]: ...
 
 
 class Refused(Exception):
-    """The skill cannot do this. The message is the reason the requester reads."""
+    pass
 
 
 class Uncertain(Exception):
-    """An outside action started and nobody knows how it ended."""
+    pass
 
 
 class Postponed(Exception):
-    """Nothing has happened yet, and it has to wait for something outside this program.
-    The task stays open and starts again with the program. The message says what is missing."""
+    pass
 
 
 @dataclass(frozen=True)
 class Finished:
-    """The interrupted work was in fact complete."""
-
     output: Fields
 
 
 @dataclass(frozen=True)
 class Continue:
-    """The real state is known, so the task can go on from what it saved."""
-
     saved: Data
 
 
 @dataclass(frozen=True)
 class Unknown:
-    """Nobody can tell what happened. The user has to look."""
-
     reason: str
 
 
 class Worker[I: Fields, O: Fields](Protocol):
-    """The code behind one skill on the side that runs it."""
-
     async def run(self, inputs: I, context: "Context") -> O: ...
 
-    async def recover(self, inputs: I, saved: Data | None) -> Finished | Continue | Unknown:
-        """Check the real outcome of an interrupted run. Never act here."""
+    async def recover(self, inputs: I, saved: Data | None) -> Finished | Continue | Unknown: ...
 
 
 class Context:
-    """What a running skill may use. It never sees the runner or the host."""
-
     def __init__(self, runner: "Runner", key: Key, saved: Data | None) -> None:
         self._runner = runner
         self._key = key
@@ -140,20 +116,16 @@ class Context:
 
     @property
     def key(self) -> Key:
-        """The same work after a restart."""
         return self._key
 
     def save(self, data: Data) -> None:
-        """Durable before it returns. Call it before and after an outside action."""
         self.saved = data
         self._runner.save(self._key, data)
 
     async def wait_paused(self) -> None:
-        """Wake a worker that has to release the PC before its next checkpoint."""
         await self._pause.wait()
 
     async def checkpoint(self) -> None:
-        """A safe place to stop. Waits here while the task is paused."""
         self._stop_if_cancelled()
         if not self._go.is_set():
             self._runner.step(self._key, "paused", "已暫停")
@@ -164,7 +136,6 @@ class Context:
 
     @asynccontextmanager
     async def acting(self) -> AsyncIterator[None]:
-        """An outside action is under way. Cancelling waits until its outcome is known."""
         await self.checkpoint()
         self._acting = True
         try:
@@ -174,17 +145,14 @@ class Context:
         self._stop_if_cancelled()
 
     def remark(self, topic: str, text: str) -> None:
-        """Offer something to say. The interruption policy decides whether and when."""
         self._runner.remark(self._key, topic, text)
 
     async def approve(self, target: str) -> None:
-        """Ask the user for one more exact action, or stop with a reason."""
         async with self._off_the_clock():
             await self._runner.approve(self._key, target)
 
     @asynccontextmanager
     async def _off_the_clock(self) -> AsyncIterator[None]:
-        """Waiting for the user does not count toward the time limit."""
         limit, clock = self._limit, asyncio.get_running_loop().time
         end = limit.when() if limit else None
         if limit is None or end is None:
@@ -201,12 +169,9 @@ class Context:
 
 
 Ask = Callable[[Side, str, str], Awaitable[Verdict]]
-"""(who wants it, action ID, exact target) to the user's answer."""
 
 
 class Runner:
-    """Runs the skills of this side, for its own user and for the other side."""
-
     def __init__(
         self,
         side: Side,
@@ -234,10 +199,7 @@ class Runner:
         self._closing = False
         self._running: dict[Key, tuple[asyncio.Task[None], Context]] = {}
 
-    # ── From either side ──
-
     def accept(self, request: TaskRequest, sender: Side) -> Task | None:
-        """Start the task once. Return None when it was refused, with the reason already sent."""
         if request.requester != sender:
             log.warning("refused a task that claims to come from %s", request.requester)
             return None
@@ -253,7 +215,6 @@ class Runner:
             return None
 
     def begin(self, skill_id: str, inputs: Fields, task_id: str) -> Task:
-        """A task for this side's own user. Raises Refused with the reason."""
         return self._admit(
             TaskRequest(
                 requester=self._side,
@@ -265,7 +226,6 @@ class Runner:
         )
 
     async def wait(self, key: Key) -> Task:
-        """An interrupted conversation stops waiting, but the task still runs to its end."""
         if running := self._running.get(key):
             await asyncio.wait({running[0]})
         task = self._journal.get(key)
@@ -308,7 +268,7 @@ class Runner:
             return
         running = self._running.get(key)
         if running is None:
-            if isinstance(message, TaskCancel):  # it was postponed
+            if isinstance(message, TaskCancel):
                 self._finish(key, "cancelled", reason="cancelled")
             return
         work, context = running
@@ -324,33 +284,26 @@ class Runner:
         else:
             work.cancel()
 
-    # ── Lifetime ──
-
     async def recover(self) -> None:
-        """Call once after a start, before any new message is read."""
         for task in self._journal.open():
             if task.executor != self._side:
                 continue
-            if task.state in ("queued", "waiting"):  # nothing has happened yet
+            if task.state in ("queued", "waiting"):
                 self._start(task)
                 continue
             await self._check_outcome(task)
 
     async def rest(self) -> None:
-        """Until nothing runs in this process any more."""
         while running := [work for work, _ in self._running.values()]:
             await asyncio.wait(running)
             await asyncio.sleep(0)
 
     async def close(self) -> None:
-        """Stop without inventing an outcome. The journal still says what was running."""
         running = [work for work, _ in self._running.values()]
         self._closing = True
         for work in running:
             work.cancel()
         await asyncio.gather(*running, return_exceptions=True)
-
-    # ── Used by the context ──
 
     def step(self, key: Key, state: TaskState, note: str) -> None:
         self._write(key, state=state, note=note)
@@ -367,10 +320,7 @@ class Runner:
             raise Refused("declined" if verdict == "declined" else "approval_expired")
         self._write(key, state="running", note="")
 
-    # ── Inside ──
-
     def _check(self, request: TaskRequest) -> AnySkill:
-        """Everything that has to hold before the task may exist."""
         if request.catalog != self._catalog.version:
             raise Refused("catalog_mismatch")
         skill = self._catalog.get(request.skill_id)
@@ -395,7 +345,7 @@ class Runner:
 
     def _ended(self, key: Key, work: asyncio.Task[None]) -> None:
         self._running.pop(key, None)
-        if work.cancelled() and not self._closing:  # before its first step, so nothing noted it
+        if work.cancelled() and not self._closing:
             self._finish(key, "cancelled", reason="cancelled")
 
     async def _work(self, task: Task, context: Context) -> None:
@@ -433,11 +383,9 @@ class Runner:
             self._broken(task.key, context, f"internal_error:{type(err).__name__}")
 
     def _broken(self, key: Key, context: Context, reason: str) -> None:
-        """A failure in the middle of an outside action leaves its outcome open."""
         self._finish(key, "uncertain" if context._acting else "failed", reason=reason)
 
     async def _check_outcome(self, task: Task) -> None:
-        """Interrupted means uncertain until the skill has looked at the real result."""
         skill = self._catalog.get(task.skill_id)
         worker = self._workers.get(task.skill_id)
         found: Finished | Continue | Unknown = Unknown("interrupted")
@@ -516,8 +464,6 @@ class Runner:
 
 
 class Requests:
-    """Tasks that this side asked for and the other side runs."""
-
     def __init__(
         self,
         side: Side,
@@ -567,11 +513,9 @@ class Requests:
         )
 
     def receive(self, message: TaskProgress | TaskResult, sender: Side) -> None:
-        """Late and repeated messages change nothing."""
         task = self._journal.get((message.requester, message.task_id))
         if task is None or message.requester != self._side or task.executor != sender:
             return
-        # A real result still counts after an uncertain one, or when the request looked lost.
         settled = task.final and task.state != "uncertain" and task.reason != "not_collected"
         if isinstance(message, TaskProgress):
             if task.final or message.seq <= task.seq:
@@ -588,7 +532,6 @@ class Requests:
         self._changed(task)
 
     def undelivered(self, request: TaskRequest) -> None:
-        """The other side never collected the request, so nothing ran."""
         self.receive(
             TaskResult(
                 requester=request.requester,
@@ -609,5 +552,4 @@ class Requests:
         self._send(kind(requester=task.requester, task_id=task.task_id))
 
     def open(self) -> list[Task]:
-        """Requests without an answer yet. After a restart their status is asked again."""
         return [t for t in self._journal.open() if t.requester == self._side != t.executor]

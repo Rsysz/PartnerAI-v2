@@ -1,8 +1,3 @@
-"""B6 · The only way to act outside this program: known tools, checked inputs, one run.
-
-A tool runs because a skill or the user asked for it. Observed text never reaches this module.
-"""
-
 import asyncio
 import logging
 from collections.abc import Awaitable, Callable, Iterable
@@ -27,7 +22,6 @@ class Tool[I: Fields, O]:
     describe: Callable[[I], str]
     permission: str | None = None
     ask: bool = False
-    """Ask the user about exactly this action, every time."""
     time_limit: timedelta = timedelta(seconds=30)
 
 
@@ -44,7 +38,6 @@ class Tools:
         self._permissions = permissions
 
     async def call(self, tool_id: str, inputs: dict[str, Any], asked_by: Side) -> Any:
-        """Run it once. Raises Refused before anything happened, Uncertain when nobody knows."""
         tool = self._tools.get(tool_id)
         if tool is None:
             raise Refused(f"unknown_tool:{tool_id}")
@@ -58,7 +51,7 @@ class Tools:
             verdict = await self._ask(asked_by, tool_id, tool.describe(checked))
             if verdict != "approved":
                 raise Refused("declined" if verdict == "declined" else "approval_expired")
-            self._check(tool)  # the user may have changed the settings meanwhile
+            self._check(tool)
         clock = asyncio.get_running_loop().time
         began = clock()
         try:

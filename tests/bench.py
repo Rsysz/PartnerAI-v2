@@ -1,5 +1,3 @@
-"""Two complete devices with real databases, for tests that need both sides."""
-
 from partnerai.adapters.database import Database
 from partnerai.adapters.tictactoe import TicTacToe
 from partnerai.core.contracts import Envelope, dump
@@ -11,8 +9,6 @@ from tests.support import FakeCalendar, first_free, settle
 
 
 class Side:
-    """One device: a database file that survives, and a program that can stop and start."""
-
     def __init__(self, side, clock, folder, catalog=CATALOG):
         self.side, self.clock, self.folder, self.catalog = side, clock, folder, catalog
         self.calendar = FakeCalendar()
@@ -71,7 +67,6 @@ class Side:
 
 
 def carry(sender: Side, receiver: Side, *, confirm=True) -> int:
-    """One trip on any route: read what waits, hand it over as text, bring confirmations back."""
     count = 0
     for envelope in sender.end.exchange.waiting():
         arrived = Envelope.model_validate_json(dump(envelope))

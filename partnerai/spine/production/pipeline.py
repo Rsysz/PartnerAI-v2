@@ -1,5 +1,3 @@
-"""C1 and C2 · Work through the queue until every job is finished or needs somebody."""
-
 import sys
 import time
 from collections.abc import Callable
@@ -28,7 +26,6 @@ STEPS: dict[str, Callable[[Work], None]] = {
     "wear": splitting.put_on,
 }
 PAINTS = ("paint", "finish", "full", "head", "measure", "faces")
-"""These need the graphics card, the others only the processor."""
 WORDS = {
     "paint": "畫圖",
     "finish": "細修和畫頭",
@@ -46,13 +43,11 @@ WORDS = {
     "wear": "交給她穿",
 }
 SETTINGS = ("CONFIG_", "ASSEMBLE_ALT_")
-"""What rig-c says when the settings are wrong. Another painting would not help."""
 
 
 def run(
     queue: Queue, start: Callable[[Path], Work], review: Callable[[Path], str], batch: str = ""
 ) -> list[dict[str, str]]:
-    """Check the queue again after each job. He may have picked a picture or ordered more."""
     made: dict[Path, Job] = {}
     if batch:
         for where in queue.jobs():
@@ -85,7 +80,6 @@ def _result(name: str, job: Job) -> dict[str, str]:
 
 
 def make(work: Work, review: Callable[[Path], str] | None = None) -> bool:
-    """False when it stopped before the end. The job says why, and what to do is up to the user."""
     where = work.where
     while not (job := work.job).done:
         if job.choose or work.stop():
@@ -101,7 +95,6 @@ def make(work: Work, review: Callable[[Path], str] | None = None) -> bool:
                 work.tell(work.place)
                 began = time.monotonic()
                 STEPS[step](work)
-                # A shutdown while drawing the review must leave the person in the queue.
                 if step == "pack" and review and not work.changed():
                     work.go_on()
                     work.tell(f"{where.name}：建版本、畫姿勢")
@@ -118,8 +111,6 @@ def make(work: Work, review: Callable[[Path], str] | None = None) -> bool:
             problem = f"{step}：{err if known else repr(err)}"[:500]
             print(f"{where.name}：{problem}", file=sys.stderr)
             job.error, job.failed = problem, step
-            # A garment has its painting chosen by the user, and nothing outside this program
-            # gets better with another painting. Everything finished stays.
             stays = job.garment or isinstance(err, Blocked | OSError)
             if stays or any(word in problem for word in SETTINGS):
                 work.save()

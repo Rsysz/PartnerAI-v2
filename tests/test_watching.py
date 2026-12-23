@@ -1,5 +1,3 @@
-"""A program can outlive both the conversation and the agent."""
-
 import asyncio
 import logging
 import os
@@ -35,13 +33,10 @@ INPUTS = WatchInputs(text="跑完叫我")
 
 
 class PC:
-    """The user can start something else while the agent is closed."""
-
     def __init__(self, clock, *programs):
         self.clock, self.start = clock, clock()
         self.found = programs
         self.live = {p.key: p.started for p in programs}
-        """Which program has this ID at the moment."""
         self.held = set()
         self.done = asyncio.Event()
         self.code = 0
@@ -239,7 +234,7 @@ async def test_a_partial_download_never_keeps_the_pc_awake(tmp_path, monkeypatch
     found, _ = await pc.candidates(front=False)
     assert {p.name for p in found} == {"one.zip", "two.mp4", "three"}
     first, other = (choose(f"看著 {name}", found, None) for name in ("one.zip", "two.mp4"))
-    first = Program.model_validate_json(first.model_dump_json())  # as after a restart
+    first = Program.model_validate_json(first.model_dump_json())
     waiting = [asyncio.create_task(pc.wait(program)) for program in (first, other)]
     await asyncio.sleep(0.1)
     (tmp_path / "one.zip.part").write_bytes(b"complete")
@@ -269,7 +264,6 @@ async def test_a_real_child_of_cmd_is_found_and_its_exit_code_survives(tmp_path,
         return set_state(flags)
 
     def ours():
-        """Only query command lines in this test's terminal."""
         return {pid: p for pid, p in snapshot().items() if shell.pid in (pid, p.parent)}
 
     monkeypatch.setattr(pc, "_snapshot", ours)

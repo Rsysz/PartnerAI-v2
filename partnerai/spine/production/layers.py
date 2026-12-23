@@ -1,5 +1,3 @@
-"""C2 · Prepare corrected See-through layers for rig-c and mask the face for repainting."""
-
 import json
 from collections.abc import Callable, Sequence
 from pathlib import Path
@@ -16,13 +14,11 @@ FACE_PARTS = (
     "face", "eyewhite_r", "eyewhite_l", "iris_r", "iris_l", "mouth",
     "lash_r", "lash_l", "brow_l", "brow_r",
 )  # fmt: skip
-"""Skin and features to repaint under the fringe."""
 
 
 def visible(
     person: Path, size: restore.Size, plan: Sequence[Sequence[str]]
 ) -> Callable[[str], restore.Mask]:
-    """Where each part of a finished person shows. The plan goes from back to front."""
     layers = restore.read_run(person / "layers/clean", size)
     owner = np.zeros(size[::-1], np.int32)
     ids = {name: i for i, (name, _, _) in enumerate(plan, 1)}
@@ -38,12 +34,6 @@ def visible(
 
 
 def single(where: Path, cfg: Document) -> Document:
-    """Give rig-c one run at the painting's resolution.
-
-    Each alternate still needs a head run, so use the same run twice.
-    Changing any part of a limb requires every segment of that limb.
-    """
-
     def meta(folder: str) -> Document:
         run: Document = json.loads((where / folder / "layers.json").read_text(encoding="utf-8"))
         return run
@@ -69,7 +59,6 @@ def single(where: Path, cfg: Document) -> Document:
             for part in (*alt["parts"], *alt.get("hides", []))
             if part in tags and part not in shown
         ]
-        # restore.fit may have moved the sleeves, and before that touchup left only the clothes.
         paintings = [f"{folder}/painting.png", f"alt/{alt['name']}/painting.png", alt["source"]]
         sets.append(
             {
@@ -96,7 +85,6 @@ def single(where: Path, cfg: Document) -> Document:
 
 
 def has_art(run: Path, tag: str) -> bool:
-    """Whether See-through painted anything on this layer."""
     path = run / "parts" / f"{tag}.png"
     if not path.exists():
         return False
@@ -105,7 +93,6 @@ def has_art(run: Path, tag: str) -> bool:
 
 
 def face_mask(head: Path, plan: Sequence[Sequence[str]]) -> Image.Image:
-    """An L mask on the head canvas (1280). Leave the fringe in place."""
     meta = json.loads((head / "layers.json").read_text(encoding="utf-8"))
     at = {layer["name"]: (layer["left"], layer["top"]) for layer in meta["layers"]}
 
@@ -123,6 +110,6 @@ def face_mask(head: Path, plan: Sequence[Sequence[str]]) -> Image.Image:
         if part in tags:
             face |= layer(tags[part])
     for part, tag in tags.items():
-        if part.startswith("hair") and part != "hair_back":  # that one lies behind the whole face
+        if part.startswith("hair") and part != "hair_back":
             face &= ~layer(tag)
     return Image.fromarray(face.astype(np.uint8) * 255)

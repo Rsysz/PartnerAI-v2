@@ -1,5 +1,3 @@
-"""C1 · Depth, shine and eyes of a painted head, on a face made of simple shapes."""
-
 from typing import ClassVar
 
 import numpy as np
@@ -14,9 +12,7 @@ from partnerai.spine.shape import AXIS, EYE, HAIR, HIGH, LOW, SIDE, SKIN, SLOPE,
 
 SIZE = 400
 UNIT = 0.25
-"""Pixels for each unit of the head."""
 MIDDLE = 200, 180
-"""Between the eyes."""
 
 
 def canvas() -> tuple[np.ndarray, np.ndarray]:
@@ -48,11 +44,10 @@ def test_the_models_see_the_bare_head_and_the_whole_one(layers) -> None:
 
 
 def measured(layers, light: float = 1) -> dict[str, np.ndarray]:
-    """What comes out when both models see a ball. `light` is how much of the range they use."""
     x, y = canvas()
     x, y = x / 520, (y - 60) / 620
     ball = np.sqrt(np.clip(1 - x * x - y * y, 0, 1))
-    way = (np.dstack([ball, -y, -x]) + 1) * 127.5  # BGR, and Lotus counts x to the left
+    way = (np.dstack([ball, -y, -x]) + 1) * 127.5
     seen = np.clip(ball * 200 * light, 0, 255).astype(np.uint8)
     looks = {name: np.dstack([seen] * 3) for name in (SKIN, HAIR)}
     return depth.charts(layers, looks, {name: way.astype(np.uint8) for name in looks})

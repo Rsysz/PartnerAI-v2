@@ -1,14 +1,3 @@
-"""C2 · Hair that hangs from the head and follows it a little later.
-
-Every lock is a short chain of bones that hangs straight down. A physics constraint pulls each link
-back into place, so the tips trail behind and swing on after a turn. The roots stay with the head,
-or bare skin would open up at the temples.
-
-A turn only bends the drawing of the head, and bones would never notice. So the turn also carries
-the roots along, a little farther than the head goes, and `relief.py` takes the same way back out of
-the drawing.
-"""
-
 from dataclasses import dataclass, field
 from itertools import pairwise
 
@@ -22,40 +11,26 @@ from .weights import Document, Placed
 Array = NDArray[np.float64]
 
 LOOSE = 0.3
-"""Hair beside the face hangs free from here on down, in half face widths below the eyes."""
 FRINGE = -1.0
-"""The same for the fringe."""
 TEMPLE = (0.55, 0.9)
-"""Between these the fringe passes into the hair beside the face."""
 GAP = 0.6
-"""Distance between two chains."""
 LINK = 0.42
-"""Length of a bone."""
 SHORT = 0.25
-"""Hair that hangs down less than this does not swing."""
 DRIVE = 0.5
-"""How much farther than the head a turn carries the roots, times its sine."""
 
 
 @dataclass(frozen=True)
 class Spring:
-    """How a link returns. Gravity keeps the hair upright when the head tilts."""
-
     strength: float
     gravity: float
     damping: float
     inertia: float
-    """The share of the way that it stays behind."""
 
 
 BACK = (Spring(75, 150, 0.88, 0.5), Spring(45, 90, 0.91, 0.45), Spring(32, 70, 0.92, 0.4))
 LOCK = (Spring(75, 150, 0.88, 0.3), Spring(45, 90, 0.91, 0.28), Spring(32, 70, 0.92, 0.25))
 TIPS = (Spring(170, 80, 0.86, 0.2), Spring(130, 60, 0.88, 0.2))
-"""From the root down. Hair beside the face must not sweep across it, and the fringe hardly moves.
-In Brown Dust 2 the tips stay behind by 5 to 9 percent of the height of the face."""
 FAST = 110
-"""Pixels in a second. Hair does not notice what goes beyond, or it would fly when she shakes her
-head."""
 
 
 @dataclass(frozen=True)
@@ -72,27 +47,20 @@ class Chain:
 
 @dataclass(frozen=True)
 class Root:
-    """The first bone of a chain."""
-
     slot: str
     at: Array
     turned: float
-    """The angle of its parent in the world."""
 
 
 @dataclass
 class Hair:
-    """What the turn of the head has to know about the chains."""
-
     roots: dict[str, Root] = field(default_factory=dict)
     held: dict[tuple[str, str], dict[str, Array]] = field(default_factory=dict)
-    """How much of each vertex hangs on each chain."""
 
 
 def hang(
     skeleton: Document, meshes: "dict[tuple[str, str], Mesh]", places: list[Placed], face: Face
 ) -> Hair:
-    """Adds the bones to the skeleton and to `places` and hangs the drawn hair on them."""
     hair, before = Hair(), set[int]()
     names = [bone["name"] for bone in skeleton["bones"]]
     made: list[Document] = []
@@ -145,7 +113,6 @@ def hang(
 
 
 def _main(mesh: Mesh) -> int:
-    """The bone that carries most of it."""
     total: dict[int, float] = {}
     for weights in mesh.weights:
         for bone, weight in weights.items():
@@ -156,7 +123,6 @@ def _main(mesh: Mesh) -> int:
 def _chains(
     u: Array, v: Array, top: float, among: tuple[float, float] | None, springs: tuple[Spring, ...]
 ) -> list[Chain]:
-    """Evenly across the hair that hangs below `top`, or one on each side of the face."""
     if among is None:
         beside = _chains(u, v, top, (-9, -TEMPLE[1]), springs)[:1]
         return beside + _chains(u, v, top, (TEMPLE[1], 9), springs)[-1:]
@@ -178,7 +144,6 @@ def _chains(
 def _bones(
     skeleton: Document, places: list[Placed], face: Face, chain: Chain, name: str, parent: str
 ) -> list[Document]:
-    """One bone per link and the constraints that move them."""
     over = places[[bone["name"] for bone in skeleton["bones"]].index(parent)]
     length = (chain.low - chain.top) / chain.links * face.wide
     x, y = face.place(np.array([chain.u]), np.array([chain.top]))[0].tolist()
@@ -207,7 +172,6 @@ def _bones(
 def _shares(
     chains: list[Chain], first: dict[Chain, int], u: Array, v: Array, much: Array
 ) -> dict[int, Array]:
-    """The weight of every link. Each point hangs between two chains and between two links."""
     shares = {}
     for i, chain in enumerate(chains):
         across = np.interp(u, [some.u for some in chains], np.eye(len(chains))[i])

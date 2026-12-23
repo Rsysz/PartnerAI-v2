@@ -1,11 +1,3 @@
-"""C1 · The queue: what is being made, how far it is, and what the user still has to choose.
-
-    characters/<name>/job.json   beside everything that was made for it
-
-A step counts as finished once job.json says so. Work can stop at any moment and then goes on
-with the same step.
-"""
-
 import msvcrt
 import re
 import shutil
@@ -30,22 +22,17 @@ GARMENT = ("paint", "full", "wear")
 ACCESSORIES = ("paint", "head", "wear")
 OTHERS = {"accessories": ACCESSORIES, "face": ACCESSORIES, "hand": ("paint", "wear")}
 TRIES = 3
-"""How often a person is painted again with other seeds when no rig can be made from a painting."""
 CANDIDATES = 4
-"""Paintings to choose from. One takes about 20 seconds."""
 HEAD = "head.png"
-"""Her head as large as See-through splits it. Persons made before 2026-12-23 have none."""
 BUSY = "已經有人在做了，它會把排好的都做完"
 NAME = re.compile(r"\w[\w ,-]{0,69}")
 
 
 class Busy(ValueError):
-    """Another maker holds the queue."""
+    pass
 
 
 class Garment(BaseModel):
-    """Painted over a finished person: clothes to put on and take off, a face or a hand."""
-
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     of: str
@@ -64,24 +51,17 @@ class Job(BaseModel):
 
     costume: str
     seed: int
-    """Of the first painting in this round."""
     drawing: Drawing
-    """A copy. Changing `character/drawing.json` later must not mix two people."""
     garment: Garment | None = None
     step: str = "paint"
     done: bool = False
     tries: int = 0
     error: str = ""
     failed: str = ""
-    """The next try paints again from the start. `retry` goes on from this step instead."""
     choose: bool = False
-    """The user has to pick one of the paintings first."""
     check: Literal["", "pass", "review"] = ""
-    """`review`: the compiler found a gap so small that a person has to judge it."""
     checked: str = ""
-    """Her own body when it was last measured. Faces and clothes do not change it."""
     batch: str = ""
-    """One task may outlive several runs. Its report includes earlier results too."""
     version: str = ""
 
     @property
@@ -100,7 +80,6 @@ def load(where: Path) -> Job:
 
 
 def save(where: Path, job: Job, expected: Job | None = None) -> bool:
-    """An order and a finished step can arrive together. Only the step may be superseded."""
     with (where / ".order").open("wb") as lock:
         msvcrt.locking(lock.fileno(), msvcrt.LK_LOCK, 1)
         if expected is not None and load(where) != expected:
@@ -115,7 +94,6 @@ class Queue:
 
     @contextmanager
     def alone(self) -> Iterator[None]:
-        """Two programs would spoil each other's files. The lock also ends with the program."""
         self.folder.mkdir(parents=True, exist_ok=True)
         with (self.folder / ".making").open("wb") as file:
             try:
@@ -125,7 +103,6 @@ class Queue:
             yield
 
     def where(self, name: str) -> Path:
-        """The folder of a job that exists."""
         if not NAME.fullmatch(name) or not (self.folder / name / "job.json").is_file():
             raise ValueError(f"找不到「{name}」")
         return self.folder / name
@@ -156,7 +133,6 @@ class Queue:
         hem: str | None = None,
         tint: str | None = None,
     ) -> Path:
-        """Paint clothes for a finished person. The same name again gives four more paintings."""
         if part not in dressing.PARTS:
             raise ValueError(f"只能選 {' 或 '.join(dressing.PARTS)}")
         dressing.check_length(part, hem, tint)
@@ -168,7 +144,6 @@ class Queue:
         return self._over(name, costume, garment)
 
     def face(self, person: str, feeling: str, words: str = "") -> Path:
-        """Four more faces for one feeling. She keeps the old one until he has picked."""
         words = words or load(self.where(person)).drawing.faces.get(feeling, "")
         if not words:
             raise ValueError(f"「{person}」還沒有「{feeling}」，請用英文寫出那是什麼表情")
@@ -176,14 +151,12 @@ class Queue:
         return self._over(f"{person} {feeling}", words, garment)
 
     def hand(self, person: str, shape: str, words: str = "") -> Path:
-        """Four pictures of her hand in another shape."""
         hands.view(self.where(person))
         words = words or hands.SHAPES[shape].words
         garment = Garment(of=person, part="hand", alias=shape)
         return self._over(f"{person} {shape}", words, garment)
 
     def hands(self, person: str, other: str) -> list[str]:
-        """The hand shapes of another finished body, without painting any."""
         where, giver = self.where(person), self.where(other)
         self._finished(person)
         shapes = hands.borrow(where, giver)
@@ -208,7 +181,6 @@ class Queue:
             job.costume, job.seed, job.choose = costume, job.seed + CANDIDATES, False
             (where / "choices.png").unlink(missing_ok=True)
         else:
-            # A maker already running must never see a half-written order as a person.
             where = self._create(name)
             job = Job(costume=costume, seed=int(time.time()) % 100000, drawing=base.drawing)
         job.garment = garment
@@ -229,7 +201,6 @@ class Queue:
         save(where, job)
 
     def redo(self, name: str, step: str, drawing: Drawing | None = None) -> None:
-        """`drawing` replaces the description, for example to add a feeling."""
         where = self.where(name)
         job = load(where)
         if step not in job.steps:
@@ -237,13 +208,12 @@ class Queue:
         if job.choose and step != "paint":
             raise ValueError(f"「{name}」要先用 pick 挑圖")
         job.drawing, job.choose = drawing or job.drawing, False
-        if step != "faces":  # he may want another result from the same layers
+        if step != "faces":
             job.checked = ""
         job.go_to(step)
         save(where, job)
 
     def retry(self) -> list[str]:
-        """Everything that failed too often goes on from the step that failed."""
         names = []
         for where in self.jobs():
             job = load(where)
@@ -257,14 +227,12 @@ class Queue:
         return sorted(path.parent for path in self.folder.glob("*/job.json"))
 
     def waiting(self) -> list[Path]:
-        """Garments first, because a finished one sends its person back into the queue."""
         found = [(load(where), where) for where in self.jobs()]
         ready = [(job, w) for job, w in found if not (job.done or job.choose or job.tries >= TRIES)]
         return [where for _, where in sorted(ready, key=lambda pair: pair[0].garment is None)]
 
 
 def choose(where: Path, seed: int, order: Garment | None = None) -> None:
-    """This painting is the one that gets split. Of a face there is only the large head."""
     chosen, config = where / f"paint/{seed}.png", read(where / "config.json")
     if order and order.part == "face" and (where.parent / order.of / HEAD).exists():
         shutil.copyfile(chosen, where / HEAD)
@@ -280,9 +248,7 @@ def choose(where: Path, seed: int, order: Garment | None = None) -> None:
 def wear(
     person: Path, garment: Path, alias: str, parts: list[str] | None = None, *, part: str = ""
 ) -> None:
-    """Only clothes that replace parts of the body need the layers corrected again."""
     job = load(person)
-    # Another pick may already have put her back in the queue.
     if part and not job.done and (job.error or job.step not in ("faces", "touchup", "pack")):
         raise Blocked(f"「{person.name}」還沒做完")
     if part in ("accessories", "hand"):
@@ -301,7 +267,6 @@ def wear(
 
 
 def _feel(person: Path, order: Path, feeling: str) -> None:
-    """The step `faces` takes a face that is painted and split as it is."""
     face = person / "alt" / feeling
     (face / "split").unlink(missing_ok=True)
     face.mkdir(parents=True, exist_ok=True)

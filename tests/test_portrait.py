@@ -1,17 +1,12 @@
-"""C1 · The head that is painted on its own: where it is, and which half is mirrored."""
-
 import numpy as np
 from PIL import Image, ImageDraw
 
 from partnerai.spine.production import painting, portrait
 
 EYES, LINE = 304, 479
-"""Rows of the pose in the full painting."""
 
 
 def figure(shift: int = 0) -> Image.Image:
-    """A face with an ear on the left of the picture and hair over the other one. The hair on the
-    right throws a shadow on the collar."""
     image = Image.new("RGB", painting.FULL, "white")
     pen, x = ImageDraw.Draw(image), 832 + shift
     pen.ellipse((x - 165, 120, x + 165, 470), fill=(30, 25, 40))
@@ -43,13 +38,11 @@ def test_the_half_with_the_covered_ear_is_on_both_sides() -> None:
     head = portrait.find(whole, painting.pose())
     made = np.asarray(portrait.even(whole, head)).astype(int)
     before = np.asarray(whole).astype(int)
-    # The ear is gone, although the picture had one on the left.
     assert before[EYES + 30, head.middle - 100].sum() > 600
     assert made[EYES + 30, head.middle - 100].sum() < 120
-    upper = made[EYES : EYES + 120]  # the crown above keeps its own shine
+    upper = made[EYES : EYES + 120]
     left = upper[:, head.middle - 160 : head.middle][:, ::-1]
     np.testing.assert_array_equal(left, upper[:, head.middle : head.middle + 160])
-    # The collar is the lit one on both sides, and below the shoulders nothing changes.
     collar = made[455:465, head.middle - 40 : head.middle + 40]
     assert collar.min() > 200
     np.testing.assert_array_equal(made[LINE:], before[LINE:])

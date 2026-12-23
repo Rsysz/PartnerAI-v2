@@ -1,5 +1,3 @@
-"""C2 · What each gesture does, part by part. `gestures.py` explains the parts and draws them."""
-
 from typing import Any
 
 from numpy import interp
@@ -10,11 +8,9 @@ Target = tuple[str, float, float, float, str]
 Gesture = dict[str, list[Any]]
 
 BREATH = 2.5
-"""Seconds. Her chest is highest after a quarter of it."""
 
 
 def arc(start: float, end: float, high: float) -> list[Point | Key]:
-    """Full speed at takeoff and landing keeps a parabolic jump from looking floaty."""
     speed = 4 * high / (end - start)
     return [(0, 0), (start, 0, 0, speed), (end, 0, -speed, 0)]
 
@@ -24,13 +20,10 @@ def blinks(*times: float) -> list[Point]:
 
 
 def sway(first: int, last: int, much: float, late: float = 0.0) -> list[Point]:
-    """One side per beat. What hangs further out follows a little later."""
     return [(n + late, much if (n - first) % 2 == 0 else -much) for n in range(first, last)]
 
 
 def breaths(drift: list[Point], much: float, top: float) -> list[Point | Key]:
-    """Eight breaths in twenty seconds around a slow drift, up quickly and down slowly. The first
-    one is full at `top`."""
     rise = 0.42 * BREATH
     times, middles = zip(*drift, strict=True)
     ways = [
@@ -39,7 +32,6 @@ def breaths(drift: list[Point], much: float, top: float) -> list[Point | Key]:
         for key in ((BREATH * i + top, much), (BREATH * (i + 1) + top - rise, -much))
     ]
     keys: list[Point | Key] = [(t, float(interp(t, times, middles)) + way) for t, way in ways]
-    # The loop ends somewhere on the way up and has to go on at the same speed.
     done = 1 - top / rise
     seam = middles[0] + much * (2 * done**2 * (3 - 2 * done) - 1)
     speed = 12 * much * done * (1 - done) / rise
@@ -47,13 +39,10 @@ def breaths(drift: list[Point], much: float, top: float) -> list[Point | Key]:
 
 
 def beats(seconds: float, gesture: Gesture) -> Gesture:
-    """Music counts in beats and Spine in seconds."""
     return {part: [(k[0] * seconds, *k[1:]) for k in keys] for part, keys in gesture.items()}
 
 
 BOOK: dict[str, Gesture] = {
-    # It repeats after twenty seconds, like three rounds of `sway`. Blinks vary and the head trails
-    # the eyes. With every breath the head nods a little, later than the chest.
     "alive": {
         "lids": [(0, 0), *blinks(1.7, 5.15, 5.5, 9.6, 13.3, 17.2), (20, 0)],
         "gaze_x": [
@@ -75,18 +64,15 @@ BOOK: dict[str, Gesture] = {
         "head": [(0, 0.5), (4, -0.9), (7.5, 0.7), (11.5, 1.4), (15.5, -0.8), (20, 0.5)],
         "body_x": [(0, 0), (4.6, 0.2), (9.4, -0.22), (14.4, 0.14), (18, -0.08), (20, 0)],
         "body_y": breaths([(0, 0.15), (20, 0.15)], 0.17, BREATH / 4),
-        # Hands at rest are never quite open and never quite still.
         "fingers_r": [(0, 0.16), (3.4, 0.3), (7, 0.14), (11.2, 0.26), (15.6, 0.12), (20, 0.16)],
         "fingers_l": [(0, 0.24), (2.2, 0.14), (6.1, 0.28), (10.4, 0.15), (16.8, 0.3), (20, 0.24)],
     },
-    # Lift before nodding. The second nod is smaller and the lids follow.
     "nod": {
         "head_y": [(0, 0), (0.14, 0.14), (0.42, -0.8), (0.72, 0.06), (0.98, -0.42), (1.4, 0)],
         "body_y": [(0, 0), (0.18, 0.15), (0.5, -0.1), (0.8, 0.02), (1.06, -0.05), (1.5, 0)],
         "lids": [(0, 0), (0.16, 0), (0.4, 0.62), (0.68, 0.05), (0.96, 0.35), (1.25, 0)],
         "brow": [(0, 0), (0.14, 0.003), (0.42, -0.002), (0.75, 0.001), (1.3, 0)],
     },
-    # Inhale, lead with the head and pause. The head comes up last.
     "bow": {
         "head_y": [
             (0, 0), (0.22, 0.2), (0.66, -0.6), (1.05, -1), (1.75, -1), (2.3, -0.35), (2.75, 0.1),
@@ -98,7 +84,6 @@ BOOK: dict[str, Gesture] = {
         "arms1": [(0, 0), (0.36, 2), (1.15, -5), (1.8, -5), (2.58, 3), (3.1, 0)],
         "arms2": [(0, 0), (0.44, 2), (1.25, -6), (1.86, -6), (2.66, 4), (3.1, 0)],
     },
-    # Crouch, push off, land softly and settle. Swing the arms down before lifting.
     "jump": {
         "crouch": [
             (0, 0), (0.28, 0.036), (0.39, 0, -0.62, 0), (0.83, 0, 0, 0.62), (0.96, 0.04),
@@ -119,7 +104,6 @@ BOOK: dict[str, Gesture] = {
         "brow": [(0, 0), (0.26, -0.002), (0.48, 0.005), (0.85, 0.003), (1.2, 0)],
         "lids": [(0, 0), (0.12, 0), (0.27, 0.35), (0.42, 0), (0.86, 0), (0.98, 0.5), (1.2, 0)],
     },
-    # The eyes leave first, then the head, then the shoulders.
     "look": {
         "gaze_x": [
             (0, 0), (0.12, 0.8), (1.2, 0.7), (1.36, -0.8), (2.6, -0.7), (2.76, 0), (3.4, 0),
@@ -150,7 +134,6 @@ BOOK: dict[str, Gesture] = {
         "brow": [(0, 0), (0.3, 0), (0.52, 0.004), (1.4, 0.003), (1.9, 0), (2.1, 0)],
         "lids": [(0, 0), *blinks(0.86), (2.1, 0)],
     },
-    # The shoulders stay up for a moment while the open hands turn outward.
     "shrug": {
         "chest_y": [(0, 0), (0.14, -0.002), (0.46, 0.007), (1.25, 0.006), (1.7, -0.001), (2, 0)],
         "arms0": [(0, 0), (0.16, -2), (0.52, 14), (1.25, 13), (1.72, -2), (2, 0)],
@@ -184,7 +167,6 @@ BOOK: dict[str, Gesture] = {
             (0, 0), (0.3, -8), (0.58, 12), (0.8, -6), (1.02, 12), (1.24, -6), (1.46, 8), (1.8, 0),
         ],
     },
-    # One step to each side and back. The weight arrives after the foot.
     "swaystep": {
         "foot_r": [(0, 0), (0.3, 0), (0.62, -0.026), (2.6, -0.026), (2.9, 0), (3.4, 0)],
         "lift_r": [
@@ -213,7 +195,6 @@ BOOK: dict[str, Gesture] = {
         "arms1": [(0, 0), (0.3, -4), (1, 14), (1.5, 4), (2.1, 14), (2.7, 3), (3.4, 0)],
         "arms2": [(0, 0), (0.4, -6), (1.1, 10), (1.6, -5), (2.2, 10), (2.8, -4), (3.4, 0)],
     },
-    # The forearm swings, and the hand and the fingers follow it.
     "wave": {
         "hand_r": [(0, None), (0.55, "hail"), (2.25, "hail"), (2.95, None)],
         "front": [(0, ""), (0.3, "r"), (2.6, "")],
@@ -234,7 +215,6 @@ BOOK: dict[str, Gesture] = {
         "brow": [(0, 0), (0.4, 0.004), (2, 0.003), (2.6, 0), (2.95, 0)],
         "lids": [(0, 0), *blinks(1.2), (2.95, 0)],
     },
-    # Up onto straight arms, hold, let everything drop and shake it off.
     "stretch": {
         "hands": [
             (0, None), (0.75, "crown"), (1.35, "sky"), (2.7, "sky"), (3.55, None), (4.2, None),
@@ -253,7 +233,6 @@ BOOK: dict[str, Gesture] = {
         "head_y": [(0, 0), (0.5, -0.2), (1.8, 0.5), (2.6, 0.45), (3.4, -0.4), (4.2, 0)],
         "lids": [(0, 0), (0.9, 0), (1.25, 1), (2.85, 1), (3.3, 0.35), *blinks(3.6)[1:], (4.2, 0)],
     },
-    # The palms meet on every key at which the knees give.
     "clap": {
         "hands": [
             (0, None), (0.42, "apart"), (0.6, "clap"), (0.78, "apart"), (0.96, "clap"),
@@ -278,7 +257,6 @@ BOOK: dict[str, Gesture] = {
         "lids": [(0, 0), (0.7, 0), (0.9, 0.85), (1.7, 0.85), (2, 0), (2.7, 0)],
         "brow": [(0, 0), (0.42, 0.004), (1.9, 0.003), (2.7, 0)],
     },
-    # Two fists into the air with a small hop under the first one.
     "cheer": {
         "hands": [
             (0, None), (0.3, None), (0.66, "sky"), (0.95, "hurray"), (1.25, "sky"),
@@ -306,7 +284,6 @@ BOOK: dict[str, Gesture] = {
         "lids": [(0, 0), (0.42, 0), (0.6, 0.9), (1.8, 0.9), (2.1, 0), (2.7, 0)],
         "brow": [(0, 0), (0.3, -0.002), (0.6, 0.006), (1.8, 0.005), (2.5, 0), (2.7, 0)],
     },
-    # One arm carries the other. The look goes up, and comes back with an idea.
     "think": {
         "hand_r": [(0, None), (0.75, "chin"), (3.5, "chin"), (4.3, None)],
         "hand_l": [(0, None), (0.65, "belly"), (3.4, "belly"), (4.2, None), (4.3, None)],
@@ -327,7 +304,6 @@ BOOK: dict[str, Gesture] = {
         "brow": [(0, 0), (0.7, -0.002), (2.4, -0.002), (2.66, 0.006), (3.4, 0.003), (4.3, 0)],
         "chest": [(0, 0), (0.8, 1.8), (2.6, 1.6), (4.3, 0)],
     },
-    # Quick small breaths lift the shoulders. The hand hides the mouth.
     "giggle": {
         "hand_r": [(0, None), (0.5, "mouth"), (2.1, "mouth"), (2.8, None)],
         "front": [(0, ""), (0.26, "r"), (2.45, "")],
@@ -347,7 +323,6 @@ BOOK: dict[str, Gesture] = {
         "lids": [(0, 0), (0.25, 0), (0.45, 0.9), (1.8, 0.9), (2.1, 0), (2.8, 0)],
         "brow": [(0, 0), (0.45, 0.004), (1.9, 0.003), (2.8, 0)],
     },
-    # A hand on the heart, the other over it, and one slow breath.
     "heart": {
         "hand_r": [(0, None), (0.8, "heart"), (3, "heart"), (3.8, None)],
         "hand_l": [(0, None), (0.3, None), (1.1, "over"), (2.9, "over"), (3.65, None), (3.8, None)],
@@ -360,7 +335,6 @@ BOOK: dict[str, Gesture] = {
         "lids": [(0, 0), (0.7, 0), (1.15, 1), (2.6, 1), (3, 0), (3.8, 0)],
         "brow": [(0, 0), (1.1, 0.003), (2.8, 0.002), (3.8, 0)],
     },
-    # Both cheeks are warm. She turns away, looks back once and hides again.
     "shy": {
         "hand_r": [(0, None), (0.7, "cheek"), (3.1, "cheek"), (3.9, None)],
         "hand_l": [(0, None), (0.7, "far_cheek"), (3.1, "far_cheek"), (3.9, None)],
@@ -390,7 +364,6 @@ BOOK: dict[str, Gesture] = {
         ],
         "brow": [(0, 0), (0.8, 0.002), (1.9, 0.004), (3, 0.002), (3.9, 0)],
     },
-    # Hands on the hips, a foot that taps, and one eye on him after all.
     "sulk": {
         "hands": [(0, None), (0.6, "side"), (3.2, "side"), (3.9, None)],
         "front": [(0, ""), (0.34, "rl"), (3.6, "")],
@@ -414,7 +387,6 @@ BOOK: dict[str, Gesture] = {
         ],
         "brow": [(0, 0), (0.5, -0.004), (3.1, -0.003), (3.9, 0)],
     },
-    # The V beside the eye. It needs its own picture, because these fingers cannot cross.
     "peace": {
         "hand_r": [(0, None), (0.5, "wink"), (2.3, "wink"), (3, None)],
         "hand_l": [(0, None), (0.6, "side"), (2.3, "side"), (3, None)],
@@ -430,7 +402,6 @@ BOOK: dict[str, Gesture] = {
         "lids": [(0, 0), (0.85, 0), (1, 1), (1.4, 1), (1.6, 0), (3, 0)],
         "brow": [(0, 0), (0.55, 0.005), (2.3, 0.003), (3, 0)],
     },
-    # The eyes go up and search. Then the finger rises, and she comes up with it.
     "idea": {
         "hand_r": [(0, None), (0.5, None), (0.95, "beside"), (2.6, "beside"), (3.3, None)],
         "shape_r": [(0.62, "point"), (2.85, "")],
@@ -449,7 +420,6 @@ BOOK: dict[str, Gesture] = {
                  (3.3, 0)],
         "lids": [(0, 0), *blinks(0.7, 2.2), (3.3, 0)],
     },
-    # Well done. The hand comes forward with a nod.
     "praise": {
         "hand_r": [(0, None), (0.55, "aside"), (2.2, "aside"), (2.9, None)],
         "hand_l": [(0, None), (0.6, "side"), (2.2, "side"), (2.9, None)],
@@ -465,7 +435,6 @@ BOOK: dict[str, Gesture] = {
         "lids": [(0, 0), (0.7, 0), (0.86, 1), (1.3, 1), (1.5, 0), (2.9, 0)],
         "brow": [(0, 0), (0.5, 0.005), (2.2, 0.003), (2.9, 0)],
     },
-    # All right! The circle comes to her eye, and she looks past it.
     "okay": {
         "hand_r": [(0, None), (0.5, "beside"), (2, "beside"), (2.7, None)],
         "shape_r": [(0.28, "ok"), (2.25, "")],
@@ -479,10 +448,7 @@ BOOK: dict[str, Gesture] = {
         "lids": [(0, 0), *blinks(0.8), (2.7, 0)],
         "brow": [(0, 0), (0.5, 0.004), (2, 0.003), (2.7, 0)],
     },
-    # Two beats in a second. The hip lands on the beat, the chest and the head come after it.
     "dance": beats(0.5, {
-    # Beats 1 to 4 swing from side to side, 5 to 8 are two steps, 9 to 12 go overhead,
-    # and 13 to 15 hold the pose.
     "hip_x": [
         (0, 0), (0.4, 0.003), *sway(1, 5, -0.014), (5.2, 0.02), (6.2, 0.028), (7.2, -0.02),
         (8.2, -0.028), (9.4, 0.012), (10.4, -0.014), (11.4, 0.014), (12.4, -0.012), (13.4, 0.016),
@@ -600,7 +566,7 @@ REACH: dict[str, Target] = {
     "chin": ("mouth", 0.012, -0.03, 0.7, "low"),
     "mouth": ("mouth", 0.012, -0.016, 0.7, "low"),
     "cheek": ("mouth", 0.044, -0.02, 0.72, "low"),
-    "far_cheek": ("mouth", 0.064, -0.024, 0.72, "low"),  # when she turns toward this hand
+    "far_cheek": ("mouth", 0.064, -0.024, 0.72, "low"),
     "crown": ("eye", 0.0, 0.085, 0.9, "high"),
     "sky": ("eye", 0.075, 0.2, 1.0, "high"),
     "side": ("hip", 0.076, -0.045, 0.94, "low"),
@@ -611,8 +577,6 @@ REACH: dict[str, Target] = {
     "hurray": ("eye", 0.1, 0.13, 0.9, "high"),
     "wink": ("eye", 0.05, 0.004, 0.84, "high"),
     "beside": ("eye", 0.112, -0.03, 0.84, "high"),
-    "aside": ("eye", 0.185, -0.06, 0.84, "high"),  # the forearm leans, so that a thumb points up
+    "aside": ("eye", 0.185, -0.06, 0.84, "high"),
 }
-"""Anchor, outward and upward reach in heights, apparent upper arm length and elbow position."""
 PALMS = {"crown", "sky", "cheer", "hail", "hurray", "wink", "beside", "aside"}
-"""There a hand shows its palm. On her body, on her face and at rest it shows its back."""

@@ -1,6 +1,3 @@
-"""The commands for the character, from a description to the version in use:
-`python -m partnerai.spine --help`."""
-
 import argparse
 import asyncio
 import json
@@ -51,9 +48,6 @@ def main(words: list[str] | None = None) -> int:
         print(f"沒有完成：{err}", file=sys.stderr)
         return BUSY_EXIT if isinstance(err, Busy) else 1
     return 0
-
-
-# ── C1 and C2 · Making ──
 
 
 def _new(given: argparse.Namespace, _: Library, queue: Queue) -> None:
@@ -109,7 +103,6 @@ def _retry(_: argparse.Namespace, __: Library, queue: Queue) -> None:
 
 
 def _run(given: argparse.Namespace, library: Library, queue: Queue) -> None:
-    """Everything that waits. A finished person becomes a version with pictures to look at."""
     stopping = threading.Event()
     signal.signal(signal.SIGINT, lambda *_: stopping.set())
     if given.report:
@@ -124,15 +117,12 @@ def _run(given: argparse.Namespace, library: Library, queue: Queue) -> None:
 
 
 def _reported(library: Library, queue: Queue, data: Path, stopping: threading.Event) -> None:
-    """For the desktop companion, which starts this in the background: a JSON object per line.
-    She closes the input when it shall stop."""
     out, sys.stdout = sys.stdout, sys.stderr
 
     def say(**fields: object) -> None:
         print(json.dumps(fields, ensure_ascii=False), file=out, flush=True)
 
     def listen() -> None:
-        # A daemon holding the buffered reader's lock can hang Python on exit.
         while os.read(sys.stdin.fileno(), 1024):
             pass
         stopping.set()
@@ -145,7 +135,6 @@ def _reported(library: Library, queue: Queue, data: Path, stopping: threading.Ev
 
 
 def _once(say: Callable[[str], None]) -> Callable[[str], None]:
-    """While it waits, the same thing comes again and again."""
     last = ""
 
     def tell(text: str) -> None:
@@ -164,7 +153,6 @@ def _make(
     stopping: threading.Event,
     tell: Callable[[str], None],
 ) -> list[dict[str, str]]:
-    """What became of each job, as `Made` in partnerai/skills/making.py wants it."""
     config = Config.read(data)
     card = Borrowed(door(data))
 
@@ -194,8 +182,6 @@ def _make(
 
 
 def _judge(config: Config, go_on: Callable[[], None]) -> Callable[[Sequence[Path]], list[Score]]:
-    """The model only stays loaded while it looks, because everything else here needs its room."""
-
     async def look(paintings: Sequence[Path]) -> list[Score]:
         model = config.eyes()
         if model is None:
@@ -220,9 +206,6 @@ def _judge(config: Config, go_on: Callable[[], None]) -> Callable[[Sequence[Path
             await model.unload()
 
     return lambda paintings: asyncio.run(look(paintings))
-
-
-# ── C2, C3, D1 and D2 · Versions ──
 
 
 def _build(given: argparse.Namespace, library: Library, queue: Queue) -> None:
@@ -258,7 +241,6 @@ def _try(given: argparse.Namespace, library: Library, queue: Queue) -> None:
     if not project.is_dir():
         open_window(library, library.find(given.version), names)
         return
-    # While somebody works on a gesture, no version of each attempt shall stay.
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
         own = Library(Path(folder))
         open_window(own, own.add(project), names)

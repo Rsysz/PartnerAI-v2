@@ -1,5 +1,3 @@
-"""The examples in the documents work, and their links lead somewhere."""
-
 import re
 import tomllib
 from pathlib import Path

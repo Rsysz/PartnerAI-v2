@@ -1,5 +1,3 @@
-"""P4: reminders on time, observations with restraint, remarks in between."""
-
 import asyncio
 from datetime import timedelta
 
@@ -252,9 +250,6 @@ async def test_a_withdrawn_offer_is_never_said(clock):
     assert room.said == []
 
 
-# ── Habit ──
-
-
 async def test_an_ignored_topic_rests_and_an_answer_brings_it_back(clock):
     room = Room(clock)
     for _ in range(4):
@@ -294,9 +289,6 @@ async def test_a_long_silence_is_broken(clock):
     room.at.idle = timedelta(minutes=2)
     await room.for_(3 * 3600)
     assert room.said == [SILENCE], "nobody is there"
-
-
-# ── P5 · Reminders ──
 
 
 class Shelf:

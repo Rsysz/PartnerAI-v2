@@ -1,5 +1,3 @@
-"""Write the desktop messages as JSON Schema: `python -m partnerai.schemas`."""
-
 import json
 from pathlib import Path
 from typing import Any
@@ -10,7 +8,6 @@ SHARED = Path(__file__).resolve().parent.parent / "shared"
 
 
 def _tidy(node: Any) -> Any:
-    """Require the tag and the version, and drop the titles that would become type aliases."""
     if isinstance(node, list):
         return [_tidy(item) for item in node]
     if not isinstance(node, dict):
@@ -30,7 +27,6 @@ def _tidy(node: Any) -> Any:
 
 
 def schemas() -> dict[str, str]:
-    """File name to content. Python writes every field of `to-desktop`, also the defaults."""
     documents = {
         "from-desktop.schema.json": from_desktop.json_schema(mode="validation"),
         "to-desktop.schema.json": to_desktop.json_schema(mode="serialization"),

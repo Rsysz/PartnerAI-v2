@@ -1,5 +1,3 @@
-"""Finish the characters and clothes he has queued on his PC."""
-
 import asyncio
 from collections.abc import Callable
 from datetime import timedelta, tzinfo
@@ -63,8 +61,7 @@ MAKE = Skill(
 
 
 class Maker(Protocol):
-    async def make(self, batch: str, tell: Callable[[str], None]) -> list[Made]:
-        """Cancelling stops the program and everything it started."""
+    async def make(self, batch: str, tell: Callable[[str], None]) -> list[Made]: ...
 
 
 class MakeWorker:
@@ -89,5 +86,4 @@ class MakeWorker:
                 await asyncio.gather(work, pause, return_exceptions=True)
 
     async def recover(self, inputs: Fields, saved: Data | None) -> Continue:
-        """The queue keeps the last whole picture and the next step."""
         return Continue({})

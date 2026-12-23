@@ -1,5 +1,3 @@
-"""C1: of a painting that was made for clothes, only the clothes stay."""
-
 import numpy as np
 
 from partnerai.spine.production.tidy import tidy
@@ -55,6 +53,6 @@ def test_white_fur_gets_a_line_and_dark_cloth_keeps_its_own_edge():
     fur = box(20, 40, 35, 85)
     made = dress(paint((SKIRT, BLACK), (JACKET, RED), (fur, (250, 252, 253))), JACKET)
     rim = made[20:23, 45:75].min(axis=(0, 2))
-    assert (rim < 170).all()  # it cannot run out into the ground any more
+    assert (rim < 170).all()
     assert (made[26:38, 45:75] == (250, 252, 253)).all()
     assert (made[50:70, 35:85] == RED).all()

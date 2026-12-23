@@ -1,13 +1,3 @@
-"""D1 and D2 · The versions of the character, what a person decided, and which one is in use.
-
-    <version>/           the files and manifest.json, never changed again
-    reviews/<version>/   pictures and decision.json
-    current.json         the version in use and the one before it
-
-The SHA-256 of the manifest is the version, and the manifest holds the SHA-256 of each file. So a
-decision about one version can never count for a rebuilt one.
-"""
-
 import re
 import tempfile
 from collections.abc import Sequence
@@ -23,7 +13,6 @@ from .validation import Document
 
 VERSION = re.compile(r"[0-9a-f]{64}")
 SHEET = "sheet.png"
-"""All poses of a version in one picture. Without it nobody can decide."""
 
 
 class Record(BaseModel):
@@ -42,14 +31,11 @@ class Manifest(Record):
 
 
 class Decision(Record):
-    """Kept beside the version, because a change to the manifest would make it another one."""
-
     version: str
     approved: bool
     note: str
     decided_at: AwareDatetime
     pictures: dict[str, str]
-    """What the person saw, with the SHA-256 of each file."""
 
 
 class Pointer(Record):
@@ -58,7 +44,6 @@ class Pointer(Record):
 
 
 def _playable(skeleton: Document) -> tuple[str, ...]:
-    """The sliders that turn her head and body are animations too, but nobody plays them."""
     sliders = {it.get("animation") for it in skeleton.get("constraints", [])}
     return tuple(sorted(skeleton["animations"].keys() - sliders))
 
@@ -67,10 +52,7 @@ class Library:
     def __init__(self, folder: Path) -> None:
         self.folder = folder
 
-    # ── C2 and D1 · Candidates ──
-
     def add(self, project: Path, gestures: Sequence[str] = ()) -> str:
-        """Build a candidate. The same sources always give the same version."""
         self.folder.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(dir=self.folder, prefix=".building-") as temporary:
             stage = Path(temporary) / "files"
@@ -94,7 +76,6 @@ class Library:
         return version
 
     def check(self, version: str) -> Manifest:
-        """Raises ValueError when anything changed since the version was built."""
         folder = self.folder / version
         if not VERSION.fullmatch(version) or not (folder / "manifest.json").is_file():
             raise ValueError(f"沒有這個版本：{version}")
@@ -107,20 +88,16 @@ class Library:
         return manifest
 
     def versions(self) -> list[str]:
-        """Oldest first."""
         if not self.folder.exists():
             return []
         found = [p for p in self.folder.iterdir() if VERSION.fullmatch(p.name)]
         return [p.name for p in sorted(found, key=lambda p: (p.stat().st_mtime, p.name))]
 
     def find(self, start: str) -> str:
-        """The one version that begins with these characters."""
         found = [version for version in self.versions() if version.startswith(start)]
         if len(found) != 1 or len(start) < 6:
             raise ValueError(f"找不到唯一的版本：{start}（至少要六個字）")
         return found[0]
-
-    # ── C3 · Decisions ──
 
     def pictures(self, version: str) -> Path:
         return self.folder / "reviews" / version
@@ -130,7 +107,6 @@ class Library:
         return Decision.model_validate(read(file)) if file.exists() else None
 
     def decide(self, version: str, *, approved: bool, note: str, now: datetime) -> Decision:
-        """A person decides, after the pictures of exactly this version were made."""
         self.check(version)
         folder = self.pictures(version)
         if not (folder / SHEET).exists():
@@ -142,15 +118,12 @@ class Library:
         write(folder / "decision.json", decision.model_dump(mode="json"))
         return decision
 
-    # ── D2 · Publishing ──
-
     @property
     def current(self) -> Pointer | None:
         file = self.folder / "current.json"
         return Pointer.model_validate(read(file)) if file.exists() else None
 
     def publish(self, version: str) -> None:
-        """Only this changes which character is in use."""
         self.check(version)
         decision = self.decision(version)
         if decision is None or decision.version != version:
@@ -162,7 +135,6 @@ class Library:
             self._switch(version, current.version if current else None)
 
     def roll_back(self) -> str:
-        """Back to the version before. Doing it twice returns to the newer one."""
         current = self.current
         if current is None or current.previous is None:
             raise ValueError("沒有上一版可以回去")
@@ -170,6 +142,5 @@ class Library:
         return current.previous
 
     def _switch(self, version: str, previous: str | None) -> None:
-        """The desktop reads either the old file or the new one, never a part of it."""
         pointer = Pointer(version=version, previous=previous)
         write(self.folder / "current.json", pointer.model_dump(mode="json"))

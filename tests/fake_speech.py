@@ -1,15 +1,3 @@
-"""A speech worker without models. It hums what she says and reads heard.txt for what he says.
-
-!crash stops mid-request, !hang waits for a cancel and acknowledges it one request late,
-!error quotes the text, !cancelled stops on its own, !broken writes garbage, !array writes [],
-!empty gives no sound and !cut stops in the middle of a word with every seed below 3. For
-hearing, put the word in heard.txt.
-
-start.txt can ask for fatal, exit, old, broken or wait instead of a normal start,
-24000 for another sample rate or stay to ignore the closing of the pipe.
-expect.json, when present, checks the request apart from its id.
-"""
-
 import base64
 import json
 import math
@@ -26,7 +14,6 @@ RATE = 48000
 
 
 def command(folder: Path) -> Path:
-    """A program that takes the arguments of speech.exe."""
     for name in (f"{VOICE}-q8_0", f"{VOICE}-f16", f"{EARS}-f16"):
         (folder / f"{name}.gguf").touch()
     file = folder / "speech.cmd"

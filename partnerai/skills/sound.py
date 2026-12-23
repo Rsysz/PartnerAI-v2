@@ -1,5 +1,3 @@
-"""The PC's speakers and the player Windows knows about."""
-
 import re
 from datetime import datetime, timedelta, tzinfo
 from typing import Annotated, Literal, Protocol, Self
@@ -131,8 +129,6 @@ VOLUME = Skill(
 )
 
 
-# ── The player ──
-
 Action = Literal["pause", "play", "next", "previous", "what"]
 ACTIONS: dict[Action, str] = {
     "pause": "暫停正在播的音樂或影片",
@@ -164,7 +160,6 @@ class Player(Fields):
 class MediaOutput(Fields):
     player: Player | None
     changed: bool = False
-    """Whether the playback state or, for a skip, the track really changed."""
 
 
 def media(text: str, now: datetime) -> MediaInputs:

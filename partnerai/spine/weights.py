@@ -1,10 +1,3 @@
-"""C2 · Keep clothes and shoulders aligned during jumps.
-
-rig-c leaves coats still and gives the base mesh a steep falloff that can fold it over.
-A gentler profile moves both layers together. Removing hip pull above the apex keeps
-the shoulders with the arms, while a faster falloff below keeps the hem at the waist.
-"""
-
 import math
 from dataclasses import dataclass
 from itertools import pairwise
@@ -12,7 +5,6 @@ from typing import Any
 
 Document = dict[str, Any]
 Influence = tuple[int, float, float, float]
-"""Bone, x and y in the space of that bone, weight."""
 
 PROFILE = (
     (0, 1.0),
@@ -24,9 +16,7 @@ PROFILE = (
     (150, 0.06),
     (175, 0.0),
 )
-"""Distance from the nearer apex, and the share of the chest."""
 APART = 203
-"""Distance between the two apexes on the rig where the profile was measured."""
 BELOW = 1.2
 BLEND = 30
 WAIST = 100
@@ -34,8 +24,6 @@ WAIST = 100
 
 @dataclass(frozen=True)
 class Placed:
-    """A bone in the setup pose."""
-
     x: float
     y: float
     degrees: float
@@ -51,7 +39,6 @@ class Placed:
 
 
 def soften(skeleton: Document) -> list[str]:
-    """Reweight a freshly compiled skeleton in place once and return the changed meshes."""
     names: list[str] = [bone["name"] for bone in skeleton["bones"]]
     if not {"chest", "boob_r", "boob_l"} <= set(names):
         return []
@@ -84,7 +71,6 @@ def soften(skeleton: Document) -> list[str]:
 
 
 def influences(attachment: Document) -> list[list[Influence]] | None:
-    """The bones of each vertex, or None when the attachment is not a weighted mesh."""
     data, uvs = attachment.get("vertices", []), attachment.get("uvs", [])
     if attachment.get("type") != "mesh" or len(data) == len(uvs):
         return None
@@ -104,7 +90,6 @@ def influences(attachment: Document) -> list[list[Influence]] | None:
 
 
 def _place(bones: list[Document]) -> list[Placed]:
-    """Parents come first, which the validation has checked."""
     placed: dict[str, Placed] = {}
     for bone in bones:
         if bone.get("scaleX", 1) != 1 or bone.get("scaleY", 1) != 1:

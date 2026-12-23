@@ -1,5 +1,3 @@
-"""C2 · Finds a broken rig before anybody has to look at it."""
-
 import math
 from collections.abc import Iterable
 from typing import Any
@@ -10,7 +8,6 @@ Document = dict[str, Any]
 
 
 def regions(atlas: str) -> set[str]:
-    """The pictures in an atlas with one page called skeleton.png."""
     page, *lines = atlas.strip().splitlines()
     if page != "skeleton.png" or "" in lines:
         raise ValueError("圖集應該只有一頁 skeleton.png")
@@ -18,7 +15,6 @@ def regions(atlas: str) -> set[str]:
 
 
 def validate(skeleton: Document, sets: Document, pictures: set[str]) -> None:
-    """Raises ValueError and names the first part that is broken."""
     if not str(skeleton.get("skeleton", {}).get("spine", "")).startswith("4.3."):
         raise ValueError("只支援 Spine 4.3 的骨架")
     bones = _bones(skeleton["bones"])

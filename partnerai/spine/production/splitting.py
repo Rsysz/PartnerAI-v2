@@ -1,5 +1,3 @@
-"""C1 · From the description to layers that add up to the painting again."""
-
 import json
 import re
 import shutil
@@ -27,15 +25,11 @@ from .tidy import only_clothes
 from .work import Work
 
 FACE_STEPS = 18
-"""See-through takes 30 for a whole figure. In a close face nobody sees a difference."""
 BELOW = 8
-"""Rows of white that a draft needs under the shoes. Without them the soles are cut off."""
 AT_ONCE = 4
-"""Corrections side by side. Each one takes about ten seconds."""
 
 
 def paint(work: Work) -> None:
-    """Several paintings. The model picks the best face, and the user the best garment."""
     job, artist = work.job, work.tools.artist
     settings = config(job.drawing, job.costume, job.seed)
     if garment := job.garment:
@@ -47,12 +41,12 @@ def paint(work: Work) -> None:
         work.config = settings
         made = _candidates(work, draw)
         if garment.part == "face" and (person / HEAD).exists():
-            box = None  # nothing but the head is painted
+            box = None
         dressing.choices(made, work.where / "choices.png", box)
         job.choose = True
         return
     shutil.copyfile(POSE, work.where / "pose.json")
-    work.fresh("alt")  # the faces of another painting would not fit
+    work.fresh("alt")
     work.fresh("layers/clean")
     work.config = settings
     made = _candidates(work, lambda seed: artist.person(job.costume, seed))
@@ -66,12 +60,10 @@ def paint(work: Work) -> None:
 
 
 def _stands(painting: Path) -> bool:
-    """Whether her shoes are in the picture down to the soles."""
     return bool((np.asarray(picture(painting))[-BELOW:].min(2) > 200).all())
 
 
 def finish(work: Work) -> None:
-    """From the chosen draft to the two pictures that get split: her, and her head alone."""
     settings, job, artist = work.config, work.job, work.tools.artist
     seed = settings["generation"]["seed"]
     whole = artist.finish(picture(work.where / f"paint/{seed}.png"), job.costume, seed)
@@ -89,7 +81,6 @@ def finish(work: Work) -> None:
 def _over(
     work: Work, person: Path, garment: Garment
 ) -> tuple[Callable[[int], bytes], tuple[int, int, int, int] | None]:
-    """How to paint something over her, and the square around her head if only that matters."""
     artist, base, words = work.tools.artist, person / "painting.png", work.job.costume
     if garment.part == "hand":
         shape = hands.SHAPES[garment.alias or ""]
@@ -124,7 +115,6 @@ def _over(
 
 
 def _canvas(person: Path, settings: Document) -> tuple[Path, Image.Image, Box]:
-    """What another face is painted on, where, and the square of it that the model sees."""
     skin = face_mask(person / "layers/head", settings["assemble"]["plan"])
     if (person / HEAD).exists():
         return person / HEAD, skin, (0, 0, *skin.size)
@@ -132,7 +122,6 @@ def _canvas(person: Path, settings: Document) -> tuple[Path, Image.Image, Box]:
 
 
 def _candidates(work: Work, paint: Callable[[int], bytes]) -> list[Path]:
-    """After an interruption the finished ones are still there."""
     made = []
     for seed in range(work.job.seed, work.job.seed + CANDIDATES):
         work.go_on()
@@ -140,7 +129,7 @@ def _candidates(work: Work, paint: Callable[[int], bytes]) -> list[Path]:
         if not path.exists():
             work.keep(path, paint(seed))
         made.append(path)
-    work.tools.artist.rest()  # the model that judges needs the graphics card
+    work.tools.artist.rest()
     return made
 
 
@@ -149,8 +138,7 @@ def full(work: Work) -> None:
 
 
 def head_box(work: Work) -> None:
-    """The head is split once more on its own, because it is too small in the whole figure."""
-    if (work.where / HEAD).exists():  # painted on its own, so the square is known
+    if (work.where / HEAD).exists():
         return
     with Image.open(work.where / "painting.png") as painting:
         w, h = painting.size
@@ -173,8 +161,6 @@ def head(work: Work) -> None:
 
 
 def measure(work: Work) -> None:
-    """How deep her head is, for the turn and for the light. The faces share it. The next split
-    of the head throws it away together with the layers."""
     if not (work.where / HEAD).exists():
         return
     artist, looks = work.tools.artist, _measures(work.where)
@@ -193,7 +179,6 @@ def measure(work: Work) -> None:
 
 
 def _measures(where: Path) -> tuple[dict[str, Path], dict[str, Path]]:
-    """What was seen, first the depth and then the direction of the surface."""
     depths, normals = (
         {name: where / f"layers/head/measured/{name}_{kind}.png" for name in (SKIN, HAIR)}
         for kind in ("depth", "normal")
@@ -202,13 +187,10 @@ def _measures(where: Path) -> tuple[dict[str, Path], dict[str, Path]]:
 
 
 def _large(where: Path) -> dict[str, closeup.Art]:
-    """The clean layers of a head."""
     return closeup.clean(closeup.read_picture(where / HEAD), closeup.layers(where / "layers/head"))
 
 
 def _mole(work: Work, person: Path, within: str = "") -> None:
-    """Drawn on the skin and on both paintings, because the layers have to add up to them. Another
-    face, `within` a folder or ordered later, has it at the same place, wherever its eyes look."""
     side = work.job.drawing.mole
     if not side:
         return
@@ -237,7 +219,6 @@ def _mole(work: Work, person: Path, within: str = "") -> None:
 
 
 def split(work: Work, part: str, within: str = "") -> None:
-    """See-through takes about eight minutes for a picture, and six for a face."""
     out, order = f"{within}layers/{part}", work.job.garment
     quick = within or (order and order.part == "face")
     work.fresh(out)
@@ -259,7 +240,6 @@ def split(work: Work, part: str, within: str = "") -> None:
 
 
 def plan(work: Work) -> None:
-    """Which part comes from which of the two runs, and what lies in front of what."""
     said = work.rig(
         "assemble", "--propose-plan", "--source", "painting.png", "--full", "layers/full",
         "--head", "layers/head", "--config", "config.json",
@@ -270,7 +250,6 @@ def plan(work: Work) -> None:
 
 
 def faces(work: Work) -> None:
-    """A face for each feeling, as parts that replace the usual ones."""
     settings = work.config
     sets = _faces(work, settings) if work.job.drawing.faces else []
     clothes = [a for a in settings["assemble"].pop("alternates", []) if not _is_face(a)]
@@ -280,8 +259,6 @@ def faces(work: Work) -> None:
 
 
 def _faces(work: Work, settings: Document) -> list[Document]:
-    """All are painted before the first is split. The painting model and See-through do not fit
-    on the graphics card together, and changing between them takes long."""
     layout, feelings = settings["assemble"]["plan"], work.job.drawing.faces
     base, mask, box = _canvas(work.where, settings)
     large = base.name == HEAD
@@ -309,7 +286,6 @@ def _faces(work: Work, settings: Document) -> list[Document]:
             print(f"　拆好表情 {name}")
         mine = {part: tag for part, run, tag in layout if run == "head" and part in FACE_PARTS}
         drawn = [p for p, tag in mine.items() if has_art(work.where / folder / "layers/head", tag)]
-        # Closed eyes have no iris. The usual one must not show.
         hidden = [part for part in mine if part not in drawn]
         one = {
             "name": name, "source": f"{folder}painting.png", "full": "layers/full",
@@ -324,8 +300,6 @@ def _is_face(alternate: Document) -> bool:
 
 
 def touchup(work: Work) -> None:
-    """Correct the layers of the person, of each face and of all clothes. The model paints more
-    than the clothes, so first only they are laid over her own painting."""
     settings, pose = work.config, work.read("pose.json")
     plan, joints = settings["assemble"]["plan"], shoulders(pose)
 
@@ -353,7 +327,6 @@ def touchup(work: Work) -> None:
     correct("layers/clean", "painting.png", "layers/full", "layers/head")
     if (work.where / HEAD).exists():
         _collar(work, pose)
-    # Clothes need the finished layers of the person. Among themselves nothing has to wait.
     with ThreadPoolExecutor(AT_ONCE) as pool:
         list(pool.map(alternate, settings["assemble"].get("alternates", [])))
     if (work.where / HEAD).exists():
@@ -378,7 +351,6 @@ def _collar(work: Work, pose: Document) -> None:
 
 
 def _close(work: Work, feelings: list[str]) -> None:
-    """The large layers of her head and of every face, for the skeleton itself."""
     work.go_on()
     work.fresh(FOLDER.as_posix())
     folder, usual = work.where / FOLDER, _large(work.where)
@@ -398,7 +370,6 @@ def _close(work: Work, feelings: list[str]) -> None:
 
 
 def put_on(work: Work) -> None:
-    """The person gets the finished garment and goes back into the queue."""
     garment = work.job.garment
     assert garment
     person = work.where.parent / garment.of

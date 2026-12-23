@@ -1,5 +1,3 @@
-"""C2 · Finds the fingers of a drawn hand and bends them without disturbing the open hand."""
-
 from typing import Any
 
 import cv2
@@ -24,7 +22,6 @@ def drawn(*, spread: bool = True) -> np.ndarray[Any, np.dtype[np.uint8]]:
 
 
 def rig(*names: str) -> Document:
-    """One hand that hangs from its wrist. Pictures have their middle at the origin."""
     items = {n: {"width": SIZE, "height": SIZE, "x": 70, "rotation": -90} for n in names}
     return {
         "bones": [
@@ -109,6 +106,6 @@ def test_the_back_of_the_hand_has_fingers_of_its_own() -> None:
     palm, other = (
         _place(skeleton["bones"])[names.index(n) + 2] for n in ("finger_r0", "knuckle_r0")
     )
-    assert palm.x == pytest.approx(-other.x, abs=2)  # the thumb is on the other side
+    assert palm.x == pytest.approx(-other.x, abs=2)
     assert skins["hand_r_shape"]["back_hand_r"]["type"] == "mesh"
     assert "type" not in skins["hand_r_shape"]["fist_hand_r"]

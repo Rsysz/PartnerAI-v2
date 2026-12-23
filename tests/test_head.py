@@ -1,5 +1,3 @@
-"""C2 · A drawn head that turns like a solid one, on an oval face under a round bob."""
-
 import math
 
 import numpy as np
@@ -15,11 +13,9 @@ from partnerai.spine.weights import _place
 FULL = ANGLES["head_x"][1]
 
 WIDE = 100
-"""Half a face, in rig units."""
 
 
 def oval(wide: float, top: float, low: float) -> Array:
-    """Points all over an oval, with y up and the eyes at the origin."""
     x, y = np.meshgrid(np.arange(-wide, wide + 1, 2.0), np.arange(low, top + 1, 2.0))
     middle, high = (top + low) / 2, (top - low) / 2
     keep = (x / wide) ** 2 + ((y - middle) / high) ** 2 <= 1
@@ -34,7 +30,6 @@ def face() -> Face:
 
 
 def moved(shape: Shape, family: str, at: list[tuple[float, float]], yaw: float, pitch: float = 0):
-    """Where points go, in units of the head with y down."""
     x, y = np.array(at, float).T
     return np.c_[x, y] + shape.move(family, x, y, yaw, pitch) * [1, -1] / shape.frame.unit
 
@@ -71,14 +66,12 @@ def test_nothing_folds_over(shape: Shape, family: str, yaw: float) -> None:
 
 
 def test_the_whole_head_goes_round_and_not_only_the_face(shape: Shape) -> None:
-    """The silhouette of the hair stood still once, and the face slid about below a cap."""
     near, far = moved(shape, "hair_front", [(-360, -100), (360, -100)], FULL)[:, 0]
     assert near > -360 + 10 and far < 360 + 10, "it closes in on the far cheek"
     assert 0.8 < (far - near) / 720 < 1
 
 
 def test_an_eye_keeps_to_the_skin_around_it(shape: Shape) -> None:
-    """The mole below it would swim about otherwise."""
     at = [(140.0, 0.0), (165.0, 40.0), (100.0, -20.0)]
     for yaw in (-FULL, FULL):
         far = moved(shape, "iris", at, yaw) - moved(shape, "face", at, yaw)
@@ -101,7 +94,6 @@ def test_looking_up_moves_the_face_more_than_the_neck(shape: Shape) -> None:
 
 
 def test_a_measured_depth_is_read_from_the_picture(face: Face) -> None:
-    """The square stands around the axis of the head, and the skeleton may lean."""
     turned = turning(8)
     corners = np.array([[-1, 1], [1, 1], [1, -1], [-1, -1]]) * 90 @ turned.T + [7, 40]
     frame = Frame.around(corners)

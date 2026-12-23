@@ -1,9 +1,3 @@
-"""B4 · Finds what the two talked about long ago, so she can take it up when he mentions it.
-
-The words decide, as in v1: pairs of neighbouring characters, and rare pairs count more. Nothing
-is stored for this. The index is made from the private conversation and lives in memory.
-"""
-
 import math
 import re
 from collections import defaultdict
@@ -17,7 +11,6 @@ PAST = re.compile(
     r"還記得|[你妳]記得|記得[那上我你妳嗎吧]|上次|上回|那次|那天|那時|老地方|再去|又去|再吃|又吃|"
     r"[去吃看玩聊說]過|約定|約好|說好|答應|(?:^|[，。？！、 你妳我們])(?:之前|以前)"
 )
-"""He speaks of something that both should know. 「記得帶傘」 and 「睡覺之前」 do not."""
 KIN = {"我妹": "妹妹", "我姊": "姊姊", "我姐": "姊姊", "我哥": "哥哥", "我弟": "弟弟",
        "我媽": "媽媽", "我爸": "爸爸", "我阿嬤": "奶奶", "我阿公": "爺爺"}  # fmt: skip
 EMPTY = frozenset(
@@ -29,10 +22,7 @@ EMPTY = frozenset(
     )
 )
 HERS, RELATED = 0.5, 0.7
-"""Her own words count less, and so do words that only mean something similar."""
 RARE, FEW = 0.01, 3
-"""A pair in more than this share of the conversation says nothing. A few times are always fine,
-or she would forget what he asks about again and again."""
 MOST = 3
 
 
@@ -49,8 +39,6 @@ class Line(Protocol):
 
 @dataclass(frozen=True)
 class Memory:
-    """What he once said and her answer. One of the two may be empty."""
-
     at: datetime
     said: str
     answer: str
@@ -59,7 +47,6 @@ class Memory:
 @dataclass
 class _Moment:
     first: int
-    """The number of its first line."""
     at: datetime
     said: str = ""
     answer: str = ""
@@ -67,7 +54,6 @@ class _Moment:
 
 class Recall:
     def __init__(self, read: Callable[[int], Sequence[Line]]) -> None:
-        """`read` returns every line after the first so many."""
         self._read = read
         self._lines = 0
         self._moments: list[_Moment] = []
@@ -76,8 +62,6 @@ class Recall:
     def find(
         self, text: str, *, known: int, least: int = 1, related: Iterable[str] = ()
     ) -> list[Memory]:
-        """The moments that share the rarest words with this sentence, oldest first, and at least
-        `least` of them. The last `known` lines are left out: the model sees them anyway."""
         self._catch_up()
         terms = dict.fromkeys(pairs(_kin(text)), 1.0)
         for word in related:
@@ -117,7 +101,6 @@ class Recall:
 
 
 def pairs(text: str) -> set[str]:
-    """Neighbouring Chinese characters, and whole words of other scripts."""
     text = text.lower()
     found = set(re.findall(r"[a-z0-9]{2,}", text))
     for run in re.findall(r"[\u4e00-\u9fff]+", text):
@@ -126,7 +109,6 @@ def pairs(text: str) -> set[str]:
 
 
 def _kin(text: str) -> str:
-    """He says 「我妹」, but the older sentence may say 「妹妹」 (v1)."""
     for call, kin in KIN.items():
         text = text.replace(call, f"{call} {kin}")
     return text

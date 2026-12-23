@@ -1,10 +1,3 @@
-"""C2 · Let her open the mouth that was painted closed. Work in pixels, with y down.
-
-The lips part along the painted line, and a picture of the inside shows between them.
-The two sides of the cut and the inside share their columns, even in a turn. The y slider
-also sets the mix of the x slider, so rounding changes the height only as the lips part.
-"""
-
 from copy import copy
 from pathlib import Path
 
@@ -18,15 +11,14 @@ from .texture import pack
 from .weights import Document, _place
 
 INSIDE = "mouth_in"
-TEETH = 0.16  # Share of the opening at full height.
-SHOW = 0.55  # Until here the strip with the teeth has no height.
-PAINTED_OPEN = 0.3  # Both lips together are lower than this share of the width of the mouth.
-HIGH = 0.42  # The largest opening, as a share of the width.
-CALM = 0.75  # An open mouth loses this share of the waves in the painted line.
+TEETH = 0.16
+SHOW = 0.55
+PAINTED_OPEN = 0.3
+HIGH = 0.42
+CALM = 0.75
 
 
 def _inside() -> Image.Image:
-    """One painting for all the expressions. Leave a little colour beyond the UVs."""
     x, y = np.meshgrid(np.linspace(-1, 1, 192), np.linspace(0, 1, 128))
     light = (y * (1 - 0.6 * x**2))[..., None]
     colour = [84, 32, 40] + light * [80, 36, 38]
@@ -39,7 +31,6 @@ def _inside() -> Image.Image:
 
 
 def _cut(page: Image.Image, atlas: str, name: str) -> Image.Image:
-    """Like mesh.pictures, but the darkest row also needs the colour."""
     lines = atlas.splitlines()
     fields = {}
     for line in lines[lines.index(name) + 1 :]:
@@ -59,9 +50,7 @@ def _cut(page: Image.Image, atlas: str, name: str) -> Image.Image:
 
 
 def _line(ink: Array, columns: NDArray[np.intp]) -> Array:
-    """Smooth the darkest pixels into seventeen points, bridging breaks in the line."""
     rows = np.arange(ink.shape[0])[:, None] + 0.5
-    # Take the middle when several rows are equally dark.
     dark = ink[:, columns] == ink[:, columns].max(0)
     line = (rows * dark).sum(0) / dark.sum(0)
     points = np.linspace(columns[0], columns[-1], 17)
@@ -71,8 +60,6 @@ def _line(ink: Array, columns: NDArray[np.intp]) -> Array:
 
 
 class Mouth:
-    """One expression. The original mesh tells how its pixels sit on the face."""
-
     def __init__(self, mesh: Mesh, art: Image.Image) -> None:
         grey, alpha = np.asarray(art.convert("LA")).transpose(2, 0, 1)
         sheet = Sheet(alpha, mesh)
@@ -85,7 +72,6 @@ class Mouth:
         self.wide = self.right - self.left
         self.middle = (self.left + self.right) / 2
 
-        # Count only the first unbroken stroke. A shadow below it can be quite far away.
         top = solid.argmax(0)
         below = np.arange(art.height)[:, None] >= top
         stroke = solid & ~np.logical_or.accumulate(below & ~solid)
@@ -99,8 +85,6 @@ class Mouth:
             self.line = _line(ink, columns)
 
     def turns(self, clips: Document, name: str) -> dict[str, list[tuple[float, Array]]]:
-        """Fit the head keys to the new columns. Carry each whole column together, or a turn
-        could shear a thin lip across the cut. Leave room for the narrowest 'o'."""
         mesh = self.mesh
         bones = [b for some in mesh.weights for b in some]
         spins = np.array([turning(mesh.places[b].degrees) for b in bones])
@@ -147,7 +131,6 @@ class Mouth:
             key("mouth_x", [(0, np.zeros_like(at)), (1, rounder)])
 
         if self.open:
-            # A painted smile starts and ends at full height, passing through 45% on the way.
             at = self.mesh.uvs * self.size
             shut = np.zeros_like(at)
             shut[:, 1] = 0.55 * (self.top - at[:, 1])
@@ -157,11 +140,9 @@ class Mouth:
             attach("mouth", self.mesh, at, [(0, rest), (0.2, shut), (1, rest)], rounder)
             return
 
-        # Spend more triangles at the corners, where both lips turn almost vertical.
         t = -np.cos(np.linspace(0, np.pi, 49))
         x = self.middle + self.wide * t / 2
         line = np.interp(x, np.linspace(self.left + 0.5, self.right - 0.5, 17), self.line)
-        # Include the transparent margins and any faint ink past the corners.
         edge = np.unique(np.r_[0, x, self.size[0]])
         seam = np.interp(edge, x, line)
         wide, rounder = self.part(edge, seam)
@@ -192,15 +173,12 @@ class Mouth:
         return mesh
 
     def part(self, x: Array, line: Array) -> tuple[Array, Array]:
-        """Where the two lips go for an 'a', and how much farther for an 'o'."""
         t = np.clip(2 * (x - self.middle) / self.wide, -1, 1)
         arch = 1 - t**2
         inward, height = -0.12 * self.wide * t, HIGH * self.wide
-        # The shorter upper arc needs a steeper end to meet the lower one smoothly.
         upper, lower = -0.12 * height * arch**0.4, height * arch**0.6
         flat = CALM * (np.polyval(np.polyfit(t, line, 2), t) - line) * (arch > 0)
         wide = np.array([np.c_[inward, upper + flat], np.c_[inward, lower + flat]])
-        # Bring the corners down to the equator of the oval, even on a smile.
         inward, height = -0.3 * self.wide * t, 0.36 * self.wide
         mid = self.line[8] - line + 0.44 * height
         half = 0.56 * height * np.sqrt(arch)
@@ -209,7 +187,6 @@ class Mouth:
 
 
 def mouth(skeleton: Document, atlas: str, picture: Path, sets: Document) -> None:
-    """Give the mouth its controls and pair each closed expression with its own inside."""
     slots = skeleton.get("slots", [])
     slot = next((s for s in slots if s["name"] == "mouth"), None)
     if not slot:

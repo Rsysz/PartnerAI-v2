@@ -1,5 +1,3 @@
-"""T3 · The program on the always-on Mac, and the half of MUSE that asks it."""
-
 import json
 import threading
 from contextlib import contextmanager
@@ -18,7 +16,6 @@ SETTINGS = {
 
 @pytest.fixture
 def pc(monkeypatch):
-    """How the PC is, one look after the other. The last one stays."""
     looks, sent, clock = ["asleep"], [], [1000.0]
     monkeypatch.setattr(gate, "state", lambda _: looks.pop(0) if len(looks) > 1 else looks[0])
     monkeypatch.setattr(gate, "send", lambda _: sent.append(clock[0]))
@@ -89,9 +86,6 @@ def test_a_pc_that_is_ready_gets_no_signal(pc):
     looks, sent = pc
     looks[:] = ["ready"]
     assert gate.wake(SETTINGS, 60) == "ready" and sent == []
-
-
-# ── Both halves together ──
 
 
 @contextmanager

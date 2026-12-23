@@ -1,6 +1,3 @@
-"""C2 · From the corrected layers to a compiled skeleton. rig-c does the work, and here is asked
-for less when it refuses something."""
-
 import copy
 import hashlib
 import json
@@ -19,13 +16,11 @@ PAINTING = ("--source", "painting.png")
 LAYERS = (*PAINTING, "--full", "layers/clean")
 MADE_BY_RIGC = FILES[:3]
 PAGE = 4096
-"""Every graphics card takes a texture of this size. rig-c alone begins a second page at 2048."""
 
 
 def assemble(work: Work) -> None:
-    if _unchanged(work):  # her bones too, which the next step would measure
+    if _unchanged(work):
         return
-    # With the bones of an earlier round rig-c would cut the limbs before they are measured.
     work.config = {key: value for key, value in work.config.items() if key not in SECTIONS}
     work.corrected()
     said = work.rig("assemble", *LAYERS, "--config", MADE, "--out", "work")
@@ -34,14 +29,12 @@ def assemble(work: Work) -> None:
 
 
 def propose(work: Work) -> None:
-    """Bones, cloth and physics."""
     if _unchanged(work):
         return
     rig, pose = work.where / RIG, work.read("pose.json")
     settings = {key: value for key, value in work.config.items() if key not in SECTIONS}
     settings["cloth"] = copy.deepcopy(CLOTH)
     work.config = settings
-    # The first time only to see where rig-c puts the hip.
     _ask(work, "--no-bust", NO_BUST)
     bones = work.read("work/proposal.json")["bones"]
     waist = next(bone["at"][1] for bone in bones if bone.get("name") == "hip")
@@ -81,7 +74,7 @@ def propose(work: Work) -> None:
         work.write(CHEST.name, {"size": bust["size"], "radius": bust["radius"]})
     else:
         (work.where / CHEST).unlink(missing_ok=True)
-    for _ in range(3):  # each link of a chain has to swing more than the one before
+    for _ in range(3):
         if not lift(settings, said):
             break
         work.config = settings
@@ -103,7 +96,7 @@ def _without(what: str, said: str) -> None:
 
 def build(work: Work) -> None:
     compiled = work.where / COMPILED
-    for name in MADE_BY_RIGC:  # the last round must not look like this one
+    for name in MADE_BY_RIGC:
         (compiled / name).unlink(missing_ok=True)
     if _unchanged(work) and _only_changes(work):
         return
@@ -115,7 +108,6 @@ def build(work: Work) -> None:
         capped = [segment for segment in joints if "cap" in segment]
         if "ASSEMBLE_LIMB_CAP_" not in said or not capped:
             break
-        # rig-c measures some round joint one pixel differently. The outline there is not vital.
         for segment in capped:
             del segment["cap"]
         work.config = settings
@@ -127,7 +119,6 @@ def build(work: Work) -> None:
     else:
         raise RuntimeError(f"編譯檢查沒過：{fails(said)}")
     if missing := [name for name in MADE_BY_RIGC if not (compiled / name).exists()]:
-        # Another painting would not help, because the check that stopped rig-c stays the same.
         raise Blocked(f"rig-c 停在檢查，沒寫出 {'、'.join(missing)}，要先把那一項改成 warning")
     work.job.checked = _body(work)
 
@@ -138,7 +129,6 @@ def _unchanged(work: Work) -> bool:
 
 
 def _body(work: Work) -> str:
-    """All that the check of rig-c looks at. It wears nothing but what she was painted in."""
     made = work.read(MADE)
     made["assemble"].pop("alternates", None)
     digest = hashlib.sha256(json.dumps(made, sort_keys=True).encode())
@@ -149,8 +139,6 @@ def _body(work: Work) -> str:
 
 
 def _only_changes(work: Work) -> bool:
-    """The same skeleton as below, without eight minutes of measuring her joints once more.
-    False when anything is missing. The long way then says why."""
     assembled = work.rig("assemble", *LAYERS, "--config", MADE, "--out", "work/final")
     if "FAIL" in assembled:
         return False
@@ -168,8 +156,6 @@ def _only_changes(work: Work) -> bool:
 
 
 def pack(work: Work) -> None:
-    """More room between the parts on the texture. Drawn small, a part would otherwise show a
-    thin line of its neighbour."""
     work.fresh(PACKED.as_posix())
     said = work.pack(
         "repack", COMPILED.as_posix(), "--out", PACKED.as_posix(), "--padding", 8,

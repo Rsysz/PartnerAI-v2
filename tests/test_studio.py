@@ -1,5 +1,3 @@
-"""B5 · A real pipe, with only a pretend graphics card on either side."""
-
 import asyncio
 from contextlib import asynccontextmanager, suppress
 from datetime import UTC, datetime

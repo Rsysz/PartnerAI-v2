@@ -1,9 +1,3 @@
-"""S2 · Gameplay. The session owns the match, checks every move and confirms every outcome.
-
-The rules come from v1's Neuro protocol: offer the legal actions, explain a refusal and choose
-again, and never repeat an action whose result is unknown.
-"""
-
 import json
 import re
 from collections.abc import Awaitable, Callable, Mapping
@@ -18,7 +12,7 @@ from ..core.catalog import Fields, Skill, Spoken
 from ..core.contracts import Data
 from ..core.tasks import Context, Continue, Refused, Uncertain, Unknown
 
-TRIES = 4  # choices for one position before giving up, as in v1
+TRIES = 4
 PERMISSION = "game.control"
 
 
@@ -77,12 +71,9 @@ class Action:
 
 @dataclass(frozen=True)
 class Position:
-    """Everything the game shows. `mark` identifies this exact position."""
-
     text: str
     actions: tuple[Action, ...]
     results: tuple[Result, ...]
-    """Finished rounds since the session began."""
     mark: str
 
 
@@ -91,13 +82,11 @@ class Move:
     name: str
     data: Any = None
     remark: str | None = None
-    """What the character would like to say about it."""
 
 
 @dataclass(frozen=True)
 class Outcome:
     done: bool | None
-    """None means the game did not answer, so nobody knows."""
     note: str = ""
 
 
@@ -110,9 +99,7 @@ class Game(Protocol):
 
 
 Choose = Callable[[Position, str], Awaitable[Move]]
-"""(position, why the last choice failed) to a move. The model sits behind this."""
 Act = Callable[[Game, Move], Awaitable[Outcome]]
-"""The guarded way to touch the game (B6)."""
 
 
 class GameWorker:
@@ -172,7 +159,6 @@ class GameWorker:
         raise Refused("no_legal_move")
 
     async def recover(self, inputs: GameInputs, saved: Data | None) -> Continue | Unknown:
-        """The position itself tells whether the last move counted, so ask the game."""
         if not saved:
             return Continue({})
         try:
@@ -188,7 +174,6 @@ def score(results: tuple[Result, ...]) -> str:
 
 
 def problem(position: Position, move: Move) -> str | None:
-    """Why this move is not allowed, in words the model can use for its next choice."""
     action = next((a for a in position.actions if a.name == move.name), None)
     if action is None:
         return f"沒有 {move.name} 這個動作，只能選 {'、'.join(a.name for a in position.actions)}"
@@ -207,7 +192,6 @@ KINDS: dict[str, type | tuple[type, ...]] = {
 
 
 def mismatch(value: Any, schema: Mapping[str, Any], where: str = "data") -> str | None:
-    """Check the common JSON Schema rules, as v1 did. The game checks everything again."""
     if "const" in schema and value != schema["const"]:
         return f"{where} 要是 {schema['const']}"
     if "enum" in schema and value not in schema["enum"]:

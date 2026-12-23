@@ -1,21 +1,3 @@
-"""C1 · Clean the large layers of the head, so that the skeleton can show them as they are.
-
-See-through splits the large picture of the head well. Its layers add up to that picture, with soft
-edges and with art below what covers it. Four things are wrong with them:
-
-- It paints the shadow of the fringe on the forehead and that of the chin on the neck. Those have
-  to move with the head, so the light of the desktop draws them, and the skin here is even.
-- It forgets the outermost hair.
-- The hidden part of the hair behind the neck is pale and flat.
-- Where a layer shows, the painting itself is sharper.
-
-The shine on the hair becomes a layer of its own (`shine.py`).
-
-    close/close.json        side of the picture, its square in the painting, and the pieces
-    close/<name>.png        each piece, cut out
-    close/shape_*.png       the depth of the head, if it was measured (`depth.py`)
-"""
-
 import json
 from collections.abc import Mapping, Sequence
 from pathlib import Path
@@ -35,18 +17,14 @@ from .restore import matte, read, spread
 Field = NDArray[np.float32]
 Mask = NDArray[np.bool_]
 Art = tuple[Field, Field]
-"""BGR colour and alpha from 0 to 1, as large as the picture of the head."""
 
 ORDER = (
     "hair_back", "neck", "topwear", "neckwear", "ear_r", "ear_l", "face", "mouth",
     "eyewhite_r", "eyewhite_l", "iris_r", "iris_l", "lash_r", "lash_l", "brow_r", "brow_l",
     "hair_front", SHINE,
 )  # fmt: skip
-"""From back to front."""
 DRAWN = ("mouth", "lash_r", "lash_l")
-"""Drawn on the skin of the face."""
 CLOTHES = ("topwear", "neckwear")
-"""These only say what they cover. The figure has better ones."""
 TAGS = {
     "hair_back": "back hair", "hair_front": "front hair", "neck": "neck", "topwear": "topwear",
     "neckwear": "neckwear", "face": "face", "mouth": "mouth",
@@ -55,41 +33,25 @@ TAGS = {
         ("brow", "eyebrow"))},
 }  # fmt: skip
 NEAR = 10
-"""Skin this close to what covers it may be tinted."""
 RIM = 12
-"""Width along the edge of the skin in which its drawn outline stays."""
 SEAM = 5
 DEEP = 90
-"""Hair this far behind what shows is dark."""
 DARK = 0.45
 LONGER = 0.13
-"""How far the neck goes on behind the face, as a share of the picture."""
 LEAST = 40
-"""A layer with fewer solid pixels than this is empty."""
 DUST = 12
-"""Everything fainter lies this close to something solid."""
 STRAND = 1500
-"""Pixels of a forgotten lock."""
 WHITE = 5
-"""Width of the line that See-through draws around the white of an eye."""
 FULL = 0.8
-"""The rim of a layer takes its colour from where it is more solid than this."""
 THIN = 0.3
-"""Of a layer more transparent than this the painting says too little."""
 CHIN = 60, 200, 290
-"""Half width, top and end of a piece of skin that never blushes, in units of `shape.py`."""
 NOSE = 78, 46, 50
-"""Height, half width and half height of the nose."""
 INK = 0.25
-"""A drawn line differs from the skin by at least this share."""
 SAME = 0.03, 0.08
-"""What differs less than this is skin."""
 SHADE = 10
-"""Skin this much darker than the rest of the face lies in a painted shadow."""
 
 
 def layers(folder: Path) -> dict[str, Art]:
-    """A run of See-through on the picture of the head, by the names of the skeleton."""
     meta = json.loads((folder / "layers.json").read_text(encoding="utf-8"))
     places = {one["name"]: (one["left"], one["top"]) for one in meta["layers"]}
     found: dict[str, Art] = {}
@@ -107,14 +69,11 @@ def layers(folder: Path) -> dict[str, Art]:
 
 
 def _dusted(alpha: Field) -> Field:
-    """Without the specks far away from everything drawn. Nobody sees them, but they would make
-    each piece as large as the whole picture."""
     near = cv2.dilate((alpha > THIN).astype(np.uint8), _disc(DUST))
     return cast(Field, alpha * cv2.morphologyEx(near, cv2.MORPH_OPEN, _disc(DUST + 1)))
 
 
 def clean(picture: Field, raw: Mapping[str, Art]) -> dict[str, Art]:
-    """The same layers without what is wrong with them. The clothes are left out."""
     order = [name for name in ORDER if name in raw]
     alpha = {name: raw[name][1] for name in order}
     colour = {name: raw[name][0] for name in order}
@@ -122,7 +81,7 @@ def clean(picture: Field, raw: Mapping[str, Art]) -> dict[str, Art]:
         colour["hair_front"], alpha["hair_front"] = _all_hair(picture, colour, alpha)
     shows, bare = {}, np.ones(picture.shape[:2], np.float32)
     for name in reversed(order):
-        shows[name] = bare  # the share of the light that nothing in front takes away
+        shows[name] = bare
         bare = bare * (1 - alpha[name])
     made: dict[str, Art] = {}
     below = np.full(picture.shape, 255, np.float32)
@@ -156,8 +115,6 @@ def clean(picture: Field, raw: Mapping[str, Art]) -> dict[str, Art]:
 
 
 def alike(other: Mapping[str, Art], usual: Mapping[str, Art]) -> dict[str, Art]:
-    """Another face with the skin tone and the nose of the usual one. The painter hits neither
-    twice, and she must not change colour with every feeling. Blush and tears stay."""
     if not depth.visible(usual) or "face" not in other:
         return dict(other)
     x, y, side = depth.square(usual)
@@ -191,40 +148,34 @@ def alike(other: Mapping[str, Art], usual: Mapping[str, Art]) -> dict[str, Art]:
 def _seen(
     name: str, picture: Field, art: Field, below: Field, alpha: Mapping[str, Field], bare: Field
 ) -> tuple[Field, Mask]:
-    """The layer with the painting where nothing covers it, and where that is."""
     own = alpha[name]
     if name.startswith("eyewhite"):
-        # Its rim is a drawn line in the layer, and skin in the painting.
         inside = cv2.distanceTransform((own > 0.5).astype(np.uint8), cv2.DIST_L2, 5)
         sure = bare * own > 0.95
         some = np.where(sure[..., None], picture, art)
         return spread(some, sure | (inside > WHITE)), sure
     if name.startswith(("lash", "brow", "mouth")):
-        # Fine lines are half transparent. What lies below them has to be taken out.
         sure = (bare > 0.97) & (own > THIN)
         lift = np.maximum(own, THIN)[..., None]
         line = np.clip((picture - below * (1 - lift)) / lift, 0, 255)
         some = np.where(sure[..., None], line, art).astype(np.float32)
         return spread(some, sure | ((own > THIN) & (bare < 0.97))), sure
     held = bare * own
-    if name == "hair_front":  # the painter lets the brows show through the fringe
+    if name == "hair_front":
         held = held * ~_near(alpha, ("brow_r", "brow_l"), 5)
     sure = cv2.erode(held, np.ones((3, 3), np.uint8)) > 0.97
     share = _soft(sure * 1.0, 1.2) * sure
     some = art + (picture - art) * share[..., None]
-    # The rim gets its colour from further in, or a pale line stays around the layer.
     return spread(some.astype(np.float32), own > FULL), sure
 
 
 def _all_hair(
     picture: Field, colour: Mapping[str, Field], alpha: Mapping[str, Field]
 ) -> tuple[Field, Field]:
-    """The hair in front with all that no layer has. Outside it ends as softly as the painting."""
     held = np.max(list(alpha.values()), axis=0)
     hairy = np.maximum(alpha["hair_front"], alpha.get("hair_back", 0)) > 0.5
     ground, ink, _ = matte(np.clip(picture, 0, 255).astype(np.uint8), held > 0.5, hairy)
     lost = (held < 0.5) & (ground > 0.02)
-    # Only whole locks. The other layers miss no more than a thin line along their edge.
     count, label, stats, _ = cv2.connectedComponentsWithStats(lost.astype(np.uint8), connectivity=8)
     others = [some for name, some in alpha.items() if not name.startswith("hair")]
     beside = _far(hairy) < _far(np.max(others, axis=0) > 0.5) if others else lost
@@ -241,9 +192,6 @@ def _all_hair(
 
 
 def _even(art: Field, alpha: Field, bare: Field, sure: Mask, brow: int | None = None) -> Field:
-    """Skin without the shadows of what lies in front of it. The outline stays. Above the row
-    `brow` everything darker than the rest is shadow. A neck has no such row and gets one colour.
-    """
     covered = cv2.dilate((bare < 0.9).astype(np.uint8), _disc(NEAR)) > 0
     inside = cv2.distanceTransform((alpha > 0.5).astype(np.uint8), cv2.DIST_L2, 5)
     known = sure & ~covered & (inside > RIM)
@@ -257,20 +205,17 @@ def _even(art: Field, alpha: Field, bare: Field, sure: Mask, brow: int | None = 
         known[:brow] &= light[:brow] > np.median(light[known]) - SHADE
         flat = _soft(spread(art, known), 14)
     share = _soft(known * 1.0, 4) * known
-    # A line is darker than the skin a few pixels further in.
     body = (alpha > 0.5).astype(np.float32)
     around = _soft(art * body[..., None], RIM) / np.maximum(_soft(body, RIM), 1e-3)[..., None]
     line = np.clip(art / np.maximum(around, 1), 0, 1)
     edge = np.clip(1 - inside / RIM, 0, 1)[..., None]
     drawn = flat * (1 - edge * (1 - line))
-    # Where the edge itself shows, it is right already.
     seen = _soft((sure & ~covered) * 1.0, 2) * (brow is not None)
     share = np.maximum(share, seen * (inside <= RIM))
     return (drawn + (art - drawn) * share[..., None]).astype(np.float32)
 
 
 def _deep(art: Field, sure: Mask) -> Field:
-    """Hair behind the neck. It continues what shows and gets darker."""
     if sure.sum() < LEAST:
         return art
     far = cv2.distanceTransform((~sure).astype(np.uint8), cv2.DIST_L2, 5)
@@ -282,7 +227,6 @@ def _deep(art: Field, sure: Mask) -> Field:
 
 
 def _as_light(neck: Art, face: Art) -> Field:
-    """The colour of the face on the neck. A painter makes it darker, and the light does so too."""
     tones = [
         np.median(some[0][cv2.erode(some[1], _disc(RIM)) > 0.97], axis=0) for some in (neck, face)
     ]
@@ -292,8 +236,6 @@ def _as_light(neck: Art, face: Art) -> Field:
 
 
 def _ink(art: Field, alpha: Field, skin: Field) -> Art:
-    """Lashes or a mouth without the skin around them and in their edges. It looks the same on
-    this skin, but a lid that closes no longer takes a pale line along."""
     away = art - skin
     much = (np.abs(away) / np.maximum(skin, 1)).max(-1)
     away = away * ease((much - SAME[0]) / (SAME[1] - SAME[0]))[..., None]
@@ -303,7 +245,6 @@ def _ink(art: Field, alpha: Field, skin: Field) -> Art:
 
 
 def _near(alpha: Mapping[str, Field], names: Sequence[str], far: int) -> Mask:
-    """Where one of these layers is, and `far` pixels around it."""
     some = [alpha[name] for name in names if name in alpha]
     if not some:
         return np.zeros(next(iter(alpha.values())).shape, bool)
@@ -319,7 +260,6 @@ def _soft(art: NDArray[np.floating[Any]], sigma: float) -> Field:
 
 
 def _longer(colour: Field, alpha: Field) -> Art:
-    """The neck goes on behind the jaw. As she turns, its upper corners would show."""
     rows = np.flatnonzero((alpha > 0.9).any(1))
     if not len(rows):
         return colour, alpha
@@ -336,9 +276,6 @@ def _disc(radius: int) -> NDArray[np.uint8]:
 def without_scraps(
     layer: Path, corner: Sequence[int], raw: Field, box: Sequence[int], line: int
 ) -> None:
-    """Clothes of the figure, with their upper left `corner`, lose what the run on the head does
-    not see as clothes. Bits of the outline of hair and neck stick to the collar. Below the row
-    `line` the shoulders keep theirs."""
     art = read(layer)
     assert art is not None
     side = box[2] - box[0]
@@ -358,7 +295,6 @@ def save(
     box: Sequence[int],
     charts: Mapping[str, depth.Picture] | None = None,
 ) -> None:
-    """The usual face has the name "". Of the others only the parts that change are used."""
     pieces = []
     side = CLOSE
     for feeling, made in sets.items():

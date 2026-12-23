@@ -1,5 +1,3 @@
-"""S1 · Calendar lookup. MUSE runs it with the connected account, which never leaves MUSE."""
-
 import re
 from collections.abc import Sequence
 from datetime import datetime, timedelta, tzinfo
@@ -17,7 +15,9 @@ Detail = Literal["title", "start", "end"]
 
 
 class CalendarInputs(Fields):
-    """An exact range with a time zone, so MUSE does not have to guess what "tomorrow" means."""
+    __doc__ = (
+        'An exact range with a time zone, so MUSE does not have to guess what "tomorrow" means.'
+    )
 
     start: AwareDatetime
     end: AwareDatetime
@@ -40,7 +40,6 @@ class Event(Fields):
 class CalendarOutput(Fields):
     events: tuple[Event, ...]
     more: bool = False
-    """There were further events in the range."""
 
 
 def asked(text: str, now: datetime) -> CalendarInputs:
@@ -91,12 +90,10 @@ CALENDAR = Skill(
 
 
 class Denied(Exception):
-    """The account owner or the platform refused the access."""
+    pass
 
 
 class CalendarTool(Protocol):
-    """M2. One read with the connected account."""
-
     async def events(self, start: AwareDatetime, end: AwareDatetime) -> Sequence[Event]: ...
 
 
@@ -120,5 +117,4 @@ class CalendarWorker:
         )
 
     async def recover(self, inputs: CalendarInputs, saved: Data | None) -> Continue:
-        """Reading again changes nothing."""
         return Continue(saved or {})

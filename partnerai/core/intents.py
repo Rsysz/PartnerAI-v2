@@ -1,8 +1,3 @@
-"""B1 · What the user asks for in plain words, when a rule can decide it safely.
-
-The program finds the time and does the arithmetic, never the model.
-"""
-
 import re
 from dataclasses import dataclass
 from datetime import datetime
@@ -13,15 +8,13 @@ from . import words
 
 @dataclass(frozen=True)
 class Remind:
-    """Ring at this moment, within a day."""
-
     due: datetime
     text: str
 
 
 @dataclass(frozen=True)
 class DropReminders:
-    """Cancel every reminder that has not rung yet."""
+    pass
 
 
 @dataclass(frozen=True)
@@ -33,8 +26,6 @@ class Note:
 
 @dataclass(frozen=True)
 class Close:
-    """A to-do is done or no longer needed. `text` still has to match one."""
-
     text: str
 
 
@@ -46,8 +37,6 @@ class Move:
 
 @dataclass(frozen=True)
 class Steer:
-    """Pause, continue or stop what runs."""
-
     action: Literal["pause", "resume", "cancel"]
     skill_id: str = "game.play"
 
@@ -83,7 +72,6 @@ ASKING = re.compile(r"[?？]|嗎")
 
 
 def read(text: str, now: datetime) -> Intent | None:
-    """`now` is the user's local time."""
     if PAST.search(text):
         return None
     if DROP.search(text):
@@ -94,7 +82,7 @@ def read(text: str, now: datetime) -> Intent | None:
         if control[1] in ("繼續", "接著"):
             return Steer("resume", "character.make")
         return Steer("pause" if control[1] == "暫停" else "cancel", "character.make")
-    if MAKING.search(text):  # 「把排好的角色做完」 does not close a to-do
+    if MAKING.search(text):
         return None
     if change := _change(text, now):
         return change
@@ -109,7 +97,6 @@ def read(text: str, now: datetime) -> Intent | None:
 
 
 def _remind(text: str, now: datetime) -> Remind | Note | None:
-    """「二十分鐘後叫我關火」. A later day becomes a to-do, which both sides keep."""
     due = words.moment(text, now)
     if due is None:
         return None
@@ -126,7 +113,6 @@ def _remind(text: str, now: datetime) -> Remind | Note | None:
 
 
 def _task(clause: str) -> str:
-    """The thing itself: 「我等等要關火」 becomes 「關火」."""
     clause = re.sub(r"幫我|[設訂定開]?(?:一?個)?的?(?:計時器?|鬧鐘|倒數|定時)", "", clause)
     clause = re.sub(
         r"^(?:我|把|等等|等一?下|待會|要|得|該|會(?!議)|去(?=\S{2}))+", "", clause.strip()
@@ -157,7 +143,6 @@ def _change(text: str, now: datetime) -> Close | Move | None:
 
 
 def match(texts: dict[str, str], said: str) -> str | None:
-    """The ID of the one entry that this sentence is about."""
     scores = {key: _shared(text, said) for key, text in texts.items()}
     best = max(scores.values(), default=0)
     found = [key for key, score in scores.items() if score == best]
@@ -165,7 +150,6 @@ def match(texts: dict[str, str], said: str) -> str | None:
 
 
 def _shared(a: str, b: str) -> int:
-    """Length of the longest common piece."""
     return max(
         (
             j - i

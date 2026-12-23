@@ -1,5 +1,3 @@
-"""B4: what he mentions again is found in the conversation itself."""
-
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -12,7 +10,6 @@ SMALL_TALK = [f"第{n}天，今天也去上班，晚上回家吃飯" for n in ra
 
 
 def conversation(*talks):
-    """Every pair is one day: his words and her answer, or only one of the two."""
     said = []
     for day, (his, hers) in enumerate(talks):
         at = START + timedelta(days=day)

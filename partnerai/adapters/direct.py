@@ -1,5 +1,3 @@
-"""T1 · The fast route while the PC is awake. MUSE opens the connection, then both sides talk."""
-
 import asyncio
 import logging
 from collections.abc import AsyncIterator, Awaitable, Callable
@@ -38,7 +36,6 @@ class Socket(Protocol):
 async def converse(
     end: Endpoint, socket: Socket, greeted: Callable[[], None] = lambda: None
 ) -> None:
-    """Greet, then move messages in both directions until the connection ends."""
     await _greet(end, socket)
     greeted()
     await _move(end, socket)
@@ -90,8 +87,6 @@ def _read(raw: str | bytes) -> Hello | Envelope | Ack:
 
 
 class DirectServer:
-    """The PC's side. It only listens on the private address, and only for one named device."""
-
     def __init__(
         self,
         end: Endpoint,
@@ -110,11 +105,9 @@ class DirectServer:
         self._notice = notice
         self._refused: set[str] = set()
         self.open_at: str | None = None
-        """`host:port` while it listens."""
         self.connections = 0
 
     async def run(self) -> None:
-        """Tailscale may start later than this program, or stop for a while."""
         failed, told = "", ""
         while True:
             problem = "Tailscale 沒有開，MUSE 連不過來。請開啟並登入 Tailscale"
@@ -128,7 +121,7 @@ class DirectServer:
                     problem = f"連接埠 {self._port} 被別的程式占用，MUSE 連不過來"
                 finally:
                     self.open_at = None
-            if problem == failed != told:  # twice, or she would complain after every start
+            if problem == failed != told:
                 self._notice(problem)
                 told = problem
             failed = problem
@@ -167,15 +160,13 @@ class DirectServer:
 
 
 class Offline(OSError):
-    """Most likely the PC sleeps, which is fine as long as nothing waits for it."""
+    pass
 
 
 @asynccontextmanager
 async def dial(
     end: Endpoint, address: str, proxy: str | None = None
 ) -> AsyncIterator[asyncio.Task[None]]:
-    """MUSE's side. Both have greeted when the block begins. Messages move while it runs, or
-    until the yielded task ends. Raises OSError when nobody answers."""
     opened = False
     try:
         async with connect(f"ws://{address}/", proxy=proxy, open_timeout=30) as socket:
@@ -194,7 +185,6 @@ async def dial(
 
 
 def _explained(err: Exception, *, proxied: bool) -> OSError:
-    """What to do next. A proxy that works answers for a sleeping PC with a server error."""
     if isinstance(err, InvalidStatus):
         if err.response.status_code == HTTPStatus.FORBIDDEN:
             return OSError("電腦拒絕了連線，請核對電腦的 muse_device 和這台裝置的 Tailscale 名稱")

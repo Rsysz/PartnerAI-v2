@@ -1,5 +1,3 @@
-"""B1 and B3: what is spoken when, what the bubble shows meanwhile, and the answers to a click."""
-
 import asyncio
 import base64
 import itertools
@@ -27,8 +25,6 @@ from partnerai.core.speech import (
 from partnerai.core.touch import Quip, Quips
 from tests.support import Ears, Mouth, Player, settle
 
-# ── What she says ──
-
 
 @pytest.mark.parametrize(
     ("text", "said"),
@@ -50,7 +46,7 @@ def test_only_words_are_spoken_but_every_letter_is_shown(text, said):
     ("so_far", "said"),
     [
         ("好啦。你先", ["好啦。"]),
-        ("好啦。", []),  # a 「」」 or a 「～」 may follow
+        ("好啦。", []),
         ("好啦。*揉揉", ["好啦。"]),
         ("他說「好啦。", []),
         ("*揉揉眼睛。*", []),
@@ -84,12 +80,7 @@ def test_a_sentence_without_end_is_cut_at_a_comma():
     assert re.sub("[、。]", "", "".join(parts)) == re.sub("[、。]", "", said)
 
 
-# ── How she says it ──
-
-
 class Stage:
-    """Her voice with a fake model, a fake desktop and a director without ideas."""
-
     def __init__(self, clock):
         self.mouth, self.told = Mouth(), []
         self.models = Models([self.mouth], budget=1000, now=clock)
@@ -174,7 +165,7 @@ async def test_a_desktop_that_never_answers_does_not_hold_her(stage):
 
 async def test_stopping_leaves_the_model_free_at_once(stage):
     stage.wait = 1
-    for moment in (0.5, 1.1, 2):  # translating, speaking, playing
+    for moment in (0.5, 1.1, 2):
         speech = stage.begin()
         speech.write(LONG, final=True)
         await asyncio.sleep(moment)
@@ -213,8 +204,6 @@ async def test_a_voice_that_does_not_load_is_mentioned_once(stage):
     speech.write(LONG, final=True)
     assert await speech.end()
 
-
-# ── A click ──
 
 QUIPS = {
     "tilt": [Quip(f"別摸{n}。", f"触るな{n}。", "shy", Style("shy", "照れて")) for n in "一二三"],
@@ -290,9 +279,6 @@ def test_another_voice_or_another_way_to_say_it_needs_another_sound(tmp_path):
     assert angry not in shelf and shelf.get(angry) is None
     next(tmp_path.glob("*.wav")).write_bytes(b"RIFF")
     assert shelf.get(quip) is None, "a broken file is only a missing sound"
-
-
-# ── What he says ──
 
 
 @pytest.fixture

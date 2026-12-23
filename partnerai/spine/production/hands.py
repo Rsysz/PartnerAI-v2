@@ -1,10 +1,3 @@
-"""C1 and C2 · Paint her hand in another shape and join it to her own wrist.
-
-rig-c leaves an open hand. Fingers of a flat picture can bend a little, but not into a fist. So
-her right hand is painted again in a picture of its own, turned until the forearm points up,
-because the image model knows hands best that way. The left hand is its mirror image.
-"""
-
 import math
 from pathlib import Path
 from typing import NamedTuple
@@ -23,13 +16,10 @@ from .pieces import exchange
 class Shape(NamedTuple):
     words: str
     high: float = 1.0
-    """Room above the wrist, of what an open hand needs. In more, a short one is painted twice."""
     lean: float = 0.0
-    """Degrees that the forearm leans outward in the picture. A thumb up needs that to be known."""
     pose: str = "raised hand"
     avoid: str = "back of hand"
     guide: str = ""
-    """A picture of her right hand to paint over, for what the model rarely paints by itself."""
 
     @property
     def strength(self) -> float:
@@ -51,29 +41,20 @@ SHAPES = {
                   "slender fingers", lean=170, pose="arm hanging down", avoid="palm",
                   guide="back.png"),
 }  # fmt: skip
-"""The gestures in `book.py` know these."""
 GUIDED = 0.55
-"""How much of the guide is painted anew. From 0.7 on the model turns the hand around."""
 CLOSE = 1024
-"""Pixels of the picture, as SDXL knows best."""
 AROUND = 1.43
-"""One side of the picture in forearms."""
 AHEAD = 0.32
-"""From the wrist to the middle of the picture in forearms."""
 WHITE = 250
-"""Between the fingers. Light on the skin is a little darker."""
 Field = NDArray[np.float64]
 Mask = NDArray[np.uint8]
 
 
 class View(NamedTuple):
-    """The square around her right hand, with the forearm upright."""
-
     x: float
     y: float
     side: float
     turn: float
-    """Degrees that the painting was turned by, counterclockwise."""
 
     @property
     def zoom(self) -> float:
@@ -81,13 +62,11 @@ class View(NamedTuple):
 
     @property
     def wrist(self) -> int:
-        """The row of the joint."""
         return round(CLOSE / 2 + AHEAD / AROUND * CLOSE)
 
     def show(self, image: Image.Image, ground: tuple[int, ...]) -> Image.Image:
         c, s = math.cos(math.radians(self.turn)), math.sin(math.radians(self.turn))
         k = 1 / self.zoom
-        # For each pixel of the picture, where it comes from in the painting.
         x, y = self.back(0, 0)
         way = (k * c, -k * s, x, k * s, k * c, y)
         return image.transform(
@@ -95,13 +74,11 @@ class View(NamedTuple):
         )
 
     def back(self, x: float, y: float) -> tuple[float, float]:
-        """From the picture to the painting."""
         c, s = math.cos(math.radians(self.turn)), math.sin(math.radians(self.turn))
         dx, dy = (x - CLOSE / 2) / self.zoom, (y - CLOSE / 2) / self.zoom
         return self.x + c * dx - s * dy, self.y + s * dx + c * dy
 
     def into(self, x: float, y: float) -> tuple[float, float]:
-        """From the painting to the picture."""
         c, s = math.cos(math.radians(self.turn)), math.sin(math.radians(self.turn))
         dx, dy = (x - self.x) * self.zoom, (y - self.y) * self.zoom
         return CLOSE / 2 + c * dx + s * dy, CLOSE / 2 - s * dx + c * dy
@@ -129,12 +106,10 @@ def view(person: Path) -> View:
     forearm = float(np.linalg.norm(wrist - elbow))
     ahead = (wrist - elbow) / forearm
     x, y = wrist + ahead * AHEAD * forearm
-    # From "up" to the forearm, clockwise on the screen.
     return View(x, y, AROUND * forearm, math.degrees(math.atan2(ahead[0], -ahead[1])))
 
 
 def scene(person: Path, shape: Shape) -> tuple[Image.Image, Image.Image]:
-    """The picture to paint into, and where. The guide stands upright on the same wrist."""
     seen = view(person)
     leaning = seen._replace(turn=seen.turn + shape.lean)
     with Image.open(person / "painting.png") as painting:
@@ -145,7 +120,7 @@ def scene(person: Path, shape: Shape) -> tuple[Image.Image, Image.Image]:
         mask.paste(255, (CLOSE // 2 - 270, top, CLOSE // 2 + 270, seen.wrist + 6))
         return mask.rotate(shape.lean, Image.Resampling.BICUBIC)
 
-    base.paste((255, 255, 255), mask=area(1))  # no fingertips above a fist
+    base.paste((255, 255, 255), mask=area(1))
     if shape.guide:
         with Image.open(Path(__file__).parent / shape.guide) as image:
             guide = image.convert("RGBA").rotate(shape.lean, Image.Resampling.BICUBIC)
@@ -154,7 +129,6 @@ def scene(person: Path, shape: Shape) -> tuple[Image.Image, Image.Image]:
 
 
 def _own(person: Path, seen: View) -> Field:
-    """Her open hand as rig-c cut it off, in the same picture."""
     part = next(p for p in read(person / "out/parts.json")["parts"] if p["name"] == "hand_r")
     with Image.open(person / "painting.png") as painting:
         whole = Image.new("RGBA", painting.size)
@@ -164,7 +138,6 @@ def _own(person: Path, seen: View) -> Field:
 
 
 def _solid(image: NDArray[np.uint8]) -> Mask:
-    """All that is not the white around it, without specks and pale places on the skin."""
     least = image.min(2)
     dark = (least < 236).astype(np.uint8)
     mask = np.asarray(cv2.morphologyEx(dark, cv2.MORPH_CLOSE, np.ones((5, 5), np.uint8)), np.uint8)
@@ -186,7 +159,6 @@ def _span(alpha: NDArray[np.generic], row: int) -> tuple[int, int] | None:
 
 
 def _tone(colour: Field, skin: Field, hers: Field) -> Field:
-    """Her own light: the usual tone becomes hers, and the brightest places are no whiter."""
     out = np.empty_like(colour)
     for i in range(3):
         (light, top), (usual, most) = (np.percentile(s[:, i], (50, 98)) for s in (skin, hers))
@@ -197,8 +169,6 @@ def _tone(colour: Field, skin: Field, hers: Field) -> Field:
 
 
 def join(person: Path, shape: Shape, painted: Image.Image) -> Image.Image:
-    """The painted hand on her own wrist: as wide, in the same colour, with a soft transition.
-    Empty when nothing that fits was painted there."""
     seen = view(person)
     wrist, own = seen.wrist, _own(person, seen)
     upright = painted.convert("RGB").rotate(
@@ -206,7 +176,6 @@ def join(person: Path, shape: Shape, painted: Image.Image) -> Image.Image:
     )
     new = np.asarray(upright)
     solid = _solid(new)
-    # The painted wrist is the narrowest place just above the real one.
     spans = {row: span for row in range(wrist - 80, wrist - 12) if (span := _span(solid, row))}
     joint = _span(own[..., 3], wrist)
     nothing = Image.new("RGBA", painted.size)
@@ -240,14 +209,11 @@ def join(person: Path, shape: Shape, painted: Image.Image) -> Image.Image:
 
 
 def wear(person: Path, order: Path, shape: str) -> None:
-    """The shape for both hands. One of the same name is replaced."""
     with Image.open(order / "painting.png") as image:
         _put(person, image.convert("RGBA"), shape)
 
 
 def borrow(person: Path, other: Path) -> list[str]:
-    """All shapes of another body, joined to this wrist. She has the same hands in other clothes,
-    and a good hand is rare enough to be used again."""
     nothing = {"canvas": (1, 1), "pieces": []}
     extras = Extras.model_validate(read(other / EXTRAS, otherwise=nothing))
     seen, ready = view(other), []
@@ -283,7 +249,6 @@ def _put(person: Path, hand: Image.Image, shape: str) -> None:
     )
     x, y = seen.back((left + right) / 2, (top + bottom) / 2)
     mine, other = places["sleeve_r2"], places["sleeve_l2"]
-    # The same place on the other forearm, seen in a mirror.
     along, beside = mine.inside(x - wide / 2, high - y)
     mirrored = other.outside(along, -beside)
     turn = math.remainder(other.degrees + seen.turn + mine.degrees - 180, 360)

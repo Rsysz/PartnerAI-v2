@@ -1,5 +1,3 @@
-"""P5 · Exact times and outside events. No model is needed and nothing is read here."""
-
 import asyncio
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
@@ -7,7 +5,6 @@ from datetime import datetime, timedelta
 from typing import Protocol
 
 LONGEST_NAP = timedelta(seconds=30)
-"""Look at the clock at least this often, because the PC may have slept in between."""
 
 
 @dataclass(frozen=True)
@@ -18,14 +15,11 @@ class Reminder:
 
 
 class ReminderStore(Protocol):
-    """Survives a restart. A reminder leaves the store only after it rang."""
-
     def add(self, reminder: Reminder) -> None: ...
 
     def remove(self, reminder_id: str) -> None: ...
 
-    def all(self) -> list[Reminder]:
-        """Earliest first."""
+    def all(self) -> list[Reminder]: ...
 
 
 class Reminders:

@@ -1,5 +1,3 @@
-"""C2 · Puts more pictures on the texture that rig-c packed, and hangs them on bones."""
-
 import math
 from pathlib import Path
 
@@ -10,17 +8,13 @@ from PIL import Image
 from .weights import Document, Placed
 
 GAP = 8
-"""Pixels between two pictures of the texture, as rig-c leaves them."""
 WIDE = 4096
-"""Every graphics card takes a texture of this size."""
 
 
 def hang(
     bone: Placed, canvas: tuple[int, int], at: tuple[float, float], turn: float,
     size: tuple[int, int], scale: float = 1,
 ) -> Document:  # fmt: skip
-    """A picture with its middle `at` in pixels of the painting, as an attachment of the bone.
-    `turn` is counterclockwise, and `scale` says how large one of its pixels is there."""
     x, y = bone.inside(at[0] - canvas[0] / 2, canvas[1] - at[1])
     return {
         "x": round(x, 3), "y": round(y, 3),
@@ -30,7 +24,6 @@ def hang(
 
 
 def bleed(image: Image.Image) -> Image.Image:
-    """Colour under the transparent rim, or filtering would draw a pale line around the piece."""
     pixels = np.asarray(image)
     colour, alpha = pixels[..., :3], pixels[..., 3]
     known = (alpha > 200).astype(np.uint8)
@@ -48,8 +41,6 @@ def bleed(image: Image.Image) -> Image.Image:
 
 
 def pack(pictures: dict[str, Image.Image], stage: Path) -> str:
-    """In rows beside and below what is there. Nothing that rig-c packed moves. A picture with a
-    known name takes the place of the old one. Returns the new atlas."""
     path, texture = stage / "skeleton.atlas", stage / "skeleton.png"
     atlas = path.read_text(encoding="utf-8")
     if not pictures:
@@ -65,7 +56,7 @@ def pack(pictures: dict[str, Image.Image], stage: Path) -> str:
         if x + w + GAP > widest:
             x, y, row = left, y + row + GAP, 0
         if left > GAP and (y + h + GAP > page.height or left + w + GAP > widest):
-            left = x = GAP  # from here on below
+            left = x = GAP
             y, row = max(page.height, y + row) + GAP, 0
         places[name] = x, y
         x, row = x + w + GAP, max(row, h)
@@ -90,7 +81,6 @@ def pack(pictures: dict[str, Image.Image], stage: Path) -> str:
 
 
 def _without(lines: list[str], names: set[str]) -> list[str]:
-    """The atlas without these pictures. The first line is the name of the page."""
     kept, skips = lines[:1], False
     for line in lines[1:]:
         if ":" not in line:

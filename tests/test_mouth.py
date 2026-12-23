@@ -1,5 +1,3 @@
-"""C2 · Read the sliders on a small rig with three painted expressions."""
-
 from itertools import pairwise
 from pathlib import Path
 
@@ -18,7 +16,6 @@ SCALE = 0.37
 
 
 def painting(smile: bool = False) -> Image.Image:
-    """A thin stroke that may have a separate, darker shadow below it."""
     art = np.zeros((48, 144, 4), np.uint8)
     x = np.arange(12, 133)
     y = 13 + (10 if smile else 2) * (1 - ((x - 72) / 60) ** 2)

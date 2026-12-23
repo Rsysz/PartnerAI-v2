@@ -1,5 +1,3 @@
-"""C2 · Check the gesture book and read its Spine curves independently."""
-
 import copy
 from itertools import pairwise
 
@@ -41,7 +39,6 @@ def test_spine_curve_matches_at_fifty_moments() -> None:
     assert "time" not in rows[0] and "curve" not in rows[2]
     for i in range(50):
         t = 1.8 * i / 49
-        # Spine controls are rounded to four decimals.
         assert spine(rows, t) == pytest.approx(1 + curve.at(t)[0], abs=5e-5)
 
 
@@ -91,7 +88,6 @@ def test_only_alive_loops_away_from_rest() -> None:
 
 
 def test_no_part_of_a_gesture_ends_before_the_others_or_jumps() -> None:
-    """Every part comes back to rest, and nothing moves faster than an arm that is thrown up."""
     bones, places = figure()
     for name, gesture in BOOK.items():
         for part, keys in gesture.items():
@@ -156,7 +152,6 @@ def test_a_sign_without_its_picture_is_left_out() -> None:
 
 
 def figure() -> tuple[dict[str, Document], dict[str, Placed]]:
-    """A woman a hundred units high, with arms that hang down."""
     rows = [("root", "", 0, 0, 0), ("hip", "root", 0, 52, 0), ("chest", "hip", 0, 20, 0)]
     rows += [("head", "chest", 0, 12, 0), ("mouth", "head", 0, 2, 0)]
     rows += [(f"{name}_aim", "root", 0, 0, 0) for name in ("head", "body", "gaze", "lids")]
@@ -202,7 +197,6 @@ def test_reach_shape_and_draw_order_on_one_arm() -> None:
     assert [k["value"] for k in clip["bones"]["sleeve_r0"]["scalex"]] == [1, 0.94, 1]
     assert clip["bones"]["sleeve_r1"]["rotate"][1]["value"] != 0
     assert [k["name"] for k in clip["slots"]["hand_r_shape"]["attachment"]] == ["fist_hand_r", None]
-    # The open hand is only invisible, because it may be in the sleeve of another coat.
     assert [k["value"] for k in clip["slots"]["hand_r"]["alpha"]] == [1, 0, 1]
     assert clip["drawOrder"] == [
         {
@@ -234,10 +228,8 @@ def test_the_back_of_the_hand_shows_unless_the_hand_is_raised() -> None:
     book: dict[str, Gesture] = {
         "wave": {"hand_r": wave},
         "touch": {"hand_r": [(0, None), (1, "heart"), (2, None)]},
-        # The open palm would show for a tenth of a second only, so it is left out.
         "cheer": {"hand_r": wave, "shape_r": [(0.6, "fist"), (2.4, "")]},
         "shrug": {"shape_r": [(1, "palm"), (2, "")], "head": [(0, 0), (3, 0)]},
-        # Not painted for her: the bent fingers of the open hand have to do.
         "other": {"hand_r": wave, "shape_r": [(0.6, "claw"), (2.4, "")]},
     }
     assert gestures(rig, 100, book) == list(book)
@@ -259,7 +251,6 @@ def test_the_back_of_the_hand_shows_unless_the_hand_is_raised() -> None:
         "shrug": [(1, None), (2, back)],
         "other": [(0.5, None), (2.5, back)],
     }
-    # It is narrow at the moment when it turns, and nowhere else.
     turn = rig["animations"]["wave"]["bones"]["sleeve_r2"]["scaley"]
     assert [(k.get("time", 0), k["value"]) for k in turn] == [
         (0, 1), (0.4, 1), (0.5, 0.25), (0.6, 1), (2.4, 1), (2.5, 0.25), (2.6, 1), (3, 1),
@@ -297,12 +288,10 @@ def test_a_hand_on_its_way_to_her_body_stays_in_sight_and_beside_her_hip() -> No
         "wave": {"hand_r": [(0, None), (1, "hail"), (3, None)]},
     }
     assert gestures(rig, 100, book) == ["touch", "wave"]
-    # Over the skirt and the legs, and still under the top.
     assert [slot["name"] for slot in rig["slots"]] == [
         "hair", "thigh_r", "bottomwear", "hand_r", "hand_r_shape", "forearm_r", "upperarm_r",
         "topwear", "face",
     ]  # fmt: skip
-    # The forearm looks short halfway up and halfway down, and is as long as ever in between.
     fore = {name: rig["animations"][name]["bones"]["sleeve_r1"] for name in book}
     keys = {k.get("time", 0): k["value"] for k in fore["touch"]["scalex"]}
     assert keys == {0: 1, 0.5: 0.6, 1: 1, 2: 1, 2.5: 0.6, 3: 1}

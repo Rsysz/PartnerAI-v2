@@ -1,5 +1,3 @@
-"""C2 · Run rig-c, cancel its ComfyUI jobs and read the compiler output."""
-
 import json
 import os
 import re
@@ -17,7 +15,7 @@ from typing import TextIO, cast
 from ..validation import Document
 from .stops import Blocked, Stopped
 
-NO_BUST = "no chest part to carry it"  # Only when there is no top.
+NO_BUST = "no chest part to carry it"
 CLOTH = {
     "bottomwear": {
         "chains": 3, "links": 3, "damping": 0.85, "alternate_damping": 0.75,
@@ -30,16 +28,10 @@ CLOTH = {
     },
     "front hair": {"chains": 1, "links": 3, "wind": [0, 0], "gravity": [2, 12], "translate": 0.2},
 }  # fmt: skip
-"""rig-c cloth settings. A stiff hem follows the thighs as the weight shifts.
-The player's steady wind blows the skirt and bangs right, exposing unpainted areas.
-With zero wind they follow only the body. Short hair has no back section to swing,
-so the caller drops that entry and proposes again if rig-c rejects it.
-"""
 SECTIONS = (
     "bones", "meshes", "regions", "limbs", "motion", "constraints", "turn", "motion_seams",
     "proposed_rig_scale",
 )  # fmt: skip
-"""Sections the compiler replaces when it proposes a rig."""
 
 
 def cli(tool: Path) -> Path:
@@ -51,7 +43,6 @@ def core(tool: Path) -> Path:
 
 
 def bun() -> str:
-    """rig-c needs the real bun.exe on PATH. The npm bun.cmd wrapper won't do."""
     found = Path(os.environ.get("APPDATA", "")) / "npm/node_modules/bun/bin/bun.exe"
     return str(found) if found.exists() else shutil.which("bun") or "bun"
 
@@ -63,7 +54,6 @@ class Runner:
         self.host = host
 
     def __call__(self, cmd: Sequence[str], wait: float) -> str:
-        # Leave the heap uncapped for speed (Jack, 2026-12-20).
         env = {k: v for k, v in os.environ.items() if not k.startswith("BUN_JSC_")}
         env["PATH"] = str(Path(cmd[0]).parent) + os.pathsep + env.get("PATH", "")
         proc = subprocess.Popen(
@@ -104,7 +94,6 @@ class Runner:
         return said
 
     def cancel(self, said: str) -> None:
-        """Remove this command's queued prompts and interrupt any already running."""
         ids = re.findall(r"prompt ([0-9a-f-]{36})", said)
         if not ids:
             return
@@ -119,20 +108,11 @@ class Runner:
 
 
 def slight(said: str) -> bool:
-    """Allow small changes that were invisible in motion.
-
-    rig-c tightens the limit for small seam boxes. At the skirt slit the gap during
-    sway measured just 3 by 12 px of outline. Gaps of hundreds of cells still fail.
-    Sleeve folds rotate with the arm, so a bent joint cannot match the straight pose
-    exactly. Give it the same 50 px allowance as at rest.
-    """
     bars = [line for line in said.splitlines() if re.search(r"^\[check\]\s+FAIL  ", line)]
     if not bars or not re.search(r"^build: stopped at check", said, re.M):
         return False
     for line in bars:
         if "CHECK_MOTION_SEAM_ROOT" in line:
-            # Transparent or missing bottomwear leaves no thigh art to bind to hip.
-            # Jack checks these by eye (2026-12-20).
             continue
         bent = re.search(
             r"CHECK_SEAM_OVER_RANGE: .* — (\d+) frame px over 40 .*?mean \|d\| ([\d.]+)/255", line
@@ -158,7 +138,6 @@ def post(url: str, data: Document) -> None:
 
 def tail(text: str, lines: int = 4) -> str:
     rows = text.strip().splitlines()
-    # The actual error often precedes the stack trace.
     errors = [r.strip() for r in rows if "error" in r.lower() or "Error" in r]
     return " / ".join(errors[-2:] + rows[-lines:])[-600:]
 
@@ -169,7 +148,6 @@ def fails(text: str) -> str:
 
 
 def plan_from(said: str) -> Document:
-    """Use the full run where assemble --propose-plan warns of head parts overlapping clothes."""
     data = json.loads(said[said.index("{") : said.rindex("}") + 1])
     overlap = set(
         re.findall(r'PLAN_HEAD_GARMENT_OVERLAP: part \\?"([^"\\]+)\\?" \(head run\)', said)
@@ -181,7 +159,6 @@ def plan_from(said: str) -> Document:
 
 
 def lift(cfg: Document, said: str) -> bool:
-    """Raise amplitudes just above the LINT minimum and report whether any changed."""
     changed = False
     for bone, prop, least in re.findall(
         r'motion\.tracks bone "([^"]+)" prop "([^"]+)" amp at ([\d.]+) or more', said

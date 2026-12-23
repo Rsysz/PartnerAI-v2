@@ -1,10 +1,3 @@
-"""C2 · Gives painted hands fingers that can bend and spread.
-
-rig-c leaves each hand as one stiff piece. Fingers are the narrow parts of an open hand, so an
-opening with a brush that is wider than a finger leaves the palm, and the rest are the fingers.
-Those that touch each other move together.
-"""
-
 import math
 from typing import cast
 
@@ -15,19 +8,13 @@ from .mesh import Array, Mask, Mesh, Sheet, Weights
 from .weights import Document, _place
 
 FINGERS = ("finger", "knuckle")
-"""Bones of the open hand, seen from the palm and from the back."""
 BRUSH = 0.52
-"""Of the radius of the palm. Half a finger is about a third of it."""
 SMALLEST = 0.25
-"""Of the palm's radius squared. Smaller pieces are corners of the palm."""
 CELL = 13
 ALIKE = 0.85
-"""Overlap with the open hand, as when only the sleeve is another one."""
 
 
 def fingers(skeleton: Document, art: dict[str, Mask]) -> None:
-    """Adds the bones finger_r0, finger_r1 … in place, the thumb first. The back of the hand is
-    another picture with fingers of its own, knuckle_r0, knuckle_r1 …"""
     skin = next(s for s in skeleton["skins"] if s["name"] == "default")["attachments"]
     for side in "rl":
         slot = next((s for s in skeleton["slots"] if s["name"] == f"hand_{side}"), None)
@@ -60,7 +47,6 @@ def _hand(
     if not found:
         return
     parts, ends = found
-    # The bone that carries most of the hand also carries the fingers.
     holder = _carrier(Mesh(items[usual], wrist, places).weights)
     first = len(names)
     for i, (start, tip) in enumerate(ends):
@@ -107,7 +93,6 @@ def _alike(points: Array, other: Sheet) -> bool:
 
 
 def _find(sheet: Sheet, wrist: Array) -> tuple[Mask, list[tuple[Array, Array]]] | None:
-    """A picture with the number of the finger at each pixel, and where each starts and ends."""
     solid = np.pad(sheet.solid, 1).astype(np.uint8)
     solid = cast(Mask, cv2.morphologyEx(solid, cv2.MORPH_CLOSE, np.ones((3, 3), np.uint8)))
     radius = float(cv2.distanceTransform(solid, cv2.DIST_L2, 5).max())
@@ -133,7 +118,6 @@ def _find(sheet: Sheet, wrist: Array) -> tuple[Mask, list[tuple[Array, Array]]] 
             found.append((i, world(start), world(tip)))
     if len(found) < 2:
         return None
-    # The thumb starts nearest to the wrist. The others follow around the palm.
     middle = world(centre)
     thumb = min(found, key=lambda f: math.dist(f[1], wrist))
     around = math.atan2(*(thumb[1] - middle)[::-1])
@@ -152,7 +136,6 @@ def _find(sheet: Sheet, wrist: Array) -> tuple[Mask, list[tuple[Array, Array]]] 
 def _tie(
     mesh: Mesh, sheet: Sheet, parts: Mask, ends: list[tuple[Array, Array]], first: int
 ) -> list[Weights]:
-    """Each point belongs to the nearest finger, from the knuckle on."""
     far = np.stack(
         [
             cv2.distanceTransform((parts != i).astype(np.uint8), cv2.DIST_L2, 5)

@@ -1,5 +1,3 @@
-"""The selected texture travels with its atlas and skeleton."""
-
 import pytest
 from PIL import Image
 

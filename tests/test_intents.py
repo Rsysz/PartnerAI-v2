@@ -1,5 +1,3 @@
-"""B1: sentences that a rule may act on, and similar ones that it must leave alone."""
-
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -8,7 +6,7 @@ from partnerai.core import intents, words
 from partnerai.core.intents import Close, DropReminders, Move, Note, Remind, Steer
 
 TAIPEI = timezone(timedelta(hours=8))
-NOW = datetime(2026, 12, 22, 10, 0, tzinfo=TAIPEI)  # Tuesday
+NOW = datetime(2026, 12, 22, 10, 0, tzinfo=TAIPEI)
 
 
 def at(day, hour, minute=0):
@@ -44,7 +42,7 @@ def test_reminders(text, due, what):
         "以後叫我阿傑就好",
         "鬧鐘響了我還是爬不起來",
         "七點的鬧鐘響了",
-        "提醒我買牛奶",  # no time, so she asks when
+        "提醒我買牛奶",
         "好累喔，三點了還在上班",
         "晚一點再聊",
         "你記得上週三的事嗎",

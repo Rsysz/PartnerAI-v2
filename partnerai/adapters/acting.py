@@ -1,9 +1,3 @@
-"""The prompts behind her voice: the Japanese for what she writes, and how she says it.
-
-Every sentence is a field of its own, so each piece of sound is known to belong to its words. Of 24
-replies 21 passed all checks this way, and 20 when the whole text was one field (22 December 2026).
-"""
-
 import json
 import logging
 import tomllib
@@ -24,14 +18,12 @@ log = logging.getLogger(__name__)
 TRIES = 3
 NONE = "none"
 LOUDNESS = ("ささやき", "小さめ", "普通", "大きめ", "叫び")
-RECENT = 5  # lines of the conversation
+RECENT = 5
 
 Pair = tuple[str, str]
 
 
 class Script(BaseModel):
-    """`character/voice.toml`, which also explains the parts."""
-
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     names: Sequence[str]
@@ -66,8 +58,6 @@ class Script(BaseModel):
 
 
 class Acting:
-    """Implements the director of B3 with the chat model."""
-
     def __init__(self, models: Models, script: Script) -> None:
         self._models = models
         self._script = script
@@ -79,8 +69,6 @@ class Acting:
     async def translate(
         self, lines: Sequence[str], before: Sequence[Pair], priority: Priority
     ) -> list[str]:
-        """What a check finds goes back to the model once. A sentence that is still no Japanese
-        gets one more try, and otherwise stays silent."""
         messages = self._conversation(lines, before)
         found: dict[int, str] = {}
         wrong = {n: [""] for n in range(1, len(lines) + 1)}
@@ -141,7 +129,7 @@ class Acting:
             )
         try:
             plan = json.loads(answer)
-        except ValueError:  # it was cut off
+        except ValueError:
             tones, acting = script.emotions[scene.emotion]
             return Style(tones, acting)
         feeling, sound = plan["feeling"].strip("。 "), plan["sound"]
@@ -152,7 +140,6 @@ class Acting:
         )
 
     def _conversation(self, lines: Sequence[str], before: Sequence[Pair]) -> list[Message]:
-        """What she said just now is one more example, so the next sentences follow from it."""
         messages: list[Message] = [{"role": "system", "content": self._script.translate}]
         for example in (*self._script.examples, *([before] if before else [])):
             answer = {str(n): japanese for n, (_, japanese) in enumerate(example, 1)}
@@ -165,7 +152,6 @@ class Acting:
 
     def _terms(self, text: str) -> str:
         known = [word for word in self._script.terms if word in text]
-        # 「桌面分身」 is there, so 「分身」 alone needs no hint
         known = [word for word in known if not any(word != w and word in w for w in known)]
         hint = "、".join(f"{word}＝{self._script.terms[word]}" for word in known)
         return f"\n（用語：{hint}）" if hint else ""

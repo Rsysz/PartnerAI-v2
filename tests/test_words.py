@@ -1,5 +1,3 @@
-"""Times in everyday Chinese. The cases come from v1's test_hands.py and chat.day_in."""
-
 from datetime import UTC, date, datetime, timedelta, timezone
 
 import pytest
@@ -7,7 +5,7 @@ import pytest
 from partnerai.core import words
 
 TAIPEI = timezone(timedelta(hours=8))
-NOW = datetime(2026, 12, 18, 15, 20, tzinfo=TAIPEI)  # Friday
+NOW = datetime(2026, 12, 18, 15, 20, tzinfo=TAIPEI)
 
 
 @pytest.mark.parametrize(

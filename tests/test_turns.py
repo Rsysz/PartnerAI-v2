@@ -1,5 +1,3 @@
-"""B1, B2 and B6: one turn at a time, the user first, and only checked actions."""
-
 import asyncio
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
@@ -35,8 +33,6 @@ RIG = RigAbilities(
 
 
 class Speaker:
-    """Answers with fixed drafts, one second apart."""
-
     def __init__(self):
         self.talks = []
         self.next = [Draft("嗨", "happy", "wave"), Draft("嗨，回來啦", "happy", "wave")]
@@ -94,8 +90,6 @@ class History:
 
 
 class Shelf:
-    """Keeps reminders or records in memory."""
-
     def __init__(self):
         self.rows = {}
 
@@ -116,8 +110,6 @@ class Shelf:
 
 
 class Room:
-    """Everything around the turns. She is only heard after `aloud` was set."""
-
     def __init__(self, clock, path, choose=first_free, linked=True, *, desk=None):
         self.desk = desk or pc(clock, path / "game.json", choose=choose)
         self.sent, self.busy, self.speaking = [], [], []
@@ -174,14 +166,11 @@ class Room:
         )
 
     def send(self, message):
-        """What the desktop gets."""
         self.sent.append(message)
         if message.type == "AudioChunk":
             self.player.play(message)
         elif message.type == "TurnOpened" or (message.type == "Reply" and not message.caption):
             self.player.stop()
-
-    # The director of her voice, without a model
 
     def ready(self):
         return True
@@ -342,8 +331,6 @@ async def test_a_reminder_replaces_a_remark_that_has_not_begun(room):
     assert await offer is False and room.sent[-1].text == "關火"
 
 
-# ── Her voice ──
-
 STORY = ("你回來啦，今天比較早喔。", "要不要先去洗澡？", "我去把飯熱一熱。")
 QUIP = Quip("喂，別鬧。", "おい、よせ。", "shy", Style("shy", ""))
 ANSWER = Proposal(kind="answer", topic="task", about="看明天的行程", text="10:00 看牙醫")
@@ -351,7 +338,6 @@ ANSWER = Proposal(kind="answer", topic="task", about="看明天的行程", text=
 
 @pytest.fixture
 def aloud(room):
-    """She tells the story sentence by sentence, one each second."""
     room.aloud = True
     room.speaker.next = [Draft("".join(STORY[:n]), "happy") for n in (1, 2, 3)]
     return room
@@ -448,7 +434,7 @@ async def test_he_can_turn_her_voice_off_in_the_middle(aloud):
 async def test_a_click_is_answered_aloud_and_forgotten(aloud):
     aloud.turns.touched(QUIP, Sound(bytes(4000), 1000))
     await asyncio.sleep(1)
-    aloud.turns.touched(QUIP, Sound(bytes(4000), 1000))  # she is still speaking
+    aloud.turns.touched(QUIP, Sound(bytes(4000), 1000))
     await asyncio.sleep(10)
     assert aloud.types() == ["TurnOpened", "CharacterCue", "Reply", "AudioChunk"]
     assert aloud.sent[0].source == "touch" and aloud.player.heard == [QUIP.shown]
@@ -522,9 +508,6 @@ async def test_a_crash_in_a_turn_still_ends_it(room):
     room.say("嗨", "t-2")
     await asyncio.sleep(3)
     assert room.sent[-1].final and room.sent[-1].turn_id == "t-2"
-
-
-# ── What the user asks for ──
 
 
 async def test_a_reminder_is_set_by_the_program_not_by_the_model(room):
@@ -691,9 +674,6 @@ def test_the_mood_is_what_lasted():
     assert mood(felt("calm", "shy", "calm", "shy")) == "shy"
     assert mood(felt("happy", "calm", "calm", "calm", "calm", "happy")) is None
     assert mood([]) is None
-
-
-# ── B6 ──
 
 
 class Press(Fields):

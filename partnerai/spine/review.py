@@ -1,8 +1,3 @@
-"""C3 · Pictures of a version for a person to look at, and what changed since the one in use.
-
-The desktop's own code draws them. So a version that the player cannot load fails here already.
-"""
-
 import json
 import os
 import subprocess
@@ -20,18 +15,14 @@ ROOT = Path(__file__).resolve().parent.parent.parent
 LIMIT = 60
 CHANGES = "changes.png"
 GREY = (96, 110, 120)
-"""Neither a light nor a dark seam disappears on it."""
 TALL = 420
 ACROSS = 7
 LABEL = 26
 VISIBLE = 24
-"""Smaller differences of a colour are rounding."""
 NOTEWORTHY = 0.002
-"""Share of her pixels. Less than this comes from smoothing at the edges."""
 
 
 def review(library: Library, version: str) -> dict[str, float]:
-    """Draw everything. Returns the poses that differ from the version in use, and how much."""
     library.check(version)
     current = library.current
     before = current.version if current and current.version != version else None
@@ -53,7 +44,6 @@ def review(library: Library, version: str) -> dict[str, float]:
             pairs = [(f"{name} {side}", files.get(name)) for name in changed
                      for side, files in (("before", old), ("after", new))]  # fmt: skip
             _sheet(pairs, across=6).save(target / CHANGES)
-        # The sheet comes last, because it is what a decision needs.
         rows = [
             (f"{n}  {changed[n]:.1%} new" if before and n in changed else n, new[n]) for n in new
         ]
@@ -76,7 +66,6 @@ def _draw(library: Library, version: str, folder: Path) -> None:
 
 
 def open_window(library: Library, version: str, names: dict[str, dict[str, str]]) -> None:
-    """Try every gesture, face and piece by hand. Returns when he closes the window."""
     library.check(version)
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
         done = _electron("window", library, version, folder, json.dumps(names))
@@ -91,7 +80,6 @@ def _electron(
     if not script.exists() or not (package / "path.txt").exists():
         raise ValueError("桌面程式還沒建置，請先執行 npm run build")
     electron = package / "dist" / (package / "path.txt").read_text(encoding="utf-8").strip()
-    # VS Code's terminal sets this, and Electron would then be Node.
     env = {name: value for name, value in os.environ.items() if name != "ELECTRON_RUN_AS_NODE"}
     command = [electron, script, library.folder.resolve(), version, *words]
     return subprocess.run(command, capture_output=True, timeout=limit, env=env)
@@ -107,7 +95,6 @@ def _poses(folder: Path) -> dict[str, Path]:
 
 
 def _changed(before: Path | None, after: Path) -> float:
-    """The visible difference as a share of her pixels. A new pose counts as all of them."""
     if before is None:
         return 1.0
     with Image.open(before) as first, Image.open(after) as second:
@@ -121,7 +108,6 @@ def _changed(before: Path | None, after: Path) -> float:
 
 
 def _stand(image: Image.Image, size: tuple[int, int]) -> Image.Image:
-    """On a canvas of this size, with the feet at the same place."""
     canvas = Image.new("RGBA", size)
     canvas.paste(image.convert("RGBA"), ((size[0] - image.width) // 2, size[1] - image.height))
     return canvas

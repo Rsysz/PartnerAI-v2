@@ -1,21 +1,4 @@
 #!/usr/bin/env python3
-"""T3 · Runs on the Mac that is always on. It tells MUSE how the PC is, and wakes it.
-
-A single file that needs nothing but the Python 3.9 of the Mac. It listens on the Mac's Tailscale
-address and only answers the one device that the settings name:
-
-    GET  /pc     ready (PartnerAI can be reached), awake (only the PC is on) or asleep
-    POST /wake   send the wake signal, then wait for ready: {"wait": seconds}
-
-    python3 gate.py serve     answer MUSE. launchd starts this
-    python3 gate.py state     how the PC is
-    python3 gate.py wake      wake the PC
-
-The settings are in gate.json beside this file. Without `host` Tailscale is asked for it:
-
-    {"pc_mac": "00:11:22:33:44:55", "pc_direct": "100.64.0.2:8713", "broadcast": "192.168.0.255",
-     "port": 8712, "peer": "muse", "host": "100.64.0.1"}
-"""
 
 from __future__ import annotations
 
@@ -30,6 +13,15 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
+USAGE = """\
+python3 gate.py serve     answer MUSE. launchd starts this
+python3 gate.py state     how the PC is
+python3 gate.py wake      wake the PC
+
+The settings are in gate.json beside this file. Without `host` Tailscale is asked for it:
+
+{"pc_mac": "00:11:22:33:44:55", "pc_direct": "100.64.0.2:8713", "broadcast": "192.168.0.255",
+ "port": 8712, "peer": "muse", "host": "100.64.0.1"}"""
 SETTINGS = Path(__file__).with_name("gate.json")
 APP = "/Applications/Tailscale.app/Contents/MacOS/Tailscale"
 TEXT = {
@@ -38,9 +30,7 @@ TEXT = {
     "asleep": "電腦睡著或關機了",
 }
 LONGEST = 180
-"""Seconds that one call may wait for the PC."""
 AGAIN = 20
-"""Seconds without an answer until the wake signal is sent once more."""
 
 Settings = dict[str, Any]
 
@@ -49,15 +39,11 @@ def note(text: str) -> None:
     print(text, file=sys.stderr, flush=True)
 
 
-# ── Tailscale ──
-
-
 def tailscale(*words: str) -> str | None:
     program = shutil.which("tailscale") or (APP if Path(APP).exists() else None)
     if not program:
         return None
     try:
-        # On the Mac the program is the app itself, and launchd would make it open a window.
         done = subprocess.run(
             [program, *words],
             capture_output=True,
@@ -76,7 +62,6 @@ def tailscale(*words: str) -> str | None:
 
 
 def is_peer(address: str, peer: str) -> bool:
-    """Whether the caller is the device with this name."""
     said = tailscale("whois", "--json", address) or ""
     try:
         node = json.loads(said)["Node"]
@@ -88,16 +73,12 @@ def is_peer(address: str, peer: str) -> bool:
 
 
 def is_online(settings: Settings) -> bool:
-    """Tailscale only sees the PC while it is awake."""
     host = settings["pc_direct"].rsplit(":", 1)[0]
     try:
         peers = json.loads(tailscale("status", "--json") or "null")["Peer"].values()
         return any(host in it.get("TailscaleIPs", []) and it.get("Online") for it in peers)
     except (ValueError, TypeError, KeyError, AttributeError):
         return False
-
-
-# ── The PC ──
 
 
 def answers(address: str) -> bool:
@@ -116,7 +97,6 @@ def state(settings: Settings) -> str:
 
 
 def signal(mac: str) -> bytes:
-    """The packet that a sleeping network card listens for."""
     address = bytes.fromhex(mac.replace(":", "").replace("-", ""))
     if len(address) != 6:
         raise ValueError(f"網卡位址不對：{mac}")
@@ -132,7 +112,6 @@ def send(settings: Settings) -> None:
 
 
 def wake(settings: Settings, wait: float) -> str:
-    """Returns how the PC is once PartnerAI can be reached or the time is over."""
     now = state(settings)
     end, sent = time.time() + max(0.0, min(wait, LONGEST)), 0.0
     while now != "ready":
@@ -144,9 +123,6 @@ def wake(settings: Settings, wait: float) -> str:
         time.sleep(2)
         now = state(settings)
     return now
-
-
-# ── MUSE's side ──
 
 
 def server(settings: Settings) -> ThreadingHTTPServer:
@@ -206,7 +182,7 @@ def server(settings: Settings) -> ThreadingHTTPServer:
 def main() -> None:
     word = sys.argv[1] if len(sys.argv) > 1 else ""
     if word not in ("serve", "state", "wake"):
-        sys.exit(__doc__)
+        sys.exit(USAGE)
     settings = json.loads(SETTINGS.read_text(encoding="utf-8"))
     if word == "serve":
         gate = server(settings)

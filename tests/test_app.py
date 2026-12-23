@@ -1,5 +1,3 @@
-"""The whole PC side at once, with a fake desktop, a fake model and simulated time."""
-
 import asyncio
 import json
 import os
@@ -52,8 +50,6 @@ BUILD = Source(source_id="window:7", kind="window", label="build")
 
 
 class Screen:
-    """The desktop program: it shows what it gets and answers with what the test sends."""
-
     def __init__(self):
         self.shown = []
         self.inbox: asyncio.Queue = asyncio.Queue()
@@ -114,8 +110,6 @@ class Desk:
 
     @asynccontextmanager
     async def running(self):
-        """The program from its start to the moment the desktop hangs up."""
-
         async def game():
             return TicTacToe(self.folder / "game.json")
 
@@ -530,12 +524,6 @@ async def test_a_task_can_be_stopped_from_the_tray(desk):
         assert desk.database.tasks.get(("muse", "m-1")).state == "cancelled"
 
 
-# ── The real program ──
-
-
-# ── Her voice and the microphone ──
-
-
 async def test_she_is_heard_and_the_desktop_knows_until_when(desk):
     desk.aloud, desk.brain.words = True, "我在這裡等你很久了。" * 4
     async with desk.running() as screen:
@@ -633,9 +621,6 @@ async def test_a_click_is_answered_aloud_after_the_first_conversation(desk):
         desk.tell(Touched(animation="wave"))
         await asyncio.sleep(1)
         assert screen.of("AudioChunk") and len(desk.mouth.said) == asked, "kept for the next start"
-
-
-# ── The program itself ──
 
 
 def start(folder, text=b""):
