@@ -49,7 +49,10 @@ TINY = 5  # Eye grid.
 FAR = 8000  # Camera distance. The head grows a little as a bow brings it closer.
 SKULL = 0.8
 """Head offset in front of the neck in half face widths. It drops well below the shoulders."""
-HEAD = ("hair_back", "ear", "face", "eyewhite", "mouth", "iris", "lash", "brow", "hair_front")
+HEAD = (
+    "hair_back", "ear", "face", "eyewhite", "mouth", "iris", "lash", "brow", "hair_front",
+    "headwear", "earwear",
+)  # fmt: skip
 TORSO = ("neck", "topwear", "bottomwear", "upperarm")
 """Includes layers such as coat_topwear. Only the shoulder follows the torso on an upper arm."""
 EYES = ("eyewhite", "iris", "lash")
@@ -521,9 +524,11 @@ def relief(skeleton: Document, art: dict[str, Mask], bust: Document | None = Non
             u, v = face.seat(mesh.at)
             z = (
                 face.dome(u, v)
-                if family.startswith("hair")
+                if family.startswith("hair") or family == "headwear"
                 else face.skin(u, v) + FLOAT.get(family, 0)
             )
+            if family == "earwear":  # it hangs from the ear and keeps its form
+                z = np.full(len(z), z[mesh.at[:, 1].argmax()])
             # The seam follows the front hair. The back of the head moves the opposite way.
             if family == "hair_back":
                 near = np.exp(-edge(mesh.at) / 40) if edge else 0

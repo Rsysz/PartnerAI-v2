@@ -402,9 +402,11 @@ describe('clothes', () => {
       happy: {slots: {eye: 'smile'}},
       coat: {slots: {body: 'coat_body'}},
       ribbon: {hides: ['neck']},
-      overlap: {hides: ['body']},
+      robe: {hides: ['body']},
+      santa: {pieces: ['robe', 'ribbon']},
       broken: {slots: {neck: 'lost'}},
       strange: {slots: {tail: 'tail'}},
+      mask: {slots: {eye: 'mask'}},
     });
     return {it, now};
   }
@@ -421,7 +423,29 @@ describe('clothes', () => {
     expect([now, it.worn]).toEqual([{body: 'coat_body', neck: 'neck', eye: 'eye'}, ['coat']]);
   });
 
-  test.each(['overlap', 'broken', 'strange', 'constructor'])('%s keeps what she wears', (name) => {
+  test('what covers the same part takes its place', () => {
+    const {it, now} = wardrobe();
+    it.wear('coat', true);
+    it.wear('ribbon', true);
+    it.wear('robe', true);
+    expect([now.body, it.worn]).toEqual([null, ['ribbon', 'robe', 'santa']]);
+    it.wear('coat', true);
+    expect([now.body, it.worn]).toEqual(['coat_body', ['ribbon', 'coat']]);
+  });
+
+  test('a costume goes on as a whole, and each piece of it comes off alone', () => {
+    const {it, now} = wardrobe();
+    it.wear('coat', true);
+    it.wear('santa', true);
+    expect([now, it.worn]).toEqual([{body: null, neck: null, eye: 'eye'}, ['robe', 'ribbon', 'santa']]);
+    it.wear('ribbon', false);
+    expect([now, it.worn]).toEqual([{body: null, neck: 'neck', eye: 'eye'}, ['robe']]);
+    it.wear('santa', true);
+    it.wear('santa', false);
+    expect([now, it.worn]).toEqual([{body: 'body', neck: 'neck', eye: 'eye'}, []]);
+  });
+
+  test.each(['mask', 'broken', 'strange', 'constructor'])('%s keeps what she wears', (name) => {
     const {it, now} = wardrobe();
     it.wear('coat', true);
     it.show('happy');

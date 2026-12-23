@@ -22,6 +22,7 @@ const GAME = 'game.control';
 const FOCUS = [25, 50, 90];
 const CLOTHES: Record<string, string> = {
   coat: '外套', accessories: '配件', skirt: '裙子', dress: '洋裝', shoes: '鞋子',
+  santa: '整套聖誕裝', santa_coat: '聖誕外套', santa_skirt: '聖誕裙', antlers: '鹿角和耳環',
 };
 const STATE: Record<TaskView['state'], string> = {
   queued: '排隊中',

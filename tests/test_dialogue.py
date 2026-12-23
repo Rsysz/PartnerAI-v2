@@ -117,6 +117,7 @@ async def test_whether_she_shall_change_is_a_question_of_its_own(room):
     ("worn", "change", "expected"),
     [
         (True, None, "你現在穿著外套。"),
+        (False, None, "你現在穿著平常那套，還有外套可以換。"),
         (True, False, "你到剛才都還穿著外套，他這句是要你脫下外套。"),
         (False, False, "他要你脫下外套，可是你本來就沒穿外套，照實說。"),
     ],

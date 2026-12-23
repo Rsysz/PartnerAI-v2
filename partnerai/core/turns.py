@@ -40,7 +40,7 @@ REMEMBER = 24  # messages, as in v1
 STEP = 8
 """Old messages leave eight at a time. The model can then reuse its cache for most turns (v1)."""
 MOOD_OF = 8
-CLOTHES = re.compile(r"穿|脫|換裝|衣服|換衣|外套|配件|飾品|戴上|拿掉")
+CLOTHES = re.compile(r"穿|脫|換上|換裝|衣服|換衣|外套|裙子|聖誕裝|配件|飾品|鹿角|耳環|戴上|拿掉")
 
 
 @dataclass(frozen=True)

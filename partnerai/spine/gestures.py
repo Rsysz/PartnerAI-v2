@@ -263,6 +263,22 @@ def _shorten(
         add(forearm["name"], f"translate{axis}", Curve(points))
 
 
+def _other(hand: str, keys: list[tuple[float, str]]) -> dict[str, Document]:
+    """Another picture over the hand, which cannot be seen meanwhile."""
+    return {
+        f"{hand}_shape": {
+            "attachment": [
+                {"time": time, "name": f"{shape}_{hand}" if shape else None} for time, shape in keys
+            ]
+        },
+        hand: {
+            "alpha": [{"value": 1, "curve": "stepped"}]
+            + [{"time": time, "value": 0 if shape else 1, "curve": "stepped"}
+               for time, shape in keys]
+        },
+    }  # fmt: skip
+
+
 def _front(keys: list[tuple[float, str]], slots: list[str]) -> list[Document]:
     """Bring hands and forearms forward. Keep shoulders behind the clothes."""
     rows = []
@@ -299,7 +315,7 @@ def gestures(skeleton: Document, unit: float, book: dict[str, Gesture] = BOOK) -
         if name in clips:
             continue
         wanted = {
-            (f"hand_{side}", f"{shape}_hand_{side}")
+            (f"hand_{side}_shape", f"{shape}_hand_{side}")
             for side in SIDES
             for _, shape in gesture.get(f"shape_{side}", [])
             if shape
@@ -314,14 +330,9 @@ def gestures(skeleton: Document, unit: float, book: dict[str, Gesture] = BOOK) -
         }
         clips[name] = {"bones": curves}
         for side in SIDES:
-            slot, keys = f"hand_{side}", gesture.get(f"shape_{side}")
-            if keys and not any(picture.endswith(slot) for picture in absent):
-                clips[name].setdefault("slots", {})[slot] = {
-                    "attachment": [
-                        {"time": time, "name": f"{shape}_{slot}" if shape else slot}
-                        for time, shape in keys
-                    ]
-                }
+            hand, keys = f"hand_{side}", gesture.get(f"shape_{side}")
+            if keys and not any(picture.endswith(hand) for picture in absent):
+                clips[name].setdefault("slots", {}).update(_other(hand, keys))
         if "front" in gesture:
             clips[name]["drawOrder"] = _front(
                 gesture["front"], [slot["name"] for slot in skeleton["slots"]]

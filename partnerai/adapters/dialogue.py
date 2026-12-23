@@ -69,7 +69,12 @@ OUTFITS = {
     "skirt": "裙子",
     "dress": "洋裝",
     "shoes": "鞋子",
+    "santa": "聖誕裝",
+    "santa_coat": "聖誕外套",
+    "santa_skirt": "聖誕裙",
+    "antlers": "鹿角和耳環",
 }
+ON_THE_HEAD = ("accessories", "antlers")
 SAMPLING = {"temperature": 0.75, "top_p": 0.92, "top_k": 50, "min_p": 0.05, "repeat_penalty": 1.05}
 # A small model takes the appointments and places in these examples for real ones (v1).
 FACTUAL = ("早安", "秘書", "查不到", "換裝", "騎車", "和好", "他累了", "晚安")
@@ -486,13 +491,13 @@ def _piece(name: str) -> str:
 
 
 def _verb(name: str, on: bool) -> str:
-    if name == "accessories":
+    if name in ON_THE_HEAD:
         return "戴上" if on else "拿下"
     return "穿上" if on else "脫下"
 
 
 def _state(name: str, on: bool) -> str:
-    verb = "戴" if name == "accessories" else "穿"
+    verb = "戴" if name in ON_THE_HEAD else "穿"
     return (f"{verb}著" if on else f"沒{verb}") + _piece(name)
 
 
@@ -500,7 +505,9 @@ def _clothes(clothes: Clothes) -> str:
     """What she wears, and what the program does with her first word."""
     change = clothes.change
     if change is None:
-        return f"你現在{'，'.join(_state(*piece) for piece in clothes.worn.items())}。"
+        on = "，".join(_state(name, True) for name, worn in clothes.worn.items() if worn)
+        other = "、".join(_piece(name) for name, worn in clothes.worn.items() if not worn)
+        return f"你現在{on or '穿著平常那套'}" + (f"，還有{other}可以換。" if other else "。")
     what = _verb(change.name, change.on) + _piece(change.name)
     if clothes.worn.get(change.name) == change.on:
         return f"他要你{what}，可是你本來就{_state(change.name, change.on)}，照實說。"

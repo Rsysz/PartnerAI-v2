@@ -140,7 +140,8 @@ def test_fingers_follow_each_other_and_an_arm_takes_the_short_way() -> None:
 
 def test_a_sign_without_its_picture_is_left_out() -> None:
     bones, _ = figure()
-    hands: Document = {f"hand_{s}": {f"hand_{s}": {}, f"fist_hand_{s}": {}} for s in "rl"}
+    hands: Document = {f"hand_{s}": {f"hand_{s}": {}} for s in "rl"}
+    hands |= {f"hand_{s}_shape": {f"fist_hand_{s}": {}} for s in "rl"}
     rig: Document = {
         "bones": list(bones.values()),
         "skins": [{"name": "default", "attachments": hands}],
@@ -148,10 +149,10 @@ def test_a_sign_without_its_picture_is_left_out() -> None:
     }
     some = {name: BOOK[name] for name in ("cheer", "peace")}
     assert gestures(copy.deepcopy(rig), 100, some) == ["cheer"]
-    hands["hand_r"]["peace_hand_r"] = {}
+    hands["hand_r_shape"]["peace_hand_r"] = {}
     assert gestures(rig, 100, some) == ["cheer", "peace"]
-    shown = rig["animations"]["peace"]["slots"]["hand_r"]["attachment"]
-    assert [key["name"] for key in shown] == ["peace_hand_r", "hand_r"]
+    shown = rig["animations"]["peace"]["slots"]["hand_r_shape"]["attachment"]
+    assert [key["name"] for key in shown] == ["peace_hand_r", None]
 
 
 def figure() -> tuple[dict[str, Document], dict[str, Placed]]:
@@ -186,8 +187,10 @@ def test_reach_shape_and_draw_order_on_one_arm() -> None:
             {"name": "sleeve_r1", "parent": "sleeve_r0", "x": 20},
             {"name": "sleeve_r2", "parent": "sleeve_r1", "x": 15, "length": 10},
         ],
-        "skins": [{"name": "default", "attachments": {"hand_r": {"fist_hand_r": {}}}}],
-        "slots": [{"name": n} for n in ("upperarm_r", "forearm_r", "hand_r", "topwear")],
+        "skins": [{"name": "default", "attachments": {"hand_r_shape": {"fist_hand_r": {}}}}],
+        "slots": [
+            {"name": n} for n in ("upperarm_r", "forearm_r", "hand_r", "hand_r_shape", "topwear")
+        ],
     }
     pose: Gesture = {
         "hands": [(0, None), (1, "side"), (2, None)],
@@ -198,11 +201,15 @@ def test_reach_shape_and_draw_order_on_one_arm() -> None:
     clip = rig["animations"]["pose"]
     assert [k["value"] for k in clip["bones"]["sleeve_r0"]["scalex"]] == [1, 0.94, 1]
     assert clip["bones"]["sleeve_r1"]["rotate"][1]["value"] != 0
-    assert [k["name"] for k in clip["slots"]["hand_r"]["attachment"]] == ["fist_hand_r", "hand_r"]
+    assert [k["name"] for k in clip["slots"]["hand_r_shape"]["attachment"]] == ["fist_hand_r", None]
+    # The open hand is only invisible, because it may be in the sleeve of another coat.
+    assert [k["value"] for k in clip["slots"]["hand_r"]["alpha"]] == [1, 0, 1]
     assert clip["drawOrder"] == [
         {
             "time": 1,
-            "offsets": [{"slot": "forearm_r", "offset": 1}, {"slot": "hand_r", "offset": 1}],
+            "offsets": [
+                {"slot": name, "offset": 1} for name in ("forearm_r", "hand_r", "hand_r_shape")
+            ],
         },
         {"time": 2},
     ]
