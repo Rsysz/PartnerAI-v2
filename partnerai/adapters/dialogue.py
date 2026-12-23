@@ -72,6 +72,7 @@ OUTFITS = {
     "antlers": "鹿角和耳環",
 }
 ON_THE_HEAD = ("accessories", "antlers")
+ALSO_CALLED = {"skirt": ("長裙",)}
 SAMPLING = {"temperature": 0.75, "top_p": 0.92, "top_k": 50, "min_p": 0.05, "repeat_penalty": 1.05}
 SAMPLING_THAT_KEEPS_NUMBERS = {**SAMPLING, "repeat_penalty": 1.0}
 EXAMPLES_THAT_STATE_FACTS = ("早安", "秘書", "查不到", "換裝", "騎車", "和好", "他累了", "晚安")
@@ -485,7 +486,7 @@ def _piece(name: str) -> str:
 def _bare_order(text: str, outfits: Sequence[str]) -> OutfitChange | None:
     said = re.sub(r"[\s，。！!～~]", "", text)
     for name in sorted(outfits, key=lambda name: -len(_piece(name))):
-        piece = re.escape(_piece(name))
+        piece = _any_name_of(name)
         for on, before, after in ((False, *TAKE_OFF), (True, *PUT_ON)):
             if re.fullmatch(
                 rf"{ASKING}(?:(?:先|把)*{piece}(?:先|都)?(?:{after})|先?(?:{before}){piece}){SOFTLY}",
@@ -493,6 +494,11 @@ def _bare_order(text: str, outfits: Sequence[str]) -> OutfitChange | None:
             ):
                 return OutfitChange(name=name, on=on)
     return None
+
+
+def _any_name_of(name: str) -> str:
+    names = (_piece(name), *ALSO_CALLED.get(name, ()))
+    return f"(?:{'|'.join(map(re.escape, names))})"
 
 
 def _verb(name: str, on: bool) -> str:
