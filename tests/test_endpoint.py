@@ -116,7 +116,7 @@ async def test_different_catalogs_report_a_mismatch_and_run_nothing(clock, tmp_p
     muse = Side("muse", clock, tmp_path, Catalog([s for s in CATALOG if s is not CALENDAR]))
     pc.end.greet(muse.end.hello())
     pc.end.greet(muse.end.hello())
-    assert pc.notices == ["手機和電腦的技能清單不同，更新後才能互相交辦"]
+    assert pc.notices == ["MUSE 和電腦的技能清單不同，請用電腦上的新版壓縮檔更新 MUSE"]
     muse.end.requests.start("game.play", GameInputs())
     await meet(pc, muse)
     assert [t.reason for t in muse.finished] == ["catalog_mismatch"] and pc.db.tasks.open() == []

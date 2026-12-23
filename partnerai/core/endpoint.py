@@ -137,12 +137,12 @@ class Endpoint:
     def greet(self, hello: Hello) -> None:
         """Compare notes. Raises Mismatch when the two sides cannot understand each other."""
         if hello.side != self.other:
-            raise Mismatch(f"連到的是 {hello.side}，不是 {self.other}")
+            raise Mismatch(f"連到的是 {hello.side}，請確認 {self.other} 的位址")
         if hello.protocol != PROTOCOL:
             raise Mismatch("兩邊的 PartnerAI 版本不同，更新後才能連線")
         if hello.catalog != self.catalog.version and hello.catalog not in self._told:
             self._told.add(hello.catalog)
-            self._notice("手機和電腦的技能清單不同，更新後才能互相交辦")
+            self._notice("MUSE 和電腦的技能清單不同，請用電腦上的新版壓縮檔更新 MUSE")
         self._compare(hello.records)
 
     def ask_about_open_tasks(self) -> None:

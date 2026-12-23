@@ -21,7 +21,7 @@
 
    ```toml
    pc = "100.64.0.2:8713"      # 電腦，port 和電腦的設定相同
-   gate = "100.64.0.1:8712"    # 能叫醒電腦的 Mac。沒有就不寫這一行
+   gate = "100.64.0.1:8712"    # 能叫醒電腦的 Mac。Jack 沒有給你位址就不寫這一行
    proxy_port = 3130           # MUSE 的對外代理要換到這個 port 才連得到 Tailscale
    ```
 4. 請 Jack 打開電腦上的希亞，然後執行：
@@ -50,6 +50,9 @@
 | 報告說 | 檢查 |
 |---|---|
 | `pc` 是 `offline`，沒有 `problems` | 電腦睡著或希亞沒開。沒有急事時這樣是正常的 |
-| `直連不通` | 電腦上的希亞有沒有開，`config.toml` 的位址和 port 對不對，電腦的 `muse_device` 是不是 `muse` |
+| `直連不通` | 電腦上的希亞有沒有開，`data/config.toml` 的位址和 port 對不對，兩邊的 Tailscale 有沒有連上 |
+| `電腦拒絕了連線` | 請 Jack 核對電腦的 `muse_device`。它要和這台裝置在 Tailscale 的名稱一樣，先執行 `/opt/hatch/bin/tailscale status` 看名稱 |
+| `找不到代理`、`代理不讓我連到電腦` | `echo $HTTP_PROXY $http_proxy` 看有沒有代理。沒有代理就拿掉 `proxy_port` 那一行再試一次，有的話就確認 port |
+| `連不上 Mac` | Mac 有沒有開，`gate` 的位址對不對。沒有 Mac 就拿掉 `gate` 那一行 |
 | `電腦叫不醒` | Mac 有沒有開，電腦是不是關機了 |
 | `版本不同` | 照「更新」做 |
