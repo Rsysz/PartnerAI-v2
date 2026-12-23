@@ -4,13 +4,15 @@ import json
 import re
 import shutil
 from collections.abc import Callable
+from functools import partial
 from pathlib import Path
 from typing import Any
 
 from PIL import Image
 
+from ..build import read
 from ..validation import Document
-from . import dressing
+from . import accessories, dressing
 from .anatomy import arm_points, shoulders
 from .jobs import CANDIDATES, choose, load, wear
 from .layers import FACE_PARTS, face_mask, has_art
@@ -27,15 +29,20 @@ def paint(work: Work) -> None:
     if garment := job.garment:
         person = work.where.parent / garment.of
         mask = dressing.region(person, garment.part)
+        base = person / "painting.png"
+        if garment.part == "accessories":
+            head = read(person / "config.json")["seethrough"]["head_box"]
+            box = accessories.crop(head, (mask.shape[1], mask.shape[0]))
+            settings["seethrough"]["head_box"] = box
+            costume = load(person).costume
+            draw = partial(artist.accessories, base, mask, box, costume, job.costume, garment.avoid)
+        else:
+            box = None
+            draw = partial(artist.garment, base, mask, garment.part, job.costume, garment.avoid)
         shutil.copyfile(person / "pose.json", work.where / "pose.json")
         work.config = settings
-        made = _candidates(
-            work,
-            lambda seed: artist.garment(
-                person / "painting.png", mask, garment.part, job.costume, garment.avoid, seed
-            ),
-        )
-        dressing.choices(made, work.where / "choices.png")
+        made = _candidates(work, draw)
+        dressing.choices(made, work.where / "choices.png", box)
         job.choose = True
         return
     shutil.copyfile(POSE, work.where / "pose.json")
@@ -190,6 +197,4 @@ def put_on(work: Work) -> None:
     garment = work.job.garment
     assert garment
     person = work.where.parent / garment.of
-    if not load(person).done:
-        raise Blocked(f"「{garment.of}」還沒做完")
-    wear(person, work.where, garment.part)
+    wear(person, work.where, garment.alias or garment.part, part=garment.part)

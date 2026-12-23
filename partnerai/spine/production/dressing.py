@@ -10,20 +10,22 @@ from PIL import Image, ImageDraw, ImageFont
 
 from ...core.contracts import Emotion
 from ..build import read, write
-from . import restore
+from . import accessories, restore
 from .anatomy import arm_points
 from .painting import Mask
 
-PARTS = {"coat": ("topwear", "handwear_r", "handwear_l"), "skirt": ("bottomwear",)}
+CLOTHES = {"coat": ("topwear", "handwear_r", "handwear_l"), "skirt": ("bottomwear",)}
+PARTS = (*CLOTHES, "accessories")
 
 
 def region(person: Path, part: str) -> Mask:
-    """Where the clothes may be painted. Lengths are in half shoulder widths."""
+    """Where the clothes or accessories may be painted, in painting pixels."""
     if not (person / "layers/clean/layers.json").exists():
         raise ValueError(f"「{person.name}」還沒校正圖層，請先執行 redo {person.name} touchup")
     with Image.open(person / "painting.png") as image:
         w, h = image.size
-    plan = read(person / "config.json")["assemble"]["plan"]
+    config = read(person / "config.json")
+    plan = config["assemble"]["plan"]
     layers = restore.read_run(person / "layers/clean", (w, h))
     owner = np.zeros((h, w), np.int32)
     ids = {name: i for i, (name, _, _) in enumerate(plan, 1)}
@@ -35,6 +37,11 @@ def region(person: Path, part: str) -> Mask:
         seen: Mask = owner == ids.get(name, -1)
         return seen
 
+    if part == "accessories":
+        head = config["seethrough"]["head_box"]
+        return accessories.mask(head, visible("ear_r"), visible("ear_l"))
+
+    # Lengths are in half shoulder widths.
     pose = read(person / "pose.json")
     points = {name: np.array(at) * w / pose["width"] for name, at in pose["points"].items()}
     unit = float(np.linalg.norm(points["l_shoulder"] - points["r_shoulder"]) / 2)
@@ -82,31 +89,38 @@ def region(person: Path, part: str) -> Mask:
     return coat
 
 
-def choices(paths: Sequence[Path], out: Path) -> None:
+def choices(paths: Sequence[Path], out: Path, box: tuple[int, int, int, int] | None = None) -> None:
     """The paintings side by side, with their numbers."""
     font = ImageFont.load_default(44)
     with Image.open(paths[0]) as image:
-        width = round(image.width * 840 / image.height)
+        width = 840 if box else round(image.width * 840 / image.height)
     sheet = Image.new("RGB", (width * len(paths), 900), "white")
     pen = ImageDraw.Draw(sheet)
     for i, path in enumerate(paths):
         with Image.open(path) as image:
-            sheet.paste(image.resize((width, 840), Image.Resampling.LANCZOS), (i * width, 60))
+            cell = image.resize((width, 840), Image.Resampling.LANCZOS, box=box)
+            sheet.paste(cell, (i * width, 60))
         pen.text(((i + 0.5) * width, 30), str(i + 1), font=font, fill="black", anchor="mm")
     sheet.save(out)
 
 
-def wear(person: Path, garment: Path, alias: str, parts: Sequence[str] | None = None) -> None:
-    """Enter the parts of another painting in the settings of the person."""
-    config = read(person / "config.json")
+def check_name(alias: str) -> None:
     if alias in get_args(Emotion):
         raise ValueError(f"「{alias}」是表情的名稱，請換一個")
+
+
+def wear(
+    person: Path, garment: Path, alias: str, parts: Sequence[str] | None = None, *, part: str = ""
+) -> None:
+    """Enter the parts of another painting in the settings of the person."""
+    config = read(person / "config.json")
+    check_name(alias)
     for needed in ("painting.png", "layers/full/layers.json"):
         if not (garment / needed).exists():
             raise ValueError(f"「{garment.name}」還沒有 {needed}，要先畫好並拆完全身")
     known = [row[0] for row in config["assemble"]["plan"]]
     if parts is None:
-        parts = [part for part in PARTS[alias] if part in known]
+        parts = [name for name in CLOTHES[part or alias] if name in known]
     if unknown := [part for part in parts if part not in known]:
         raise ValueError(f"「{person.name}」沒有這些部位：{'、'.join(unknown)}")
     others = [a for a in config["assemble"].get("alternates", []) if a["name"] != alias]

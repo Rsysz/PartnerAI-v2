@@ -29,6 +29,9 @@ class Artist(Protocol):
     def face(
         self, painting: Path, mask: Image.Image, box: Box, costume: str, words: str, seed: int
     ) -> bytes: ...
+    def accessories(
+        self, painting: Path, mask: Mask, box: Box, costume: str, words: str, avoid: str, seed: int
+    ) -> bytes: ...
     def garment(
         self, painting: Path, mask: Mask, part: str, costume: str, avoid: str, seed: int
     ) -> bytes: ...

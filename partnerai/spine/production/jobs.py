@@ -18,14 +18,16 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict
 
 from ..build import read, write
-from . import dressing
+from . import accessories, dressing
 from .painting import Drawing
+from .stops import Blocked
 
 PERSON = (
     "paint", "full", "head_box", "head", "plan", "faces", "touchup", "assemble", "propose",
     "build", "pack",
 )  # fmt: skip
 GARMENT = ("paint", "full", "wear")
+ACCESSORIES = ("paint", "head", "wear")
 TRIES = 3
 """How often a person is painted again with other seeds when no rig can be made from a painting."""
 CANDIDATES = 4
@@ -46,6 +48,7 @@ class Garment(BaseModel):
     of: str
     part: str
     avoid: str = ""
+    alias: str | None = None
 
 
 class Job(BaseModel):
@@ -73,7 +76,9 @@ class Job(BaseModel):
 
     @property
     def steps(self) -> tuple[str, ...]:
-        return GARMENT if self.garment else PERSON
+        if not self.garment:
+            return PERSON
+        return ACCESSORIES if self.garment.part == "accessories" else GARMENT
 
     def go_to(self, step: str) -> None:
         self.step, self.done, self.tries, self.error, self.failed = step, False, 0, "", ""
@@ -130,13 +135,25 @@ class Queue:
         save(where, Job(costume=costume, seed=seed, drawing=drawing))
         return where
 
-    def dress(self, person: str, name: str, part: str, costume: str, avoid: str = "") -> Path:
+    def dress(
+        self,
+        person: str,
+        name: str,
+        part: str,
+        costume: str,
+        avoid: str = "",
+        alias: str | None = None,
+    ) -> Path:
         """Paint clothes for a finished person. The same name again gives four more paintings."""
         base = load(self.where(person))
         if base.garment or not base.done:
             raise ValueError(f"「{person}」不是做好的角色")
         if part not in dressing.PARTS:
             raise ValueError(f"只能選 {' 或 '.join(dressing.PARTS)}")
+        if alias is not None:
+            if len(alias) > 20 or not NAME.fullmatch(alias):
+                raise ValueError("穿搭名稱只能用文字、數字、空格、逗號和減號，最長 20 個字")
+            dressing.check_name(alias)
         if (self.folder / name).exists():
             where = self.where(name)
             job = load(where)
@@ -148,7 +165,7 @@ class Queue:
             # A maker already running must never see a half-written order as a person.
             where = self._create(name)
             job = Job(costume=costume, seed=int(time.time()) % 100000, drawing=base.drawing)
-        job.garment = Garment(of=person, part=part, avoid=avoid)
+        job.garment = Garment(of=person, part=part, avoid=avoid, alias=alias)
         job.go_to("paint")
         save(where, job)
         return where
@@ -162,7 +179,7 @@ class Queue:
             raise ValueError(f"請選 1 到 {CANDIDATES} 的編號")
         choose(where, job.seed + number - 1)
         job.choose = False
-        job.go_to("full")
+        job.go_to(job.steps[1])
         save(where, job)
 
     def redo(self, name: str, step: str, drawing: Drawing | None = None) -> None:
@@ -206,12 +223,21 @@ def choose(where: Path, seed: int) -> None:
     write(where / "config.json", config, sort=False)
 
 
-def wear(person: Path, garment: Path, alias: str, parts: list[str] | None = None) -> None:
-    """Another painting of the same person becomes clothes for the person, whose layers have to
-    be corrected again."""
-    dressing.wear(person, garment, alias, parts)
+def wear(
+    person: Path, garment: Path, alias: str, parts: list[str] | None = None, *, part: str = ""
+) -> None:
+    """Only clothes that replace parts of the body need the layers corrected again."""
     job = load(person)
-    job.go_to("touchup")
+    # Another pick may already have put her back in the queue.
+    if part and not job.done and (job.error or job.step not in ("touchup", "pack")):
+        raise Blocked(f"「{person.name}」還沒做完")
+    if part == "accessories":
+        accessories.wear(person, garment, alias)
+        if job.done:
+            job.go_to("pack")
+    else:
+        dressing.wear(person, garment, alias, parts, part=part)
+        job.go_to("touchup")
     save(person, job)
 
 
