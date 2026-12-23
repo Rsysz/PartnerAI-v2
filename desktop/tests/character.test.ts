@@ -248,6 +248,40 @@ describe('gestures', () => {
     }
   });
 
+  test('a new face comes while the lids are closed', () => {
+    const make = (lids: string[]) => new Rig(body({
+      bones: [{name: 'root'}, ...[...BONES, ...lids].map((name) => ({name, parent: 'root'}))],
+      slots: [{name: 'mouth', bone: 'head', attachment: 'mouth'}],
+      skins: [{name: 'default', attachments: {mouth: {
+        mouth: {type: 'point'}, smile: {type: 'point'}, pout: {type: 'point'},
+      }}}],
+    }), {frame: FRAME, sets: {happy: {slots: {mouth: 'smile'}}, angry: {slots: {mouth: 'pout'}}}});
+    const mouth = (rig: Rig) => rig.skeleton.findSlot('mouth')!.pose.attachment?.name;
+    const rig = make(['lids_aim']), lids = () => rig.skeleton.findBone('lids_aim')!.pose.y;
+    const watch = () => Array.from({length: 40}, () => {
+      const before = mouth(rig);
+      rig.update(0.01);
+      return {changed: mouth(rig) !== before, closed: 0 - lids()};
+    });
+    rig.face('happy');
+    const seen = watch();
+    expect(mouth(rig)).toBe('smile');
+    expect(seen.filter(({changed}) => changed)).toEqual([{changed: true, closed: 100}]);
+    expect([seen[0]!.closed < 20, seen.at(-1)!.closed]).toEqual([true, 0]);
+    rig.face('happy'); // nothing new
+    expect(watch().every(({closed}) => !closed)).toBe(true);
+    rig.face('angry');
+    rig.update(0.03);
+    rig.face('calm'); // he said something else before her eyes were closed
+    expect(watch().filter(({changed}) => changed)).toHaveLength(1);
+    expect(mouth(rig)).toBe('mouth');
+    rig.face('angry', true);
+    expect(mouth(rig)).toBe('pout');
+    const old = make([]);
+    old.face('happy');
+    expect(mouth(old)).toBe('smile');
+  });
+
   test('a rig without the bones does not offer the gesture', () => {
     const rig = new Rig(read(fixture), {frame: FRAME});
     expect(rig.abilities.animations.sort()).toEqual(['bow', 'look', 'nod', 'shake', 'tilt', 'wave']);

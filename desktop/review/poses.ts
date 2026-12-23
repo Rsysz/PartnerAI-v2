@@ -90,7 +90,7 @@ async function draw(bundle: Bundle): Promise<void> {
   for (const {name, clothes, face, gesture} of all) {
     const rig = await stage.load(bundle, frame);
     for (const piece of clothes) rig.wear(piece, true);
-    if (face) rig.face(face);
+    if (face) rig.face(face, true);
     if (gesture) {
       rig.play(gesture);
       for (let i = frames.get(gesture)!; i > 0; i--) rig.update(FRAME);

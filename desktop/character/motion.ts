@@ -49,6 +49,10 @@ const WAVE = {
   swing: [[0.5, 0], [0.8, 1], [1.85, 1], [2.15, 0]],
 } as const;
 
+/** This control pulls the upper lids down. `relief.py` closes them at this distance. */
+const LIDS = {bone: 'lids_aim', shut: 100};
+const BLINK = [[0, 0], [0.07, 1], [0.12, 1], [0.28, 0]] as const;
+
 /** How far she walks in a second, as a share of her height. Her window has to move just as fast. */
 export const PACE = 0.095;
 /** Seconds for two steps, and until she has started or stopped. */
@@ -75,6 +79,7 @@ function waveAngles(t: number) {
 export class Motion {
   private offsets: [bone: Bone, channel: Channel, amount: number][] = [];
   private gesture: {name: string; seconds: number; time: number} | null = null;
+  private blinking: {time: number; swap: (() => void) | null} | null = null;
   private clock = 0;
   private hip: {x: number; y: number} | null = null;
   /** How far the knees lowered the hip on landing. */
@@ -128,6 +133,18 @@ export class Motion {
     this.gesture = null;
   }
 
+  /** Whether the lids are still on their way down. */
+  get closing(): boolean {
+    return Boolean(this.blinking?.swap);
+  }
+
+  /** `swap` happens behind the closed lids. A later one takes the place of one that still waits. */
+  blink(swap: () => void): void {
+    if (!this.skeleton.findBone(LIDS.bone)) swap();
+    else if (this.blinking?.swap) this.blinking.swap = swap;
+    else this.blinking = {time: 0, swap};
+  }
+
   walk(way: -1 | 0 | 1): void {
     if (way && !this.going) this.stride = 0;
     this.way = way;
@@ -152,7 +169,20 @@ export class Motion {
     this.knees = 0;
     if (this.gesture) this.act(this.gesture, delta);
     if (this.way || this.going) this.step(delta);
+    if (this.blinking) this.lids(this.blinking, delta);
     this.spring(hip, delta);
+  }
+
+  private lids(blink: {time: number; swap: (() => void) | null}, delta: number): void {
+    blink.time += delta;
+    if (blink.swap && blink.time >= BLINK[1][0]) {
+      blink.swap();
+      blink.swap = null;
+    }
+    const lids = this.skeleton.findBone(LIDS.bone)!;
+    // She may already be blinking or smiling with closed eyes.
+    this.shift(lids, 'y', Math.min(0, -LIDS.shut * along(blink.time, BLINK) - lids.pose.y));
+    if (blink.time >= BLINK[3][0]) this.blinking = null;
   }
 
   private move(name: string, channel: Channel, amount: number): void {

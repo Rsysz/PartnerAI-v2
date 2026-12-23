@@ -41,8 +41,11 @@ export class Outfits<T> {
 
   /** A face without its own set shows the original one. */
   show(face: string): void {
-    const next = this.has(face) ? face : null;
-    if (next !== this.face) this.apply(next, this.clothes);
+    if (!this.shows(face)) this.apply(this.has(face) ? face : null, this.clothes);
+  }
+
+  shows(face: string): boolean {
+    return this.face === (this.has(face) ? face : null);
   }
 
   /** Throws and changes nothing when a set is broken or changes the face as well. */

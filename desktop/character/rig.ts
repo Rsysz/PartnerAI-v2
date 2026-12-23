@@ -123,8 +123,11 @@ export class Rig implements Player {
     this.motion.walk(way);
   }
 
-  face(emotion: string): void {
-    this.outfits.show(emotion);
+  /** The face changes during a blink, or for a picture `atOnce`. */
+  face(emotion: string, atOnce = false): void {
+    const swap = () => this.outfits.show(emotion);
+    if (atOnce || (this.outfits.shows(emotion) && !this.motion.closing)) swap();
+    else this.motion.blink(swap);
   }
 
   wear(name: string, on: boolean): void {
