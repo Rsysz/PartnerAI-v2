@@ -9,18 +9,16 @@ import pytest
 from PIL import Image
 
 from partnerai.spine import __main__ as command
-from partnerai.spine import motion, review, weights
-from partnerai.spine.build import read, rig_folder
+from partnerai.spine import review, weights
+from partnerai.spine.book import BOOK
+from partnerai.spine.build import CLOTHES, COMPILER, read, rig_folder, source, write
 from partnerai.spine.library import Library
 from partnerai.spine.validation import regions, validate
 from tests import character
 
 pytestmark = character.needed
 NOW = datetime(2026, 12, 22, 2, 0, tzinfo=UTC)
-CLOTHES = "out/rig/sets.json"
-BY_HAND = "motion-overrides.json"
-COAT = {"handwear_l": "coat_handwear_l", "handwear_r": "coat_handwear_r", "topwear": "coat_topwear"}
-MADE_BY_HAND = {"hello", "wave", "bow", "nod", "look", "shrug", "swaystep"}
+COAT = {"forearm_l": "coat_forearm_l", "forearm_r": "coat_forearm_r", "topwear": "coat_topwear"}
 
 
 @pytest.fixture
@@ -50,7 +48,7 @@ def accept(library, version, *, approved=True):
 @pytest.fixture(scope="module")
 def built(tmp_path_factory):
     made = Library(tmp_path_factory.mktemp("built") / "library")
-    return made.folder, made.add(character.SOURCE), made.add(character.SOURCE, ["wave"])
+    return made.folder, *character.versions(made)
 
 
 @pytest.fixture
@@ -67,34 +65,6 @@ def two(pair, library):
     accept(library, new)
     library.publish(old)
     return old, new
-
-
-@pytest.mark.parametrize("name", motion.GESTURES)
-def test_gestures_are_fitted_to_the_limits(name):
-    clip, scale = motion.largest_within_limits(name, motion.FURTHEST_DEGREES)
-    assert motion.looks_broken(clip) == []
-    assert 0.3 < scale <= 1
-    assert clip == motion.generate(name, motion.FURTHEST_DEGREES, scale)
-
-
-def test_a_gesture_needs_its_bones():
-    assert motion.largest_within_limits("nod", {"head"})[0]["bones"].keys() == {"head"}
-    with pytest.raises(ValueError, match="沒有這個動作需要的骨頭"):
-        motion.largest_within_limits("wave", {"root"})
-
-
-@pytest.mark.parametrize(
-    ("curves", "problem"),
-    [
-        ({"head": [0, 5, 10, 15, 10, 5, 0]}, "上限是 14°"),
-        ({"tail": [0, 30, 60, 30, 0]}, "太快"),
-        ({"tail": [0, 0, 23, 23, 0]}, "會抖"),
-        ({"sleeve_r0": [0, -5, 0], "sleeve_r1": [120, 136, 120]}, "差了 141°"),
-    ],
-)
-def test_what_would_look_broken_is_named(curves, problem):
-    clip = {"bones": {bone: {"rotate": [{"value": v} for v in c]} for bone, c in curves.items()}}
-    assert any(problem in found for found in motion.looks_broken(clip))
 
 
 def places(skeleton, name, moved=()):
@@ -150,14 +120,21 @@ def test_the_coat_moves_as_far_as_the_body_below_it(project):
 
 
 def test_the_same_sources_give_the_same_version(project, library):
+    assert source(project) == source(character.SOURCE)
+    if not (project / COMPILER).exists():
+        (project / COMPILER).parent.mkdir(parents=True, exist_ok=True)
+        write(project / COMPILER, {"package": {"name": "@rig-c/core", "version": "3.0"}})
     before = {p: p.read_bytes() for p in project.rglob("*") if p.is_file()}
     version = library.add(project)
     assert library.add(project) == version
     assert {p: p.read_bytes() for p in project.rglob("*") if p.is_file()} == before
     manifest = library.check(version)
-    assert {"idle", "sway", *MADE_BY_HAND} <= set(manifest.animations)
-    assert {"accessories", "coat"} <= set(manifest.outfits)
-    assert manifest.checks["bones"] > 100
+    assert set(manifest.animations) == {"idle", "sway", *BOOK}
+    assert {"antlers", "coat", "skirt"} <= set(manifest.outfits)
+    built = read(library.folder / version / "skeleton.json")
+    assert manifest.checks["bones"] == len(built["bones"]) > 100
+    assert {"head_x", "body_y", "lids", "mouth_y"} <= built["animations"].keys()
+    assert set(read(library.folder / version / "sets.json")["gestures"]) == BOOK.keys()
     assert {"topwear/topwear", "topwear/coat_topwear"} <= set(manifest.checks["follow_the_chest"])
     assert manifest.source["project"] == character.NAME
     assert manifest.source["seed"] and manifest.source["compiler"].startswith("@rig-c/core 3.")
@@ -171,22 +148,18 @@ def test_every_source_changes_the_version(project, library):
     assert library.add(project) != version
 
 
-def test_a_gesture_made_by_hand_stays_until_it_is_calculated_anew(pair, library):
-    kept, anew = pair
-    clips = [read(library.folder / v / "skeleton.json")["animations"] for v in (kept, anew)]
-    by_hand = read(character.SOURCE / BY_HAND)
-    assert all(clips[0][name] == by_hand[name] for name in MADE_BY_HAND)
-    assert clips[1]["wave"] != by_hand["wave"]
-    assert clips[1] == clips[0] | {"wave": clips[1]["wave"]}
-    assert library.check(anew).checks["calculated_gestures"].keys() == {"wave"}
+def test_changing_one_gesture_in_the_book_only_changes_its_clip(pair, library):
+    before, after = [read(library.folder / v / "skeleton.json")["animations"] for v in pair]
+    assert before["wave"] != after["wave"]
+    assert after == before | {"wave": before["nod"]}
 
 
 def test_a_face_becomes_an_expression(project, library):
     with changed(project / CLOTHES) as clothes:
-        clothes["sets"]["happy"] = {"hides": ["mouth"]}
+        clothes["sets"]["horny"] = {"hides": ["mouth"]}
     manifest = library.check(library.add(project))
-    assert manifest.expressions == ("happy",)
-    assert "happy" not in manifest.outfits
+    assert set(manifest.expressions) == set(command.EMOTIONS)
+    assert not set(manifest.expressions).intersection(manifest.outfits)
 
 
 BROKEN = {
@@ -206,7 +179,7 @@ BROKEN = {
         hip={"translate": [{"time": 1}, {"time": 1}]}
     ),
     "動畫 idle 的附件": lambda s: s["animations"]["idle"].update(
-        slots={"neckwear": {"attachment": [{"name": "gone"}]}}
+        slots={"mouth": {"attachment": [{"name": "gone"}]}}
     ),
 }
 
@@ -364,12 +337,15 @@ def test_commands_from_the_rig_to_the_character_in_use(tmp_path, capsys, monkeyp
     monkeypatch.setattr(review, "_draw", draw)
     monkeypatch.setattr(command, "open_window", play)
     assert run("list") == (0, ("", ""))
-    assert run("build", "外套")[1].err.endswith("裡沒有「外套」\n")
-    character.copy(tmp_path / "data/characters").rename(tmp_path / "data/characters/外套")
-    code, said = run("build", "外套", "--gesture", "nod")
-    assert (code, "accessories、coat" in said.out) == (0, True)
+    name = character.NAME
+    assert run("build", name)[1].err.endswith(f"裡沒有「{name}」\n")
+    project = character.copy(tmp_path / "data/characters")
+    code, said = run("build", name)
+    assert (code, "antlers、barefoot、coat、skirt" in said.out) == (0, True)
     version = said.out[:12]
-    assert run("try", version)[0] == run("try", "外套")[0] == 0
+    with changed(project / "config.json") as config:
+        config["generation"]["seed"] += 1
+    assert run("try", version)[0] == run("try", name)[0] == 0
     kept, once = opened
     assert kept[0] == tmp_path / "data/library" and kept[1].startswith(version)
     assert once[1] != kept[1] and not once[0].exists()
@@ -377,6 +353,6 @@ def test_commands_from_the_rig_to_the_character_in_use(tmp_path, capsys, monkeyp
     assert (code, said.err) == (1, "沒有完成：這個版本還沒有人看過並核准\n")
     assert run("review", version)[0] == run("approve", version, "--note", "好")[0] == 0
     assert run("publish", version)[0] == 0
-    assert run("list")[1].out == f"{version}  使用中  外套  好\n"
+    assert run("list")[1].out == f"{version}  使用中  {name}  好\n"
     assert run("rollback")[0] == 1
     assert run("publish", "123")[1].err.startswith("沒有完成：找不到唯一的版本")

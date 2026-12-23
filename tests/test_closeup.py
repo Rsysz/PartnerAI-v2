@@ -200,6 +200,27 @@ def test_the_large_pictures_take_the_place_of_the_small_ones(tmp_path: Path) -> 
         assert page.getpixel((35, 10)) == (0, 128, 128, 255)
 
 
+def test_a_side_of_the_hair_is_finer_and_waits_unseen(tmp_path: Path) -> None:
+    where, stage = project(tmp_path)
+    alpha = shape("rectangle", (100, 100), (299, 299))
+    lock = np.zeros((2 * SIDE, 2 * SIDE, 4), np.uint8)
+    lock[300:400, 500:560] = 255
+    cleaning.save(
+        where / "close",
+        {"": {part: (flat(SKIN), alpha) for part in ("face", "hair_front")}},
+        (30, 20, 70, 60),
+        beside={"hair_front_l": lock},
+    )
+    skeleton = compiled()
+    closeup.add(where, skeleton, stage)
+    assert [slot["name"] for slot in skeleton["slots"]] == ["face", "hair_front", "hair_front_l"]
+    assert skeleton["slots"][-1]["color"] == closeup.INVISIBLE
+    item = skeleton["skins"][0]["attachments"]["hair_front_l"]["hair_front_l"]
+    assert (item["width"], item["height"]) == pytest.approx((3.2, 5.2), abs=0.3)
+    x, y = _place(skeleton["bones"])[1].outside(item["x"], item["y"])
+    assert (x, y) == pytest.approx((6.5, 162.5), abs=0.2)
+
+
 def test_a_person_without_large_layers_stays_as_she_is(tmp_path: Path) -> None:
     where, stage = project(tmp_path)
     (where / closeup.INDEX).unlink()

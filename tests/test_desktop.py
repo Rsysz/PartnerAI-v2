@@ -40,7 +40,7 @@ def folder(tmp_path_factory):
 @pytest.fixture(scope="module")
 def library(folder):
     library = Library(folder / "library")
-    old, newer = library.add(character.SOURCE), library.add(character.SOURCE, ["wave"])
+    old, newer = character.versions(library)
     changed = []
     for version in (old, newer):
         changed.append(review(library, version))
@@ -145,7 +145,7 @@ def test_every_gesture_can_be_tried_by_hand(folder, library):
 def test_the_review_finds_the_one_gesture_that_changed(folder, library):
     changed = read(folder / "changed.json")
     assert changed["old"] == {}
-    assert changed["newer"].keys() == {"wave", "wave+accessories+coat"}
+    assert changed["newer"].keys() == {"wave", "wave+antlers+barefoot+coat+skirt"}
 
 
 def test_nothing_is_left_running(folder, runs):

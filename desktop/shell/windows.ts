@@ -141,6 +141,11 @@ export class PetWindow {
     this.decideNextMove();
   }
 
+  walkAbout(): void {
+    this.plans.walkAbout();
+    this.decideNextMove();
+  }
+
   aside(on: boolean): void {
     if (this.window.isDestroyed()) return;
     this.focus = on;

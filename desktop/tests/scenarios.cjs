@@ -3,7 +3,7 @@ const {existsSync, readdirSync, readFileSync, writeFileSync} = require('node:fs'
 const {join} = require('node:path');
 const {nativeImage, screen} = require('electron');
 
-const COAT = '外套', ACCESSORIES = '配件';
+const COAT = '外套', SKIRT = '裙子';
 const TALL = 480;
 
 const clothes = (t) => t.checked('換裝').sort();
@@ -55,8 +55,10 @@ exports.mouse = async (t) => {
   await t.mouse('Moved', 3, at(0.5));
   await t.until('the mouse to pass beside her', () => pet.through === true);
   equal(await touch(middle, 0.9), 'tilt');
+  deepEqual(clothes(t), []);
   equal(await touch(middle, 0.7), 'bounce');
-  deepEqual(clothes(t), [COAT, ACCESSORIES].sort());
+  equal(await touch(middle, 0.5), 'dance');
+  deepEqual(clothes(t), [COAT, SKIRT].sort());
   const {left} = await t.outline(0.15, 0.2);
   equal(await touch(left + 8, 0.18), 'jump');
 
@@ -111,7 +113,7 @@ exports.mouse = async (t) => {
 exports.next = async (t) => {
   const left = JSON.parse(readFileSync(join(t.data, 'left.json'), 'utf8'));
   deepEqual({place: t.pet.getBounds(), clothes: clothes(t)}, left);
-  deepEqual(left.clothes, [COAT, ACCESSORIES].sort());
+  deepEqual(left.clothes, [COAT, SKIRT].sort());
   deepEqual(await t.lines(), [['me', '嗨'], ['her', '收到「嗨」']]);
 };
 
@@ -218,13 +220,13 @@ exports.walk = async (t) => {
   const from = t.foot().x, begin = performance.now();
   await t.wait(1000);
   const speed = side * (t.foot().x - from) / (performance.now() - begin) * 1000;
-  ok(Math.abs(speed - 0.095 * TALL) < 5, `${speed} pixels in a second`);
+  ok(Math.abs(speed - 0.17 * TALL) < 8, `${speed} pixels in a second`);
 
   const interrupted = t.foot().x;
   await t.talk('嗨');
   equal(way(), 0);
   const stopped = t.foot();
-  ok(side * (stopped.x - interrupted) < 0.095 * TALL, 'she went on while he spoke');
+  ok(side * (stopped.x - interrupted) < 0.17 * TALL, 'she went on while he spoke');
   await t.wait(400);
   deepEqual(t.foot(), stopped);
   deepEqual(home(), zero);

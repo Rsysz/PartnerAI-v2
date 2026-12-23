@@ -4,7 +4,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import type {Session, WebContents} from 'electron';
 import {afterEach, beforeEach, describe, expect, test, vi} from 'vitest';
-import {HEIGHTS_PER_S, START_OR_STOP_S} from '../character/motion';
+import {HEIGHTS_PER_S, START_OR_STOP_S} from '../character/walking';
 import type {Desk} from '../desk';
 import {callAfterEachSwitch, published, read} from '../shell/library';
 import {menu, type Shell} from '../shell/menu';

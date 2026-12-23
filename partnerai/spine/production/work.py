@@ -30,6 +30,9 @@ class Artist(Protocol):
     def face(
         self, painting: Path, mask: Image.Image, box: Box, costume: str, words: str, seed: int
     ) -> bytes: ...
+    def side_hair(
+        self, turned: Image.Image, mask: Image.Image, costume: str, seed: int
+    ) -> Image.Image: ...
     def accessories(
         self, painting: Path, mask: Mask, box: Box, costume: str, words: str, avoid: str, seed: int
     ) -> bytes: ...
@@ -42,6 +45,9 @@ class Artist(Protocol):
         seed: int,
         *,
         strength: float,
+    ) -> Image.Image: ...
+    def foot(
+        self, sketch: Image.Image, mask: Image.Image, words: str, seed: int
     ) -> Image.Image: ...
     def garment(
         self,

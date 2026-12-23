@@ -79,6 +79,15 @@ def test_the_whole_head_goes_round_and_not_only_the_face(shape: Shape) -> None:
     assert 0.8 < (far - near) / 720 < 1
 
 
+def test_the_hair_behind_and_in_front_meet_at_the_rim(shape: Shape) -> None:
+    rim, inside = [(-370.0, 60.0), (370.0, 60.0)], [(0.0, 60.0)]
+    for yaw in (-FULL, FULL):
+        front, behind = (moved(shape, f"hair_{part}", rim, yaw) for part in ("front", "back"))
+        np.testing.assert_allclose(front, behind, atol=1)
+        front, behind = (moved(shape, f"hair_{part}", inside, yaw) for part in ("front", "back"))
+        assert abs(front[0, 0] - behind[0, 0]) > 60
+
+
 def test_an_eye_keeps_to_the_skin_around_it(shape: Shape) -> None:
     at = [(140.0, 0.0), (165.0, 40.0), (100.0, -20.0)]
     for yaw in (-FULL, FULL):

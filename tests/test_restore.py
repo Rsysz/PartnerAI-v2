@@ -205,6 +205,31 @@ def test_no_white_is_left_around_dark_hair() -> None:
     assert np.abs(back - painting).mean() < 1
 
 
+def test_the_skin_just_inside_a_drawn_line_stays_solid_beside_dark_hair() -> None:
+    line, big = (60, 60, 100), np.full((4 * SIZE, 4 * SIZE, 3), 255, np.uint8)
+    finger = np.array([(330, 90), (520, 160), (260, 860), (90, 780)])
+    cv2.fillPoly(big, [finger], SKIN)
+    cv2.polylines(big, [finger], True, line, 8)
+    cv2.circle(big, (700, 480), 180, HAIR, -1)
+    painting = cast(Pixels, cv2.resize(big, (SIZE, SIZE), interpolation=cv2.INTER_AREA))
+    drawn = np.zeros((SIZE, SIZE), np.uint8)
+    cv2.fillPoly(drawn, [finger // 4], 1)
+    held = cv2.erode(drawn, np.ones((5, 5), np.uint8)) > 0
+    hair = layer(box(125, 70, 225, 170) & (painting.min(-1) < 200), painting)
+    parts, _ = restore(
+        painting,
+        ["handwear_r", "hair_front"],
+        {"handwear_r": layer(held, painting), "hair_front": hair},
+    )
+    alpha = whole(parts["handwear_r"])[..., 3]
+    inside_the_line = np.zeros((4 * SIZE, 4 * SIZE), np.uint8)
+    cv2.fillPoly(inside_the_line, [finger], 1)
+    cv2.polylines(inside_the_line, [finger], True, 0, 10)
+    skin = cv2.resize(inside_the_line * 255, (SIZE, SIZE), interpolation=cv2.INTER_AREA) == 255
+    assert (alpha[skin] == 255).all()
+    assert 0 < alpha[(alpha > 0) & ~skin].min() < 128, "the outer side of the line stays soft"
+
+
 def test_the_chin_line_stays_with_the_face() -> None:
     shade, big = (110, 130, 175), np.full((4 * SIZE, 4 * SIZE, 3), 255, np.uint8)
     big[300:900, 360:620] = shade

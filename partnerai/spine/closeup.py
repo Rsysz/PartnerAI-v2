@@ -11,7 +11,9 @@ FOLDER = Path("close")
 INDEX = FOLDER / "close.json"
 HEAD_PIXELS = 1280
 SHINE = "shine"
+INVISIBLE = "ffffff00"
 DEPTH_SLOT = "shape"
+SIDE_HAIR = {"hair_front_l": -1, "hair_front_r": 1}
 
 
 class Piece(BaseModel):
@@ -21,6 +23,7 @@ class Piece(BaseModel):
     slot: str
     left: int
     top: int
+    finer: int = 1
 
 
 class Closeup(BaseModel):
@@ -55,21 +58,22 @@ def add(project: Path, skeleton: Document, stage: Path) -> None:
     for piece in close.pieces:
         names = [slot["name"] for slot in slots]
         if piece.slot not in names:
-            blend = {"blend": "additive"} if piece.slot == SHINE else {}
-            slot = {"name": piece.slot, "bone": "head", "attachment": piece.name, **blend}
+            look = _look_of_a_new_slot(piece.slot)
+            slot = {"name": piece.slot, "bone": "head", "attachment": piece.name, **look}
             slots.insert(last + 1, slot)
             names.insert(last + 1, piece.slot)
         last = names.index(piece.slot)
         with Image.open(project / FOLDER / f"{piece.name}.png") as image:
             art = pictures[piece.name] = image.convert("RGBA")
         middle = tuple(
-            corner + scale * (start + size / 2)
+            corner + scale * (start + size / 2 / piece.finer)
             for corner, start, size in zip(
                 close.box[:2], (piece.left, piece.top), art.size, strict=True
             )
         )
         place = bones[slots[last]["bone"]]
-        item = attachment_on(place, canvas, (middle[0], middle[1]), 0, art.size, scale)
+        size = scale / piece.finer
+        item = attachment_on(place, canvas, (middle[0], middle[1]), 0, art.size, size)
         skin.setdefault(piece.slot, {})[piece.name] = {"path": piece.name, **item}
     if close.square:
         x, y, side = close.square
@@ -81,6 +85,12 @@ def add(project: Path, skeleton: Document, stage: Path) -> None:
             item = attachment_on(bones["head"], canvas, at, 0, art.size, scale * side / art.width)
             skin.setdefault(DEPTH_SLOT, {})[name] = {"path": name, **item}
     add_pictures(pictures, stage)
+
+
+def _look_of_a_new_slot(name: str) -> Document:
+    if name == SHINE:
+        return {"blend": "additive"}
+    return {"color": INVISIBLE} if name in SIDE_HAIR else {}
 
 
 def _read(project: Path) -> Closeup:

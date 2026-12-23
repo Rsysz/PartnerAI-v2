@@ -15,17 +15,32 @@ function world(): World {
   };
 }
 
-test('she walks after two to six minutes and sometimes walks straight home', () => {
+test('she walks after one to three minutes and sometimes walks straight home', () => {
   const it = new Wander(0, () => 0), where = world();
-  const left = {x: 420, y: 800};
-  expect(it.next(2 * MINUTE - 1, where)).toBeNull();
-  expect(it.next(2 * MINUTE, where)).toEqual({type: 'walk', to: left});
+  const left = {x: 400, y: 800};
+  expect(it.next(MINUTE - 1, where)).toBeNull();
+  expect(it.next(MINUTE, where)).toEqual({type: 'walk', to: left});
   where.foot = left;
-  expect(it.next(4 * MINUTE, where)).toEqual({type: 'walk', to: home});
+  expect(it.next(2 * MINUTE, where)).toEqual({type: 'walk', to: home});
 
   const slow = new Wander(0, () => 0.999999);
-  expect(slow.next(6 * MINUTE - 1, world())).toBeNull();
-  expect(slow.next(6 * MINUTE, world())).toEqual({type: 'walk', to: {x: 740, y: 800}});
+  expect(slow.next(3 * MINUTE - 1, world())).toBeNull();
+  expect(slow.next(3 * MINUTE, world())).toEqual({type: 'walk', to: {x: 880, y: 800}});
+});
+
+test('asked to walk, she goes at once and is not stopped by her own answer', () => {
+  const it = new Wander(0, () => 0), where = world();
+  where.busy = true;
+  it.walkAbout();
+  expect(it.next(100, where)).toEqual({type: 'walk', to: {x: 240, y: 800}});
+  where.walking = true;
+  expect(it.next(400, where)).toBeNull();
+  where.dragging = true;
+  expect(it.next(800, where)).toEqual({type: 'stop'});
+  where.dragging = false;
+  expect(it.next(900, where)).toEqual({type: 'stop'});
+  where.walking = false;
+  expect(it.next(1000, where)).toBeNull();
 });
 
 test.each([
@@ -48,8 +63,8 @@ test.each([
 test('she lands at the nearest point, walks along the edge and goes home after the visit', () => {
   const it = new Wander(0, () => 0), where = world();
   where.front = box;
-  expect(it.next(2 * MINUTE, where)?.type).toBe('walk');
-  where.foot = {x: 420, y: 800};
+  expect(it.next(3 * MINUTE + 20_000, where)?.type).toBe('walk');
+  where.foot = {x: 400, y: 800};
   expect(it.next(4 * MINUTE - 1, where)).toBeNull();
   expect(it.next(4 * MINUTE, where)).toEqual({type: 'leap', to: landing});
   where.leaping = true;
@@ -59,7 +74,7 @@ test('she lands at the nearest point, walks along the edge and goes home after t
   const landed = 4 * MINUTE + 700;
   expect(it.next(landed, where)).toBeNull();
   expect(it.next(landed + 19_999, where)).toBeNull();
-  const along = {x: 680, y: 600};
+  const along = {x: 700, y: 600};
   expect(it.next(landed + 20_000, where)).toEqual({type: 'walk', to: along});
   where.foot = along;
   expect(it.next(landed + 3 * MINUTE, where)).toEqual(back);
@@ -70,10 +85,11 @@ test('she lands at the nearest point, walks along the edge and goes home after t
 
 test('a distant window cannot take her beyond reach, even on her own screen', () => {
   const it = new Wander(0, () => 0), where = world();
-  where.front = {...box, x: 700, width: 300};
+  where.home = where.foot = {x: 280, y: 800};
+  where.front = {...box, x: 660, width: 300};
   expect(it.next(4 * MINUTE, where)?.type).toBe('walk');
-  where.front = {...box, x: 680, width: 300};
-  expect(it.next(8 * MINUTE, where)).toEqual({type: 'leap', to: {x: 740, y: 600}});
+  where.front = {...box, x: 630, width: 300};
+  expect(it.next(8 * MINUTE, where)).toEqual({type: 'leap', to: {x: 690, y: 600}});
 });
 
 test('she leaves a vanishing ledge mid-step and can visit the new window later', () => {
@@ -118,7 +134,7 @@ test('he can pick her up from a ledge and put her down on another screen', () =>
   where.home = where.foot = {x: 1070, y: 750};
   where.dragging = false;
   expect(it.next(6 * MINUTE, where)).toBeNull();
-  expect(it.next(10 * MINUTE, where)).toEqual({type: 'walk', to: {x: 1150, y: 750}});
+  expect(it.next(10 * MINUTE, where)).toEqual({type: 'walk', to: {x: 1170, y: 750}});
   expect(where.home).toEqual({x: 1070, y: 750});
 });
 
@@ -152,13 +168,13 @@ test('after a whole day her steps still fit the screen, the ledge and the reach 
     if (!move) continue;
     if (move.type === 'stop') throw new Error('nothing to stop');
     const {to} = move;
-    expect(Math.abs(to.x - 790)).toBeLessThanOrEqual(240);
+    expect(Math.abs(to.x - 790)).toBeLessThanOrEqual(420);
     expect(to.x).toBeGreaterThanOrEqual(50);
     expect(to.x).toBeLessThanOrEqual(950);
     if (move.type === 'walk') {
       const distance = Math.abs(to.x - where.foot.x);
       expect(distance).toBeGreaterThanOrEqual(60);
-      expect(distance).toBeLessThanOrEqual(260);
+      expect(distance).toBeLessThanOrEqual(420);
       expect(to.y).toBe(where.foot.y);
       walks++;
       if (to.y === box.y) along++;

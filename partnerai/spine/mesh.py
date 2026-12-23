@@ -14,6 +14,7 @@ Array = NDArray[np.float64]
 Mask = NDArray[np.uint8]
 Triangle = tuple[int, int, int]
 Weights = dict[int, float]
+Span = tuple[float, float]
 Coarse = Callable[[Array, Array], NDArray[np.bool_]]
 
 FACE_RIM = 4
@@ -78,15 +79,17 @@ class Mesh:
         place = self.places[bone]
         return local @ turning(place.degrees).T + [place.x, place.y]
 
-    def grid(self, cell: float) -> None:
+    def grid(self, cell: float, *, drawn: Span = (0.0, 1.0), reaching: Span | None = None) -> None:
         w, h = self.item["width"], self.item["height"]
-        nx, ny = max(1, round(w / cell)), max(1, round(h / cell))
+        first, last = reaching or drawn
+        nx, ny = max(1, round(w / cell)), max(1, round((last - first) * h / cell))
         u, v = (
-            a.ravel() for a in np.meshgrid(np.linspace(0, 1, nx + 1), np.linspace(0, 1, ny + 1))
+            a.ravel()
+            for a in np.meshgrid(np.linspace(0, 1, nx + 1), np.linspace(first, last, ny + 1))
         )
         a, b, _, d = self.at
         self.at = a + u[:, None] * (b - a) + v[:, None] * (d - a)
-        self.uvs, self.weights = np.stack([u, v], 1), [self.weights[0]] * len(u)
+        self.uvs, self.weights = np.stack([u, v.clip(*drawn)], 1), [self.weights[0]] * len(u)
         self.triangles = _cells(ny, nx)
 
     def follow_face(self, face: Face, cell: float) -> None:

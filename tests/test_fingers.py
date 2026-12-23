@@ -35,7 +35,7 @@ def rig(*names: str) -> Document:
 
 def vertices(skeleton: Document, name: str, turned: str = "") -> list[tuple[float, float]]:
     bones = [
-        bone | ({"rotation": bone["rotation"] + 40} if bone["name"] == turned else {})
+        bone | ({"rotation": bone.get("rotation", 0) + 40} if bone["name"] == turned else {})
         for bone in skeleton["bones"]
     ]
     places = _place(bones)
@@ -46,14 +46,19 @@ def vertices(skeleton: Document, name: str, turned: str = "") -> list[tuple[floa
     ]
 
 
+def joints(hand: str) -> list[str]:
+    return [f"{hand}{i}{joint}" for i in range(4) for joint in ("", "_1", "_2")]
+
+
 def test_four_fingers_get_bones_and_the_thumb_comes_first() -> None:
     skeleton = rig("hand_r")
     add_fingers(skeleton, {"hand_r": drawn()})
     new = [bone for bone in skeleton["bones"] if bone["name"].startswith("finger")]
-    assert [bone["name"] for bone in new] == [f"finger_r{i}" for i in range(4)]
-    assert {bone["parent"] for bone in new} == {"sleeve_r2"}
-    places = _place(skeleton["bones"])[-4:]
-    for bone, place, tip in zip(new, places, TIPS.values(), strict=True):
+    assert [bone["name"] for bone in new] == joints("finger_r")
+    assert {bone["parent"] for bone in new[::3]} == {"sleeve_r2"}
+    assert [bone["parent"] for bone in new[1:3]] == ["finger_r0", "finger_r0_1"]
+    places = _place(skeleton["bones"])[-12:]
+    for bone, place, tip in zip(new[2::3], places[2::3], TIPS.values(), strict=True):
         assert place.outside(bone["length"], 0) == pytest.approx(
             (_middle(tip)[0], _middle(tip)[1]), abs=12
         )
@@ -68,6 +73,17 @@ def test_bending_one_finger_leaves_the_palm_and_the_others() -> None:
     x, y = rest.T
     assert moved[x < 0].max() < 1e-6, "thumb and index stay"
     assert moved[y < -35].max() < 1e-6, "so does the wrist"
+
+
+def test_the_last_joint_moves_only_the_finger_tip() -> None:
+    skeleton = rig("hand_r")
+    add_fingers(skeleton, {"hand_r": drawn()})
+    rest, *bent = (
+        np.array(vertices(skeleton, "hand_r", turned))
+        for turned in ("", "finger_r2", "finger_r2_1", "finger_r2_2")
+    )
+    moving = [(np.hypot(*(some - rest).T) > 0.5).sum() for some in bent]
+    assert moving[0] > moving[1] > moving[2] > 0
 
 
 def test_a_sleeve_in_front_bends_the_same_and_another_shape_stays_whole() -> None:
@@ -102,7 +118,7 @@ def test_the_back_of_the_hand_has_fingers_of_its_own() -> None:
     art = {"hand_r": drawn(), "back_hand_r": drawn()[:, ::-1], "fist_hand_r": fist}
     add_fingers(skeleton, art)
     names = [bone["name"] for bone in skeleton["bones"][2:]]
-    assert names == [f"{kind}_r{i}" for kind in ("finger", "knuckle") for i in range(4)]
+    assert names == joints("finger_r") + joints("knuckle_r")
     palm, other = (
         _place(skeleton["bones"])[names.index(n) + 2] for n in ("finger_r0", "knuckle_r0")
     )

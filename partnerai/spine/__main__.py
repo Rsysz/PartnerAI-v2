@@ -20,7 +20,6 @@ from ..app import Config
 from ..core.contracts import Emotion
 from .build import read
 from .library import SHEET, Library
-from .motion import GESTURES as DRAWN
 from .production.dressing import HEM_ON_THE_SHIN, PARTS
 from .production.hands import SHAPES
 from .production.jobs import PERSON, Busy, Queue, load, state, wear
@@ -73,6 +72,11 @@ def _face(given: argparse.Namespace, _: Library, queue: Queue) -> None:
 
 def _hand(given: argparse.Namespace, _: Library, queue: Queue) -> None:
     where = queue.hand(given.person, given.shape, given.words)
+    print(f"排好了：{where.name}。執行 run 會畫四張，再用 pick 挑一張")
+
+
+def _feet(given: argparse.Namespace, _: Library, queue: Queue) -> None:
+    where = queue.feet(given.person, given.words)
     print(f"排好了：{where.name}。執行 run 會畫四張，再用 pick 挑一張")
 
 
@@ -212,11 +216,11 @@ def _build(given: argparse.Namespace, library: Library, queue: Queue) -> None:
     project = queue.folder / given.name
     if not project.is_dir():
         raise ValueError(f"{queue.folder} 裡沒有「{given.name}」")
-    _version(library, project, given.gesture)
+    _version(library, project)
 
 
-def _version(library: Library, project: Path, gestures: Sequence[str] = ()) -> str:
-    version = library.add(project, gestures)
+def _version(library: Library, project: Path) -> str:
+    version = library.add(project)
     manifest, current = library.check(version), library.current
     print(f"{version[:12]} 建好了")
     print(f"動作 {len(manifest.animations)} 個：{'、'.join(manifest.animations)}")
@@ -296,6 +300,7 @@ COMMANDS: dict[str, Callable[[argparse.Namespace, Library, Queue], None]] = {
     "face": _face,
     "hand": _hand,
     "hands": _hands,
+    "feet": _feet,
     "pick": _pick,
     "wear": _wear,
     "run": _run,
@@ -356,6 +361,12 @@ def _parser() -> argparse.ArgumentParser:
     same.add_argument("person", help="做好的角色")
     same.add_argument("other", help="已經有手勢圖的角色")
 
+    barefoot = commands.add_parser("feet", help="畫出她脫掉鞋子的腳，鞋子就可以穿脫")
+    barefoot.add_argument("person", help="做好的角色")
+    barefoot.add_argument(
+        "words", help="腳上穿什麼，用英文描述，例如 foot in sheer black pantyhose 或 bare foot"
+    )
+
     pick = commands.add_parser("pick", help="從畫好的四張圖挑一張")
     pick.add_argument("name")
     pick.add_argument("number", type=int, help="choices.png 上的編號")
@@ -375,10 +386,7 @@ def _parser() -> argparse.ArgumentParser:
     commands.add_parser("retry", help="失敗太多次的工作，從失敗的那一步接著做")
 
     build = commands.add_parser("build", help="重新建出一個版本，不用再畫圖或編譯")
-    build.add_argument("name")
-    build.add_argument(
-        "--gesture", action="append", default=[], choices=sorted(DRAWN), help="重新計算這個動作"
-    )
+    build.add_argument("name", help="角色名稱，例如毛衣短裙新版。建置時會加入動作書裡的動作")
     for name, text in (
         ("review", "畫出所有姿勢，並跟使用中的版本比對"),
         ("try", "開視窗親自試每個動作、表情和穿搭，不會改到使用中的版本"),

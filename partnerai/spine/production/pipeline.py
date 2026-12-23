@@ -16,6 +16,7 @@ STEPS: dict[str, Callable[[Work], None]] = {
     "head_box": splitting.head_box,
     "head": splitting.head,
     "measure": splitting.measure,
+    "sides": splitting.side_hair,
     "plan": splitting.plan,
     "faces": splitting.faces,
     "touchup": splitting.touchup,
@@ -25,7 +26,7 @@ STEPS: dict[str, Callable[[Work], None]] = {
     "pack": rigging.pack,
     "wear": splitting.put_on,
 }
-NEED_THE_GRAPHICS_CARD = ("paint", "finish", "full", "head", "measure", "faces")
+NEED_THE_GRAPHICS_CARD = ("paint", "finish", "full", "head", "measure", "sides", "faces")
 STEP_NAMES = {
     "paint": "畫圖",
     "finish": "細修和畫頭",
@@ -33,6 +34,7 @@ STEP_NAMES = {
     "head_box": "找出頭",
     "head": "拆頭",
     "measure": "測頭的深度",
+    "sides": "畫側面的頭髮",
     "plan": "安排圖層",
     "faces": "畫表情",
     "touchup": "修圖層",

@@ -70,6 +70,19 @@ NOT_A_PORTRAIT = (
 )
 
 
+SIDE_VIEW = (
+    "portrait, three-quarter view, straight dark hair, "
+    "(long hair strands from crown to tips, thick separate locks, layered bob cut, "
+    "sidelocks in front of side hair, hair covering ear, blue inner hair:1.2), gentle smile, "
+    "closed mouth, anime illustration, detailed, soft shading, simple background, white background"
+)
+NOT_BESIDE_THE_HEAD = (
+    ", (ear, skin, bare neck, gap in hair, earrings, hair behind ear:1.3), "
+    "(shiny hair, hair highlights, halo, sidelighting, cast shadow:1.2), hair ornament, braid, "
+    "curly hair, messy hair, flat color"
+)
+
+
 class Drawing(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -153,6 +166,13 @@ class Painter:
         soft = 1.5 * crop.width / HEAD_SQUARE_IN_PAINTING
         base.paste(face, (left, top), mask.filter(ImageFilter.GaussianBlur(soft)))
         return png(base)
+
+    def side_hair(
+        self, turned: Image.Image, mask: Image.Image, costume: str, seed: int
+    ) -> Image.Image:
+        positive, negative = prompts(self._drawing, SIDE_VIEW, costume)
+        texts = positive, negative + NOT_BESIDE_THE_HEAD
+        return self._portrait(turned, mask, texts, seed, denoise=0.58, steps=22)
 
     def accessories(
         self, painting: Path, mask: Mask, box: Box, costume: str, words: str, avoid: str, seed: int
@@ -251,6 +271,11 @@ class Painter:
         texts = HAND.format(words), f"{NOT_A_HAND}, {avoid}"
         return self._portrait(base, mask, texts, seed, denoise=strength, steps=24)
 
+    def foot(self, sketch: Image.Image, mask: Image.Image, words: str, seed: int) -> Image.Image:
+        _adult(words)
+        texts = FOOT.format(words), NOT_A_FOOT
+        return self._portrait(sketch, mask, texts, seed, denoise=0.75, steps=26)
+
     def garment(
         self,
         painting: Path,
@@ -291,6 +316,17 @@ NOT_A_HAND = (
     "worst quality, low quality, bad hands, bad anatomy, extra digits, fewer digits, "
     "missing finger, extra hands, multiple hands, face, head, person, text, watermark, sleeve, "
     "gloves, nail polish, jewelry, middle finger, monochrome, sketch"
+)
+FOOT = (
+    "masterpiece, best quality, amazing quality, close-up, one foot, single lower leg, front view, "
+    "straight-on, standing, foot pointing at viewer, (no shoes:1.3), ({}:1.2), five toes, "
+    "slender ankle, instep, 1girl, solo, adult woman, anime illustration, detailed, soft shading, "
+    "simple background, white background"
+)
+NOT_A_FOOT = (
+    "worst quality, low quality, bad anatomy, bad feet, extra toes, fewer toes, two feet, "
+    "extra legs, shoes, boots, sandals, high heels, nail polish, text, watermark, hands, fingers, "
+    "face, from side, from behind, sole, monochrome, sketch, shadow, floor pattern"
 )
 
 

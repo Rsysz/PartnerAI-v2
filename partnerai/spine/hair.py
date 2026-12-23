@@ -65,7 +65,7 @@ def hang_hair(
     names = [bone["name"] for bone in skeleton["bones"]]
     made: list[Document] = []
     for slot in ("hair_back", "hair_front"):
-        some = {part: mesh for part, mesh in meshes.items() if part[0] == slot}
+        some = {part: mesh for part, mesh in meshes.items() if part[0].startswith(slot)}
         if not some:
             continue
         seats = [face.seat(mesh.at) for mesh in some.values()]

@@ -172,6 +172,20 @@ def _grow(mask: Mask, size: int = 3) -> Mask:
     return cv2.dilate(mask.astype(np.uint8), np.ones((size, size), np.uint8)) > 0
 
 
+def _grow_without_crossing_a_line(seed: Mask, open_ground: Mask, steps: int) -> Mask:
+    grown = seed
+    for _ in range(steps):
+        grown = _grow(grown) & open_ground
+    return grown
+
+
+def _just_behind(solid: Mask, inside: Field) -> Mask:
+    nearest = cv2.erode(
+        np.where(solid, inside, np.inf).astype(np.float32), np.ones((3, 3), np.uint8)
+    )
+    return nearest < inside
+
+
 def _close(mask: Mask) -> Mask:
     return cv2.morphologyEx(mask.astype(np.uint8), cv2.MORPH_CLOSE, np.ones((5, 5), np.uint8)) > 0
 
@@ -208,9 +222,8 @@ def cut_out(painting: Pixels, held: Mask, hairy: Mask) -> tuple[Field, Field, Ma
         if held[view][mine].mean() < 0.5 and hairy[view][mine].mean() < 0.5:
             ground[view] |= mine
     figure = ~ground
-    deep = np.ceil(cv2.distanceTransform(figure.astype(np.uint8), cv2.DIST_L2, 5) - 0.5).astype(
-        np.int16
-    )
+    inside = cast(Field, cv2.distanceTransform(figure.astype(np.uint8), cv2.DIST_L2, 5))
+    deep = np.ceil(inside - 0.5).astype(np.int16)
     alpha, colour = figure.astype(np.float32), painting.astype(np.float32)
     dark = (255 - colour).max(-1)
     full = 255 - cv2.erode(
@@ -226,13 +239,17 @@ def cut_out(painting: Pixels, held: Mask, hairy: Mask) -> tuple[Field, Field, Ma
         soft = ring & ~_grow(solid) & (inner > dark + 8) & (full.max(-1) > 40)
         alpha[soft] = np.clip(share[soft], 0.02, 1)
         solid |= (ring & ~soft) | (soft & (alpha > 0.9))
+    behind_a_line = _just_behind(figure & (alpha > 0.9), inside)
+    alpha[behind_a_line] = 1
     pale = max(10, 0.25 * float(np.median(ink[hairy & figure]))) if (hairy & figure).any() else 10
     tint = np.abs(255 - colour - share[..., None] * full).max(-1)
     gap = (
         figure & ~held & (ink <= pale) & (tint < 30) & (_distance_to(ground) <= GAP_NEAR_SILHOUETTE)
     )
     gap |= _connected_to(figure & ~held & (ink <= 10), gap)
-    gap = _grow(gap, 5) & figure & (share < 0.75) & (tint < 30)
+    gap = _grow_without_crossing_a_line(
+        gap, figure & (share < 0.75) & (tint < 30) & ~(behind_a_line & _grow(held)), 2
+    )
     alpha[gap] = np.minimum(alpha, np.clip(share, 0.02, 1))[gap]
     alpha[alpha > 0.97] = 1
     soft = figure & (alpha < 1)

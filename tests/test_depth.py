@@ -34,8 +34,7 @@ def art(colour: tuple[int, int, int], where: np.ndarray) -> depth.Art:
     return np.full((SIZE, SIZE, 3), colour, np.float32), where.astype(np.float32)
 
 
-@pytest.fixture(scope="module")
-def layers() -> dict[str, depth.Art]:
+def drawn_head() -> dict[str, depth.Art]:
     x, y = canvas()
     eyes = {
         f"iris_{s}": art((90, 30, 60), np.hypot(x - at, y) < 36)
@@ -44,6 +43,11 @@ def layers() -> dict[str, depth.Art]:
     face = (np.abs(x) < 250 - np.maximum(y, 0) * 0.6) & (y > -380) & (y < 311)
     hair = (np.hypot(x / 380, (y + 160) / 370) < 1) & (y < -60)
     return {"face": art((200, 210, 244), face), **eyes, "hair_front": art((90, 50, 50), hair)}
+
+
+@pytest.fixture(scope="module")
+def layers() -> dict[str, depth.Art]:
+    return drawn_head()
 
 
 def test_the_models_see_the_bare_head_and_the_whole_one(layers) -> None:

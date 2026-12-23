@@ -10,17 +10,23 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict
 
 from ..build import read, write
-from . import accessories, dressing, hands, portrait
+from . import accessories, dressing, feet, hands, portrait
 from .painting import Drawing
 from .stops import Blocked
 
 PERSON = (
-    "paint", "finish", "full", "head_box", "head", "measure", "plan", "faces", "touchup",
-    "assemble", "propose", "build", "pack",
+    "paint", "finish", "full", "head_box", "head", "measure", "sides", "plan", "faces",
+    "touchup", "assemble", "propose", "build", "pack",
 )  # fmt: skip
 GARMENT = ("paint", "full", "wear")
 ACCESSORIES = ("paint", "head", "wear")
-OTHERS = {"accessories": ACCESSORIES, "face": ACCESSORIES, "hand": ("paint", "wear")}
+OTHERS = {
+    "accessories": ACCESSORIES,
+    "face": ACCESSORIES,
+    "hand": ("paint", "wear"),
+    "feet": ("paint", "wear"),
+}
+READY_AFTER_PACKING = {"accessories": accessories.wear, "hand": hands.wear, "feet": feet.wear}
 NEW_SEEDS_FOR_A_PERSON = 3
 PAINTINGS_TO_CHOOSE_FROM = 4
 HEAD_PICTURE = "head.png"
@@ -162,6 +168,11 @@ class Queue:
         garment = Garment(of=person, part="hand", alias=shape)
         return self._over(f"{person} {shape}", words, garment)
 
+    def feet(self, person: str, words: str) -> Path:
+        feet.legs(self.where(person))
+        garment = Garment(of=person, part="feet", alias=feet.SET)
+        return self._over(f"{person} {feet.SET}", words, garment)
+
     def hands(self, person: str, other: str) -> list[str]:
         where, giver = self.where(person), self.where(other)
         self._finished(person)
@@ -261,8 +272,8 @@ def wear(
     job = load(person)
     if part and not job.done and (job.error or job.step not in ("faces", "touchup", "pack")):
         raise Blocked(f"「{person.name}」還沒做完")
-    if part in ("accessories", "hand"):
-        (hands if part == "hand" else accessories).wear(person, garment, alias)
+    if part in READY_AFTER_PACKING:
+        READY_AFTER_PACKING[part](person, garment, alias)
         if job.done:
             job.go_to("pack")
     elif part == "face":

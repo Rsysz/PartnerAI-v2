@@ -48,6 +48,13 @@ function controls(rig: Rig, names: ToTrial['names']): (delta: number) => number 
     rig.play(current = name);
     return [name];
   }, names.animations);
+  const ways = ['to the left', 'to the right'];
+  let walking = '';
+  rowOfButtons('走路', ways, (way) => {
+    walking = walking === way ? '' : way;
+    rig.walk(walking ? (walking === ways[0] ? -1 : 1) : 0);
+    return [walking];
+  }, {'to the left': '往左走', 'to the right': '往右走'});
   rowOfButtons('表情', emotions, (name) => {
     rig.face(face = face === name ? '' : name);
     return [face];

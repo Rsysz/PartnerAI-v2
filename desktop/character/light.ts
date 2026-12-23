@@ -38,8 +38,9 @@ vec2 place(mat3x2 where, vec2 aside, float edge) {
   return where * vec3(clamp((v_at - vec2(0., 171.5)) / 1440. + .5 + aside, edge, 1. - edge), 1.);
 }
 vec3 chart(mat3x2 where) { return texture(u_texture, place(where, vec2(0.), .002)).rgb; }
+float depthWithoutSteps(mat3x2 where) { return textureLod(u_texture, place(where, vec2(0.), .02), 3.).b * 800. - 300.; }
 float depth() {
-  float z = u_kind == 0 ? chart(u_skin).b * 800. - 300. : u_kind == 1 ? chart(u_hair).b * 800. - 300.
+  float z = u_kind == 0 ? depthWithoutSteps(u_skin) : u_kind == 1 ? depthWithoutSteps(u_hair)
     : u_kind == 2 ? 230. - .35 * (abs(v_at.x) - 136.) : u_kind == 3 ? 60. - 70. * pow(min(abs(v_at.x) / 130., 1.3), 2.)
     : u_kind == 4 ? -20. : -66. - 36. * (1. - pow(min(abs(v_at.x) / 390., 1.), 2.));
   float down = v_at.y - 171.5, a = u_turn.x, b = u_turn.y;
@@ -82,6 +83,19 @@ float shadeFrom(sampler2D front, float reach, float deep) {
     if (over < 4.) continue;
     q = textureLod(front, v_seen + way * far, log2(max(1. + (3.5 + far * .09) * fine, 1.)));
     s = max(s, smoothstep(.3, .7, q.g) * smoothstep(4., 14., over) * (1. - smoothstep(reach, reach * 1.6, over)));
+  }
+  return s;
+}
+float softShadeFrom(sampler2D front, float reach, float deep) {
+  const int STEPS = 14;
+  float s = 0., apart = reach / float(STEPS), fine = float(textureSize(front, 0).x) * u_unit / u_view.z;
+  vec2 way = u_from.xy / max(u_from.z, .35) * u_unit / u_view.zw;
+  for (int i = 0; i < STEPS; i++) {
+    float far = apart * (float(i) + .5);
+    vec4 q = textureLod(front, v_seen + way * far, log2(max((1.2 * apart + far * .06) * fine, 1.)));
+    if (q.g < .004) continue;
+    float above = (q.r / q.g - .5) * 1000. - deep - far;
+    s = max(s, smoothstep(.3, .7, q.g) * smoothstep(-apart, apart, above));
   }
   return s;
 }
@@ -128,7 +142,7 @@ void main() {
     dark = max((1. - smoothstep(-.05, .5, d)) * .8, max(shadeFrom(u_face, 230., deep), shadeFrom(u_front, 230., deep)));
     c *= mix(vec3(1.), vec3(.76, .56, .61), dark);
   } else if (u_kind == 4) {
-    dark = max((1. - smoothstep(-.1, .55, u_from.z)) * .8, max(shadeFrom(u_face, 260., deep), shadeFrom(u_front, 260., deep)) * .8);
+    dark = max((1. - smoothstep(-.1, .55, u_from.z)) * .8, max(softShadeFrom(u_face, 320., deep), softShadeFrom(u_front, 320., deep)) * .8);
     c *= mix(vec3(1.), vec3(.68, .62, .72), dark);
   } else {
     dark = max(max(shadeFrom(u_face, 200., deep), shadeFrom(u_front, 160., deep)), .6);

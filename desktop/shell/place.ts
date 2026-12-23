@@ -1,4 +1,4 @@
-import {HEIGHTS_PER_S, START_OR_STOP_S} from '../character/motion';
+import {HEIGHTS_PER_S, START_OR_STOP_S} from '../character/walking';
 
 export interface Spot {
   x: number;

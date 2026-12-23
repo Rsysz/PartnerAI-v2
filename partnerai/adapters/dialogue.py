@@ -35,7 +35,6 @@ EMOTIONS: dict[str, str] = {
 }
 assert set(EMOTIONS) == set(get_args(Emotion))
 GESTURES = {
-    "hello": "打招呼",
     "wave": "揮手",
     "bow": "鞠躬",
     "nod": "點頭",
@@ -59,6 +58,7 @@ GESTURES = {
     "idea": "豎起食指，想到了",
     "praise": "比讚",
     "okay": "比 OK",
+    "walk": "在桌面上走幾步",
 }
 OUTFITS = {
     "coat": "外套",
@@ -66,13 +66,15 @@ OUTFITS = {
     "skirt": "裙子",
     "dress": "洋裝",
     "shoes": "鞋子",
+    "barefoot": "光腳",
     "santa": "聖誕裝",
     "santa_coat": "聖誕外套",
     "santa_skirt": "聖誕裙",
     "antlers": "鹿角和耳環",
 }
 ON_THE_HEAD = ("accessories", "antlers")
-ALSO_CALLED = {"skirt": ("長裙",)}
+TAKES_OFF = {"barefoot": "靴子"}
+ALSO_CALLED = {"skirt": ("長裙",), "barefoot": ("鞋子", "鞋")}
 SAMPLING = {"temperature": 0.75, "top_p": 0.92, "top_k": 50, "min_p": 0.05, "repeat_penalty": 1.05}
 SAMPLING_THAT_KEEPS_NUMBERS = {**SAMPLING, "repeat_penalty": 1.0}
 EXAMPLES_THAT_STATE_FACTS = ("早安", "秘書", "查不到", "換裝", "騎車", "和好", "他累了", "晚安")
@@ -480,7 +482,7 @@ def _reply_schema(talk: Talk) -> dict[str, Any]:
 
 
 def _piece(name: str) -> str:
-    return OUTFITS.get(name, name)
+    return TAKES_OFF.get(name) or OUTFITS.get(name, name)
 
 
 def _bare_order(text: str, outfits: Sequence[str]) -> OutfitChange | None:
@@ -492,7 +494,7 @@ def _bare_order(text: str, outfits: Sequence[str]) -> OutfitChange | None:
                 rf"{ASKING}(?:(?:先|把)*{piece}(?:先|都)?(?:{after})|先?(?:{before}){piece}){SOFTLY}",
                 said,
             ):
-                return OutfitChange(name=name, on=on)
+                return OutfitChange(name=name, on=on != (name in TAKES_OFF))
     return None
 
 
@@ -502,6 +504,8 @@ def _any_name_of(name: str) -> str:
 
 
 def _verb(name: str, on: bool) -> str:
+    if name in TAKES_OFF:
+        on = not on
     if name not in OUTFITS:
         return "換上" if on else "拿掉"
     if name in ON_THE_HEAD:
@@ -510,6 +514,8 @@ def _verb(name: str, on: bool) -> str:
 
 
 def _state(name: str, on: bool) -> str:
+    if name in TAKES_OFF:
+        on = not on
     if name not in OUTFITS:
         return f"身上{'有' if on else '沒有'}{name}"
     verb = "戴" if name in ON_THE_HEAD else "穿"
@@ -520,8 +526,15 @@ def _clothes(clothes: Clothes) -> str:
     change = clothes.change
     if change is None:
         on = "，".join(_state(name, True) for name, worn in clothes.worn.items() if worn)
-        other = "、".join(_piece(name) for name, worn in clothes.worn.items() if not worn)
-        return f"你現在{on or '穿著平常那套'}" + (f"，還有{other}可以換。" if other else "。")
+        spare = [name for name, worn in clothes.worn.items() if not worn]
+        other = "、".join(_piece(name) for name in spare if name not in TAKES_OFF)
+        off = "、".join(_piece(name) for name in spare if name in TAKES_OFF)
+        return (
+            f"你現在{on or '穿著平常那套'}"
+            + (f"，還有{other}可以換" if other else "")
+            + (f"，{off}可以脫" if off else "")
+            + "。"
+        )
     what = _verb(change.name, change.on) + _piece(change.name)
     if clothes.worn.get(change.name) == change.on:
         return f"他要你{what}，可是你本來就{_state(change.name, change.on)}，照實說。"

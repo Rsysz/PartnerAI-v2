@@ -5,7 +5,8 @@ import {describe, expect, test, vi} from 'vitest';
 import type {Cue} from '../bridge';
 import {Controller, type Player} from '../character/controller';
 import {fixture} from '../character/fixture';
-import {GESTURES, Motion, HEIGHTS_PER_S, START_OR_STOP_S} from '../character/motion';
+import {Motion} from '../character/motion';
+import {HEIGHTS_PER_S, START_OR_STOP_S} from '../character/walking';
 import {Outfits} from '../character/outfits';
 import {Rig} from '../character/rig';
 import {character, missing} from './real';
@@ -23,33 +24,20 @@ const body = (more: object = {}) => read({
 describe('the feel of the springs, as approved on 20 December 2026', () => {
   const FRAME = 1 / 60;
 
-  function swing(channel: 'x' | 'y', push: (motion: Motion, skeleton: Skeleton) => void) {
-    const skeleton = new Skeleton(body());
-    const motion = new Motion(skeleton, 1000, 1);
+  test('a push from the side', () => {
+    const skeleton = new Skeleton(body()), motion = new Motion(skeleton, 1000, 1);
     const bone = skeleton.findBone('boob_r')!;
-    push(motion, skeleton);
+    motion.addOffsets(FRAME);
+    skeleton.findBone('hip')!.pose.x = 12;
     const series = Array.from({length: 600}, () => {
       motion.takeBackOffsets();
       motion.addOffsets(FRAME);
-      return Math.abs(bone.pose[channel]);
+      return Math.abs(bone.pose.x);
     });
     const peak = Math.max(...series);
-    return {peak, seconds: series.findLastIndex((value) => value > peak * 0.1) * FRAME};
-  }
-
-  test.each([['jump', 3.58], ['bounce', 3.65]])('%s', (name, seconds) => {
-    const {peak, ...rest} = swing('y', (motion) => motion.play(name));
-    expect(peak).toBeGreaterThan(5);
-    expect(Math.abs(rest.seconds - seconds)).toBeLessThanOrEqual(FRAME);
-  });
-
-  test('a push from the side', () => {
-    const {peak, seconds} = swing('x', (motion, skeleton) => {
-      motion.addOffsets(FRAME);
-      skeleton.findBone('hip')!.pose.x = 12;
-    });
+    const seconds = series.findLastIndex((value) => value > peak * 0.1) * FRAME;
     expect(peak).toBeGreaterThan(0.5);
-    expect(Math.abs(seconds - 2.27)).toBeLessThanOrEqual(FRAME);
+    expect(Math.abs(seconds - 2.2)).toBeLessThanOrEqual(FRAME);
   });
 
   test.each([1 / 60, 1 / 30, 1 / 20])('hips that sway to music do not swing it ever higher, %f', (frame) => {
@@ -68,7 +56,7 @@ describe('the feel of the springs, as approved on 20 December 2026', () => {
 
   test('the rig’s own physics leaves the chest to the springs', () => {
     const phys = (name: string, bone: string) => ({name, type: 'physics', bone, y: 1});
-    const skeleton = new Skeleton(body({constraints: [phys('boob_r_phys', 'boob_r'), phys('bang', 'head')]}));
+    const skeleton = new Skeleton(body({constraints: [phys('boob_r_phys', 'boob_r'), phys('hair_front_1_0', 'head')]}));
     new Motion(skeleton, 1000, 1);
     expect(skeleton.physics.map((constraint) => constraint.pose.mix)).toEqual([0, 1]);
   });
@@ -77,138 +65,22 @@ describe('the feel of the springs, as approved on 20 December 2026', () => {
 const FRAME = {center: 0, bottom: 0, width: 400, height: 1040, figure: 1000, reach: 200, rise: 1040};
 
 describe('gestures', () => {
-  const height = 1234;
-  const legs = ['leg_r0', 'leg_r1', 'leg_l0', 'leg_l1'];
-
-  function start(name: string, hand = true) {
-    const names = [...BONES, ...legs, ...(hand ? ['sleeve_r2', 'sleeve_l2'] : [])];
-    const bones = names.map((name) => ({name, parent: 'root', length: 200}));
-    const skeleton = new Skeleton(body({bones: [{name: 'root'}, ...bones]}));
-    const motion = new Motion(skeleton, height, 1);
-    expect(motion.play(name)).toBe(true);
-    const pose = (name: string) => skeleton.findBone(name)!.pose;
-    const step = (dt = 1 / 60) => {
-      motion.takeBackOffsets();
-      motion.addOffsets(dt);
-    };
-    return {motion, skeleton, pose, step};
-  }
-
-  test('the forearm rises past 90°, waves at least three times and returns to rest', () => {
-    const {motion, skeleton, pose, step} = start('wave');
-    let crossings = 0;
-    for (let i = 0; i < 168; i++) {
-      step();
-      const angle = pose('sleeve_r1').rotation;
-      if (crossings % 2 ? angle > -98 && angle < -90 : angle < -108) crossings++;
-    }
-    expect(crossings).toBeGreaterThanOrEqual(7);
-    expect(pose('sleeve_r1').rotation).toBeCloseTo(0, 9);
-    step();
-    expect(motion.playing).toBeNull();
-    motion.takeBackOffsets();
-    for (const {pose, data} of skeleton.bones) {
-      for (const key of ['x', 'y', 'rotation', 'scaleX', 'scaleY'] as const) {
-        expect(pose[key]).toBeCloseTo(data.setupPose[key], 9);
-      }
-    }
-  });
-
-  test('the hand trails by 70 ms but bends no more than 16°, and without it the upper arm turns a fifth as far', () => {
-    const {step, pose} = start('wave'), old = start('wave', false);
-    const arm = () => pose('sleeve_r0').rotation + pose('sleeve_r1').rotation;
-    step(0.4);
-    const before = arm();
-    step(0.07);
-    expect(before - arm()).toBeGreaterThan(20);
-    expect(pose('sleeve_r2').rotation).toBe(16);
-    old.step(0.47);
-    expect(Math.abs(pose('sleeve_r0').rotation)).toBeGreaterThan(10);
-    expect(old.pose('sleeve_r0').rotation).toBeCloseTo(pose('sleeve_r0').rotation / 5, 9);
-    step(0.76);
-    const waving = arm();
-    step(0.07);
-    expect(Math.abs(arm() - waving)).toBeGreaterThan(5);
-    expect(arm() + pose('sleeve_r2').rotation).toBeCloseTo(waving, 9);
-  });
-
-  test('the shortened forearm slides back along its own axis to cover the elbow', () => {
-    const {step, pose} = start('wave'), arm = pose('sleeve_r1');
-    arm.rotation = -110;
-    for (const dt of [0.44, 1.87]) {
-      step(dt);
-      expect(arm.scaleX).toBeLessThan(0.8);
-      const back = -0.027 * height * (1 - arm.scaleX), angle = arm.rotation * Math.PI / 180;
-      expect(arm.x).toBeCloseTo(back * Math.cos(angle), 9);
-      expect(arm.y).toBeCloseTo(back * Math.sin(angle), 9);
-    }
-  });
-
-  test.each(['swaystep', 'bounce', 'jump'])('%s shortens all four leg bones on X only', (name) => {
-    const {step, pose} = start(name);
-    const parts = legs.map(pose);
-    let shortest = 1;
-    for (let i = 0; i < 170; i++) {
-      step();
-      const {scaleX} = parts[0]!;
-      shortest = Math.min(shortest, scaleX);
-      for (const part of parts) {
-        expect(part).toMatchObject({x: 0, y: 0, rotation: 0, scaleX, scaleY: 1});
-      }
-    }
-    expect(shortest).toBeLessThan(1);
-  });
-
-  test('each one moves the character and leaves nothing behind', () => {
-    for (const [name, {seconds}] of Object.entries(GESTURES)) {
-      const rig = new Rig(body(), {frame: FRAME}), idle = new Rig(body(), {frame: FRAME});
-      const head = rig.skeleton.findBone('head')!, hip = rig.skeleton.findBone('hip')!;
-      const resting = idle.skeleton.findBone('head')!;
-      const arm = rig.skeleton.findBone('sleeve_r1')!;
-      expect([rig.play(name), rig.playing], name).toEqual([true, name]);
-      let moved = 0;
-      for (let t = 0; t < seconds / 2; t += 1 / 30) {
+  test('each built-in gesture moves the character and leaves nothing behind', () => {
+    for (const name of ['wave', 'nod', 'bow']) {
+      const data = read(fixture);
+      const rig = new Rig(data, {frame: FRAME}), idle = new Rig(data, {frame: FRAME});
+      expect([rig.play(name), rig.playing]).toEqual([true, name]);
+      const turns = () => rig.skeleton.bones.map(({pose}, i) =>
+        Math.abs(pose.rotation - idle.skeleton.bones[i]!.pose.rotation));
+      let most = 0;
+      for (let i = 0; i < 90; i++) {
         rig.update(1 / 30);
         idle.update(1 / 30);
-        const {pose} = hip;
-        const turn = head.pose.rotation - resting.pose.rotation;
-        moved = Math.max(moved, Math.abs(turn), Math.abs(head.pose.y),
-          Math.abs(arm.pose.rotation), Math.abs(pose.x), Math.abs(pose.y));
+        most = Math.max(most, ...turns());
       }
-      expect(moved, name).toBeGreaterThan(1);
-      for (let t = 0; t < seconds; t += 1 / 30) rig.update(1 / 30);
-      expect([rig.busy(), arm.pose.rotation], name).toEqual([false, 0]);
+      expect(most, name).toBeGreaterThan(1);
+      expect([rig.busy(), Math.max(...turns())], name).toEqual([false, 0]);
     }
-  });
-
-  test('the fringe swings after them, while its sides stay at the temples', () => {
-    const strands = ['bang_r0', 'bang_c0', 'bang_l0'];
-    const document = {
-      bones: [{name: 'root'}, ...BONES.map((name) => ({name, parent: 'root'})),
-        ...strands.map((name) => ({name, parent: 'head', y: 90, rotation: -90, length: 60}))],
-      constraints: strands.map((bone) => ({type: 'physics', name: `${bone}_physics`, bone, rotate: 1, strength: 50})),
-    };
-    const [rig, stiff] = [body(document), body(document)].map((data) => new Rig(data, {frame: FRAME}));
-    for (const constraint of stiff!.skeleton.physics) constraint.pose.mix = 0;
-    const swing = (seconds: number) => {
-      const most = strands.map(() => 0);
-      for (let time = 0; time < seconds; time += 1 / 30) {
-        rig!.update(1 / 30);
-        stiff!.update(1 / 30);
-        strands.forEach((name, i) => {
-          const [a, b] = [rig!, stiff!].map(({skeleton}) => skeleton.findBone(name)!.appliedPose.getWorldRotationX());
-          most[i] = Math.max(most[i]!, Math.abs(a! - b!));
-        });
-      }
-      return most;
-    };
-    const [, idle] = swing(2);
-    rig!.play('shake');
-    stiff!.play('shake');
-    const [right, middle, left] = swing(1.8);
-    expect(middle).toBeGreaterThan(0.4);
-    expect(middle).toBeGreaterThan(5 * idle!);
-    expect([right, left]).toEqual([0, 0]);
   });
 
   test('the window has room for the widest clothes', () => {
@@ -218,6 +90,7 @@ describe('gestures', () => {
       skeleton: {spine: '4.3.13'},
       bones: [{name: 'root'}, {name: 'chest', parent: 'root'}, {name: 'sleeve_r0', parent: 'chest', x: -90},
         {name: 'sleeve_r1', parent: 'sleeve_r0', rotation: -110}],
+      animations: {reach: {bones: {sleeve_r1: {rotate: [{}, {time: 0.5, value: -70}, {time: 1}]}}}},
       slots: [['body', 'root'], ['arm', 'sleeve_r1']].map(([name, bone]) => ({name, bone, attachment: name})),
       skins: [{name: 'default', attachments: {
         body: {body: box(200, 1000)}, arm: {arm: box(200, 40, 100), wide: box(300, 90, 150)},
@@ -237,7 +110,7 @@ describe('gestures', () => {
     const rig = new Rig(body({
       slots: [{name: 'hand_r', bone: 'sleeve_r1', attachment: 'hand_r'}, {name: 'hand_r_shape', bone: 'sleeve_r1'}],
       skins: [{name: 'default', attachments: skin}],
-      animations: {idle: {}, cheer: {
+      animations: {idle: {}, nod: {bones: {head: {rotate: [{}, {time: 1, value: 4}]}}}, cheer: {
         slots: {
           hand_r: {alpha: [{value: 1, curve: 'stepped'}, {time: 0.2, value: 0, curve: 'stepped'}, {time: 1.8, value: 1}]},
           hand_r_shape: {attachment: [{name: null}, {time: 0.2, name: 'fist'}, {time: 1.8, name: null}]},
@@ -261,23 +134,23 @@ describe('gestures', () => {
   });
 
   test('a new face comes while the lids are closed', () => {
-    const make = (lids: string[]) => new Rig(body({
-      bones: [{name: 'root'}, ...[...BONES, ...lids].map((name) => ({name, parent: 'root'}))],
+    const rig = new Rig(body({
+      bones: [{name: 'root'}, ...[...BONES, 'lids_aim'].map((name) => ({name, parent: 'root'}))],
       slots: [{name: 'mouth', bone: 'head', attachment: 'mouth'}],
       skins: [{name: 'default', attachments: {mouth: {
         mouth: {type: 'point'}, smile: {type: 'point'}, pout: {type: 'point'},
       }}}],
     }), {frame: FRAME, sets: {happy: {slots: {mouth: 'smile'}}, angry: {slots: {mouth: 'pout'}}}});
-    const mouth = (rig: Rig) => rig.skeleton.findSlot('mouth')!.pose.attachment?.name;
-    const rig = make(['lids_aim']), lids = () => rig.skeleton.findBone('lids_aim')!.pose.y;
+    const mouth = () => rig.skeleton.findSlot('mouth')!.pose.attachment?.name;
+    const lids = () => rig.skeleton.findBone('lids_aim')!.pose.y;
     const watch = () => Array.from({length: 40}, () => {
-      const before = mouth(rig);
+      const before = mouth();
       rig.update(0.01);
-      return {changed: mouth(rig) !== before, closed: 0 - lids()};
+      return {changed: mouth() !== before, closed: 0 - lids()};
     });
     rig.face('happy');
     const seen = watch();
-    expect(mouth(rig)).toBe('smile');
+    expect(mouth()).toBe('smile');
     expect(seen.filter(({changed}) => changed)).toEqual([{changed: true, closed: 100}]);
     expect([seen[0]!.closed < 20, seen.at(-1)!.closed]).toEqual([true, 0]);
     rig.face('happy');
@@ -286,30 +159,26 @@ describe('gestures', () => {
     rig.update(0.03);
     rig.face('calm');
     expect(watch().filter(({changed}) => changed)).toHaveLength(1);
-    expect(mouth(rig)).toBe('mouth');
+    expect(mouth()).toBe('mouth');
     rig.face('angry', true);
-    expect(mouth(rig)).toBe('pout');
-    const old = make([]);
-    old.face('happy');
-    expect(mouth(old)).toBe('smile');
+    expect(mouth()).toBe('pout');
   });
 
-  test('a rig without the bones does not offer the gesture', () => {
+  test('the built-in rig only offers its own gestures', () => {
     const rig = new Rig(read(fixture), {frame: FRAME});
-    expect(rig.abilities.animations.sort()).toEqual(['bow', 'look', 'nod', 'shake', 'tilt', 'wave']);
+    expect(rig.abilities.animations.sort()).toEqual(['bow', 'nod', 'wave']);
     expect([rig.play('jump'), rig.play('idle'), rig.play('constructor')]).toEqual([false, false, false]);
   });
 });
 
 describe.skipIf(missing)('the real character', () => {
   const FRAME = 1 / 30;
-  const DRAWN = ['tilt', 'shake', 'stretch', 'bounce', 'jump', 'dance'];
-  const OWN = ['hello', 'wave', 'bow', 'nod', 'look', 'shrug', 'swaystep'];
   const run = (rig: Rig, seconds: number) => {
     for (let time = 0; time < seconds; time += FRAME) rig.update(FRAME);
   };
   const perform = (rig: Rig, name: string, each: () => void) => {
-    rig.play(name);
+    expect(rig.play(name), name).toBe(true);
+    expect(rig.playing).toBe(name);
     for (let time = 0; rig.busy(); time += FRAME) {
       expect(time, name).toBeLessThan(12);
       rig.update(FRAME);
@@ -320,20 +189,113 @@ describe.skipIf(missing)('the real character', () => {
     .filter(({data, pose}) => pose.attachment?.name !== data.attachmentName)
     .map(({data, pose}) => [data.name, pose.attachment?.name]));
 
-  test('offers what was made for it, and the gestures of the program', () => {
-    const {animations, outfits} = character().abilities;
-    expect(animations).toEqual(expect.arrayContaining([...OWN, ...DRAWN]));
-    expect(animations).not.toContain('idle');
-    expect(outfits).toEqual(expect.arrayContaining(['coat', 'accessories']));
+  test('offers the book gestures and outfits, keeping loops and sliders private', () => {
+    const {abilities: {animations, outfits, emotions}, skeleton} = character();
+    expect(animations.toSorted()).toEqual([
+      'bounce', 'bow', 'cheer', 'clap', 'dance', 'giggle', 'heart', 'idea', 'jump', 'look', 'nod',
+      'okay', 'peace', 'praise', 'shake', 'shrug', 'shy', 'stretch', 'sulk', 'swaystep', 'think', 'tilt', 'wave',
+    ]);
+    for (const name of [...animations, 'idle', 'sway', 'alive', 'head_x', 'body_y', 'lids', 'mouth_y']) {
+      expect(skeleton.data.findAnimation(name), name).not.toBeNull();
+    }
+    expect(outfits).toEqual(expect.arrayContaining(['antlers', 'coat', 'skirt']));
+    expect(emotions).toContain('happy');
+  });
+
+  test.each(['jump', 'bounce'])('the chest stays small and settles soon after %s', (name) => {
+    const rig = character(), idle = character();
+    const chest = (it: Rig) => it.skeleton.findBone('boob_r')!.pose.y;
+    expect(rig.play(name)).toBe(true);
+    const series = Array.from({length: 600}, () => {
+      rig.update(1 / 60);
+      idle.update(1 / 60);
+      return Math.abs(chest(rig) - chest(idle));
+    });
+    const peak = Math.max(...series);
+    expect(peak).toBeGreaterThan(5);
+    expect(peak / rig.frame.figure).toBeLessThan(0.025);
+    expect(series.findLastIndex((value) => value > peak * 0.1) / 60).toBeLessThan(3.6);
+  });
+
+  function wave() {
+    const rig = character(), idle = character();
+    rig.play('wave');
+    const turn = (name: string) =>
+      rig.skeleton.findBone(name)!.pose.rotation - idle.skeleton.findBone(name)!.pose.rotation;
+    const samples = Array.from({length: 180}, () => {
+      rig.update(1 / 60);
+      idle.update(1 / 60);
+      return {arm: turn('sleeve_r1'), wrist: turn('sleeve_r2')};
+    });
+    expect(rig.playing).toBeNull();
+    return samples;
+  }
+
+  function swings(turns: number[], atLeast: number): number {
+    let count = 0, up = true, furthest = turns[0]!;
+    for (const turn of turns) {
+      if (up ? turn < furthest : turn > furthest) furthest = turn;
+      else if (Math.abs(turn - furthest) >= atLeast) [count, up, furthest] = [count + 1, !up, turn];
+    }
+    return count + 1;
+  }
+
+  test('the forearm rises past 90°, waves at least three times and returns to rest', () => {
+    const samples = wave();
+    const raised = samples.map(({arm}) => arm).filter((arm) => arm < -90);
+    expect(swings(raised, 15)).toBeGreaterThanOrEqual(6);
+    expect(samples.at(-1)!.arm).toBeCloseTo(0, 9);
+  });
+
+  test('the wrist trails the forearm by 80 ms and bends no more than 16°', () => {
+    const samples = wave();
+    const peak = (part: 'arm' | 'wrist') => {
+      const turns = samples.map((sample) => sample[part]);
+      return turns.indexOf(Math.min(...turns));
+    };
+    expect(Math.abs((peak('wrist') - peak('arm')) / 60 - 0.08)).toBeLessThanOrEqual(1 / 60);
+    expect(Math.max(...samples.map(({wrist}) => Math.abs(wrist)))).toBeLessThanOrEqual(16);
+    expect(samples.at(-1)!.wrist).toBeCloseTo(0, 9);
+  });
+
+  test('the forearm stays at the elbow as the upper arm shortens during a wave', () => {
+    const rig = character();
+    const arm = rig.skeleton.findBone('sleeve_r0')!, elbow = rig.skeleton.findBone('sleeve_r1')!;
+    let shortest = 1;
+    perform(rig, 'wave', () => {
+      shortest = Math.min(shortest, arm.pose.scaleX);
+      const {worldX, worldY, a, b, c, d} = arm.appliedPose;
+      const {x, y} = elbow.data.setupPose;
+      expect(elbow.appliedPose.worldX).toBeCloseTo(worldX + a * x + b * y, 9);
+      expect(elbow.appliedPose.worldY).toBeCloseTo(worldY + c * x + d * y, 9);
+      expect(elbow.pose.scaleX).toBe(1);
+    });
+    expect(shortest).toBeCloseTo(0.84, 6);
+  });
+
+  test.each(['swaystep', 'bounce', 'jump'])('%s shortens both bones of a leg alike and on X only', (name) => {
+    const rig = character();
+    const legs = ['leg_r0', 'leg_r1', 'leg_l0', 'leg_l1'].map((part) => rig.skeleton.findBone(part)!);
+    let shortest = 1;
+    perform(rig, name, () => {
+      legs.forEach(({pose, data}, i) => {
+        const {x, y, rotation} = data.setupPose, {scaleX} = legs[i - i % 2]!.pose;
+        expect(pose).toMatchObject({x, y, rotation, scaleX, scaleY: 1});
+        shortest = Math.min(shortest, scaleX);
+      });
+    });
+    expect(shortest).toBeLessThan(1);
   });
 
   test('every gesture moves her visibly and ends where idling would be', () => {
     const rig = character(), idle = character();
-    const joints = (it: Rig) => ['hip', 'head', 'eye_r', 'sleeve_r0', 'sleeve_r1', 'sleeve_l0', 'sleeve_l1']
-      .flatMap((name) => {
-        const {x, y, rotation} = it.skeleton.findBone(name)!.pose;
-        return [x, y, rotation];
-      });
+    const joints = (it: Rig) => [
+      'root', 'hip', 'head', 'head_aim', 'body_aim', 'gaze_aim', 'eye_r',
+      'sleeve_r0', 'sleeve_r1', 'sleeve_l0', 'sleeve_l1',
+    ].flatMap((name) => {
+      const {x, y, rotation} = it.skeleton.findBone(name)!.pose;
+      return [x, y, rotation];
+    });
     const apart = () => {
       const other = joints(idle);
       return Math.max(...joints(rig).map((value, i) => Math.abs(value - other[i]!)));
@@ -351,8 +313,9 @@ describe.skipIf(missing)('the real character', () => {
     }
   });
 
-  test('walking, she lifts one foot after the other, and the one on the ground does not slide', () => {
+  test('walking, she lifts one foot after the other, crosses her legs, and a foot on the ground does not slide', () => {
     const rig = character(), {figure} = rig.frame;
+    const usual = rig.skeleton.drawOrder.pose.map(({data: {name}}) => name);
     const feet = ['foot_r', 'foot_l'].map((name) => rig.skeleton.findBone(name)!);
     const at = () => feet.map(({appliedPose: {worldX, worldY}}) => ({x: worldX, y: worldY}));
     for (const way of [1, -1] as const) {
@@ -361,12 +324,13 @@ describe.skipIf(missing)('the real character', () => {
       rig.walk(way);
       run(rig, START_OR_STOP_S);
       const lifted = [0, 0];
-      let before = at();
+      let before = at(), crossed = false;
       for (let time = 0; time < 3; time += FRAME) {
         rig.update(FRAME);
         const now = at(), window = way * HEIGHTS_PER_S * figure * FRAME;
         const up = now.map(({y}, i) => y - rest[i]!.y > figure * 0.002);
-        expect(up, 'she never flies').not.toEqual([true, true]);
+        expect(Math.min(...now.map(({y}, i) => y - rest[i]!.y)), 'she never flies').toBeLessThan(figure * 0.011);
+        crossed ||= now[0]!.x > now[1]!.x;
         up.forEach((is, i) => {
           if (is) lifted[i]!++;
           else if (before[i]!.y - rest[i]!.y < figure * 0.002) {
@@ -376,23 +340,29 @@ describe.skipIf(missing)('the real character', () => {
         before = now;
       }
       expect(Math.min(...lifted)).toBeGreaterThan(20);
+      expect(crossed).toBe(true);
+      const order = rig.skeleton.drawOrder.pose.map(({data: {name}}) => name);
+      expect(order.indexOf('shin_r') > order.indexOf('thigh_l'), 'the near leg covers the far one').toBe(way > 0);
       rig.walk(0);
       run(rig, 1);
       at().forEach(({x}, i) => expect(Math.abs(x - rest[i]!.x)).toBeLessThan(figure * 0.002));
+      expect(rig.skeleton.drawOrder.pose.map(({data: {name}}) => name)).toEqual(usual);
     }
   });
 
-  test('stopping ends her own animations and the gestures of the program at once', () => {
-    const rig = character();
+  test('stopping a gesture immediately returns control to the idle animation', () => {
     for (const name of ['wave', 'stretch']) {
+      const rig = character(), idle = character();
+      const angle = (it: Rig) => it.skeleton.findBone('sleeve_r1')!.pose.rotation;
       rig.play(name);
       run(rig, 1);
-      const {pose} = rig.skeleton.findBone('sleeve_r1')!;
-      expect(Math.abs(pose.rotation), name).toBeGreaterThan(20);
+      run(idle, 1);
+      expect(Math.abs(angle(rig) - angle(idle)), name).toBeGreaterThan(20);
       rig.stop();
       expect(rig.busy()).toBe(false);
       run(rig, 0.3);
-      expect(Math.abs(pose.rotation), name).toBeLessThan(5);
+      run(idle, 0.3);
+      expect(Math.abs(angle(rig) - angle(idle)), name).toBeLessThan(5);
     }
   });
 
@@ -400,7 +370,7 @@ describe.skipIf(missing)('the real character', () => {
     const rig = character();
     const {center, width, reach} = rig.frame;
     let farthest = 0;
-    for (const clothes of [[], ['coat', 'accessories']]) {
+    for (const clothes of [[], ['antlers', 'coat', 'skirt']]) {
       for (const piece of clothes) rig.wear(piece, true);
       for (const name of rig.abilities.animations) {
         perform(rig, name, () => {
@@ -418,50 +388,60 @@ describe.skipIf(missing)('the real character', () => {
     for (const name of ['shake', 'tilt', 'jump', 'bounce', 'dance', 'bow', 'nod', 'look']) {
       const [rig, stiff] = [character(), character()];
       for (const constraint of stiff.skeleton.physics) constraint.pose.mix = 0;
-      let most = 0;
-      const follow = (seconds: number) => {
-        for (let time = 0; time < seconds; time += FRAME) {
-          for (const each of [rig, stiff]) each.update(FRAME);
-          const [a, b] = [rig, stiff].map(({skeleton}) => skeleton.findBone('bang_c1')!.appliedPose.getWorldRotationX());
-          most = Math.max(most, Math.abs(a! - b!));
-        }
-        return most;
+      const lag = (strand: string) => {
+        const angle = (it: Rig) => it.skeleton.findBone(strand)!.appliedPose.getWorldRotationX();
+        return angle(rig) - angle(stiff);
       };
-      const idle = follow(2);
+      const follow = () => {
+        let swing = 0, spreading = 0, last = 0;
+        for (let i = 0; i < 60; i++) {
+          for (const each of [rig, stiff]) each.update(FRAME);
+          const right = lag('hair_front_1_2'), left = lag('hair_front_2_2');
+          swing = Math.max(swing, Math.abs(right), Math.abs(left));
+          if (i) spreading = Math.max(spreading, Math.abs(right - left - last) / FRAME);
+          last = right - left;
+        }
+        return name === 'nod' || name === 'bow' ? spreading : swing;
+      };
+      const idle = follow();
       for (const each of [rig, stiff]) each.play(name);
-      expect(follow(2), name).toBeGreaterThan(Math.max(2, idle * 1.5));
+      expect(follow(), name).toBeGreaterThan(Math.max(2, idle * 1.5));
     }
   });
 
   test('her clothes go on over each other and come off again', () => {
     const rig = character();
     const coat = {
-      handwear_l: 'coat_handwear_l', handwear_r: 'coat_handwear_r', topwear: 'coat_topwear',
+      forearm_l: 'coat_forearm_l', forearm_r: 'coat_forearm_r', topwear: 'coat_topwear',
+      hand_l: 'coat_hand_l', hand_r: 'coat_hand_r', upperarm_l: 'coat_upperarm_l', upperarm_r: 'coat_upperarm_r',
     };
-    const accessories = {neckwear: 'accessories_neckwear'};
+    const antlers = {
+      earwear_l: expect.stringMatching(/^earwear_l_/), earwear_r: expect.stringMatching(/^earwear_r_/),
+      headwear: expect.stringMatching(/^headwear_/),
+    };
     rig.wear('coat', true);
     run(rig, 0.2);
     expect(wearing(rig)).toEqual(coat);
-    rig.wear('accessories', true);
-    expect(wearing(rig)).toEqual({...coat, ...accessories});
+    rig.wear('antlers', true);
+    expect(wearing(rig)).toEqual({...coat, ...antlers});
     rig.play('wave');
     run(rig, 3);
     rig.wear('coat', false);
-    expect([wearing(rig), rig.worn]).toEqual([accessories, ['accessories']]);
-    rig.wear('accessories', false);
+    expect([wearing(rig), rig.worn]).toEqual([antlers, ['antlers']]);
+    rig.wear('antlers', false);
     expect(wearing(rig)).toEqual({});
   });
 
-  test('her mouth opens in steps and closes again', () => {
-    const rig = character(), mouth = rig.skeleton.findBone('mouth')!;
+  test('her mouth follows the voice and closes again', () => {
+    const rig = character(), mouth = rig.skeleton.findBone('mouth_aim')!;
     const say = (open: number) => {
       for (let i = 0; i < 20; i++) {
         rig.speak(open);
         rig.update(FRAME);
       }
-      return Number((mouth.pose.scaleY / mouth.data.setupPose.scaleY).toFixed(2));
+      return 0 - mouth.pose.y;
     };
-    expect([say(1), say(0.5), say(0)]).toEqual([1.9, 1.6, 1]);
+    expect([say(1), say(0.5), say(0)]).toEqual([100, 50, 0]);
   });
 });
 

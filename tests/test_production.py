@@ -441,7 +441,7 @@ def test_she_makes_the_person_again_with_the_skirt_he_picked(tmp_path):
     studio = Studio(person)
     assert studio.make() and load(person).done
     assert read(person / "config.json")["generation"]["seed"] == 13
-    assert studio.freed == 6 and queue.waiting() == []
+    assert studio.freed == 7 and queue.waiting() == []
     skirt = queue.dress(person.name, "長裙", "skirt", "purple skirt")
     clothes = Studio(skirt)
     assert run(queue, lambda w: clothes.work(), review) == [{"name": "長裙", "state": "choose"}]
@@ -452,7 +452,7 @@ def test_she_makes_the_person_again_with_the_skirt_he_picked(tmp_path):
     studios = {person: studio, skirt: clothes}
     made = run(queue, lambda w: studios[w].work(), review)
     assert made == [{"name": "毛衣", "state": "made", "version": "a123456"}]
-    assert load(skirt).done and load(person).done and studio.freed == 6
+    assert load(skirt).done and load(person).done and studio.freed == 7
     sets = read(person / PACKED / "skeleton.json")["assemble"]["alternates"]
     assert [(s["name"], s["parts"]) for s in sets] == [
         ("happy", ["face"]),
@@ -726,8 +726,8 @@ def test_both_a_shutdown_and_a_recall_keep_every_whole_picture(tmp_path):
 
     second.after_picture = ask_for_card
     assert second.make() and second.seeds == [11, 12, 13]
-    assert "毛衣：畫圖（1/13），等顯示卡空出來" in second.notes
-    assert second.freed == 6 and not second.holding
+    assert "毛衣：畫圖（1/14），等顯示卡空出來" in second.notes
+    assert second.freed == 7 and not second.holding
 
 
 def test_the_next_order_counts_even_while_the_only_maker_is_working(tmp_path):
