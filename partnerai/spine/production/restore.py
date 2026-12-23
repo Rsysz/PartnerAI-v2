@@ -687,6 +687,9 @@ def _hidden(
     # Go only halfway under a thin lower lid so the moving iris can't peek out.
     if head:
         under &= gap <= _far(~(seen | front))
+    # A guess below the fringe would come down with the lid when the eye closes.
+    if order[i].startswith("lash"):
+        under &= hint
     for j in above:
         tall = LIFT.get((order[i], order[j]), 0)
         # Level the top. The lower sides of the hem would expose corners first.
