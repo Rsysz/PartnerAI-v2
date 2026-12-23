@@ -3,6 +3,7 @@
 import shutil
 import time
 from collections.abc import Callable, Sequence
+from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
@@ -12,7 +13,7 @@ from PIL import Image
 from ..build import read, write
 from ..validation import Document
 from . import restore, rigc
-from .jobs import load
+from .jobs import load, save
 from .judging import Score
 from .layers import single
 from .painting import Box, Mask
@@ -34,10 +35,21 @@ class Artist(Protocol):
     def rest(self) -> None: ...
 
 
+class Studio(Protocol):
+    """The graphics card with ComfyUI. The desktop companion has the card first."""
+
+    def open(self, go_on: Callable[[], None]) -> AbstractContextManager[None]:
+        """Wait until it is free. `go_on` raises when the waiting shall end."""
+
+    def wanted(self) -> bool:
+        """Somebody needs the card back now."""
+
+
 @dataclass(frozen=True)
 class Tools:
     """Everything outside this project. The tests replace each of them."""
 
+    studio: Studio
     artist: Artist
     judge: Callable[[Sequence[Path]], Sequence[Score]]
     run: Run
@@ -49,14 +61,40 @@ class Tools:
 
 
 class Work:
-    def __init__(self, where: Path, tools: Tools, stop: Callable[[], bool] = lambda: False) -> None:
+    def __init__(
+        self,
+        where: Path,
+        tools: Tools,
+        stop: Callable[[], bool] = lambda: False,
+        tell: Callable[[str], None] = lambda text: None,
+    ) -> None:
+        """`stop` is what the user decides, and `tell` what he may want to know meanwhile."""
         self.where = where
         self.tools = tools
         self.stop = stop
+        self.tell = tell
         self.job = load(where)
+        self._known = self.job.model_copy(deep=True)
+        self.place = where.name
+        """Which job and which step, for him."""
+
+    def save(self) -> None:
+        """If he ordered something else for this job meanwhile, that counts."""
+        found = load(self.where)
+        if found == self._known:
+            save(self.where, self.job)
+        else:
+            self.job = found
+        self._known = self.job.model_copy(deep=True)
 
     def go_on(self) -> None:
         """Between two pictures it can stop without losing anything."""
+        if self.stop() or self.tools.studio.wanted():
+            raise Stopped
+
+    def waits(self) -> None:
+        """Until the graphics card is free."""
+        self.tell(f"{self.place}，等顯示卡空出來")
         if self.stop():
             raise Stopped
 

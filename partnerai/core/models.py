@@ -1,8 +1,9 @@
 """B5 · Which model may work now, and which one has to leave the GPU for it.
 
 One scheduler owns the GPU. The user comes first: an observation stops at once and a long
-background job pauses at its next checkpoint. Loaded models never exceed the memory budget.
-When another program needs the GPU, only the user and running tasks may still load a model.
+background job pauses at its next checkpoint. It goes on when he has been quiet for a while.
+Loaded models never exceed the memory budget. When another program needs the GPU, only the user
+and running tasks may still load a model.
 """
 
 import asyncio
@@ -17,8 +18,9 @@ from typing import Any, Literal, Protocol, cast
 log = logging.getLogger(__name__)
 
 TIDY = timedelta(seconds=15)
-KEEP_UNDER_PRESSURE = timedelta(minutes=2)
-"""After a reply during a full-screen game the next sentence may follow soon (v1's SOON)."""
+SOON = timedelta(minutes=2)
+"""After a reply his next sentence may follow (v1). A game that needs the GPU leaves the model there
+for so long, and a long job does not begin yet."""
 
 
 class Priority(IntEnum):
@@ -127,6 +129,9 @@ class Models:
         self._moving = asyncio.Lock()  # one model moves at a time, so memory is never counted twice
         self._chores: set[asyncio.Task[None]] = set()
         self._orders = 0
+        self._talked = -SOON.total_seconds()
+        """When the user or a task last needed a model."""
+        self._later: asyncio.TimerHandle | None = None
         self._closed = False
         self.pressure: str | None = None
         for room in self._rooms:
@@ -194,12 +199,14 @@ class Models:
             for room in self._rooms:
                 keep = room.engine.keep
                 if self.pressure and room.engine.memory:
-                    keep = min(keep, KEEP_UNDER_PRESSURE)
+                    keep = min(keep, SOON)
                 if self._idle(room) and now - room.used >= keep.total_seconds():
                     self._send_away(room)
 
     async def close(self) -> None:
         self._closed = True
+        if self._later:
+            self._later.cancel()
         for lease in list(self._waiting):
             self._refuse(lease, "closed")
         loading = [room.loading for room in self._rooms if room.loading]
@@ -239,6 +246,11 @@ class Models:
                     if not lease.pausable:
                         self._refuse(lease, "yielding")
                     continue
+                if gpu and lease.priority == Priority.OBSERVATION and self._long_job():
+                    self._refuse(lease, "yielding")  # a look is not worth hours of work
+                    continue
+                if gpu and lease.pausable and not self._quiet():
+                    continue
                 if gpu:
                     self._make_way(lease)
                     if active < lease.priority:
@@ -250,6 +262,20 @@ class Models:
                     break
                 active = min(active, lease.priority)
         self._report()
+
+    def _long_job(self) -> bool:
+        return any(lease.pausable for lease in self._active())
+
+    def _quiet(self) -> bool:
+        """He has said nothing for a while. Otherwise this looks again when that is so."""
+        loop = asyncio.get_running_loop()
+        end = self._talked + SOON.total_seconds()
+        if loop.time() >= end:
+            return True
+        if self._later:
+            self._later.cancel()
+        self._later = loop.call_at(end, self._dispatch)
+        return False
 
     def _start(self, lease: Lease[object]) -> bool:
         for room in sorted(self._rooms_for(lease), key=lambda r: not r.here):
@@ -347,6 +373,8 @@ class Models:
         if room:
             room.leases.remove(lease)
             room.used = asyncio.get_running_loop().time()
+            if lease.priority <= Priority.TASK:
+                self._talked = room.used
             if self.pressure and lease.priority >= Priority.OBSERVATION and self._idle(room):
                 self._send_away(room)
         self._dispatch()

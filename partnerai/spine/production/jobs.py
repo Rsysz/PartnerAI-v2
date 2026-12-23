@@ -6,9 +6,12 @@ A step counts as finished once job.json says so. Work can stop at any moment and
 with the same step.
 """
 
+import msvcrt
 import re
 import shutil
 import time
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Literal
 
@@ -27,6 +30,7 @@ TRIES = 3
 """How often a person is painted again with other seeds when no rig can be made from a painting."""
 CANDIDATES = 4
 """Paintings to choose from. One takes about 20 seconds."""
+BUSY = "已經有人在做了，它會把排好的都做完"
 NAME = re.compile(r"\w[\w ,-]{0,69}")
 
 
@@ -79,6 +83,17 @@ def save(where: Path, job: Job) -> None:
 class Queue:
     def __init__(self, folder: Path) -> None:
         self.folder = folder
+
+    @contextmanager
+    def alone(self) -> Iterator[None]:
+        """Two programs would spoil each other's files. The lock also ends with the program."""
+        self.folder.mkdir(parents=True, exist_ok=True)
+        with (self.folder / ".making").open("wb") as file:
+            try:
+                msvcrt.locking(file.fileno(), msvcrt.LK_NBLCK, 1)
+            except OSError:
+                raise ValueError(BUSY) from None
+            yield
 
     def where(self, name: str) -> Path:
         """The folder of a job that exists."""
