@@ -86,6 +86,19 @@ float shadeFrom(sampler2D front, float reach, float deep) {
   }
   return s;
 }
+float softShadeFrom(sampler2D front, float reach, float deep) {
+  const int STEPS = 14;
+  float s = 0., apart = reach / float(STEPS), fine = float(textureSize(front, 0).x) * u_unit / u_view.z;
+  vec2 way = u_from.xy / max(u_from.z, .35) * u_unit / u_view.zw;
+  for (int i = 0; i < STEPS; i++) {
+    float far = apart * (float(i) + .5);
+    vec4 q = textureLod(front, v_seen + way * far, log2(max((1.2 * apart + far * .06) * fine, 1.)));
+    if (q.g < .004) continue;
+    float above = (q.r / q.g - .5) * 1000. - deep - far;
+    s = max(s, smoothstep(.3, .7, q.g) * smoothstep(-apart, apart, above));
+  }
+  return s;
+}
 float strand(float at) { return fract(sin(floor(at) * 12.9898) * 43758.5453); }
 void main() {
   vec4 art = texture(u_texture, v_uv);
@@ -129,7 +142,7 @@ void main() {
     dark = max((1. - smoothstep(-.05, .5, d)) * .8, max(shadeFrom(u_face, 230., deep), shadeFrom(u_front, 230., deep)));
     c *= mix(vec3(1.), vec3(.76, .56, .61), dark);
   } else if (u_kind == 4) {
-    dark = max((1. - smoothstep(-.1, .55, u_from.z)) * .8, max(shadeFrom(u_face, 260., deep), shadeFrom(u_front, 260., deep)) * .8);
+    dark = max((1. - smoothstep(-.1, .55, u_from.z)) * .8, max(softShadeFrom(u_face, 320., deep), softShadeFrom(u_front, 320., deep)) * .8);
     c *= mix(vec3(1.), vec3(.68, .62, .72), dark);
   } else {
     dark = max(max(shadeFrom(u_face, 200., deep), shadeFrom(u_front, 160., deep)), .6);
