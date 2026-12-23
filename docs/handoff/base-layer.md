@@ -10,35 +10,37 @@
 
 ## 現在的檔案
 
-角色是 `data/characters/毛衣短裙`，原畫 `painting.png` 是 1664×2432、白底。下表是 `layers/clean` 裡各圖層在原畫上的範圍（像素）。
+2026-12-23 晚上換成新的身體，角色是 `data/characters/毛衣短裙新版`。舊的 `毛衣短裙` 留著沒動，但不要再往上加衣服。
+
+原畫 `painting.png` 是 1664×2432、白底。下表是 `layers/clean` 裡各圖層在原畫上的範圍（像素）。
 
 | 圖層 | x | y |
 |---|---|---|
-| `topwear` 上衣 | 629–1039 | 478–869 |
-| `bottomwear` 裙子 | 550–1114 | 786–1244 |
-| `legwear` 絲襪 | 566–1103 | 1051–2104 |
+| `topwear` 上衣 | 634–1035 | 416–835 |
+| `bottomwear` 裙子 | 544–1117 | 773–1227 |
+| `legwear` 絲襪 | 568–1102 | 1030–2079 |
 
 由後往前的順序是 `legwear`、`shoes`、`neck`、`neckwear`、`bottomwear`、`topwear`。完整順序在 `config.json` 的 `assemble.plan`。
 
-絲襪從 y 1051 開始，兩條腿分開。底層至少要從上衣下緣蓋到絲襪上緣，兩邊各多留約 40 像素重疊。跳躍時衣襬會抬高約 31 像素。
+絲襪從 y 1030 開始，兩條腿分開。底層至少要從上衣下緣蓋到絲襪上緣，兩邊各多留約 40 像素重疊。跳躍時衣襬會抬高約 31 像素（在舊的身體上量的）。
 
 ## 已經畫好的聖誕裝
 
-2026-12-23 起衣服由使用者接手。下面是交接時的狀態，兩件都還沒加到「毛衣短裙」身上，`run` 也不會自己去做。
+2026-12-23 起衣服由使用者接手。兩件衣服是照舊的身體畫的，換了身體以後位置對不上，要用 `dress 毛衣短裙新版` 重畫。原本的描述在各自的 `job.json`，可以直接拿來用。
 
 | 資料夾 | 狀態 | 接著做 |
 |---|---|---|
-| `data/characters/聖誕外套` | 原畫完成，白色毛邊的袖口重畫過。還沒拆層 | `redo 聖誕外套 full`，再 `run`（拆層約 8 分鐘） |
-| `data/characters/聖誕裙` | 原畫和拆層都完成 | `redo 聖誕裙 wear`，再 `run` |
-| 鹿角和紅球耳環 | 已經在「毛衣短裙」的 `extras/`，可以穿脫 | |
+| `data/characters/聖誕外套` | 舊身體的原畫，白色毛邊的袖口重畫過 | 在新的身體上重畫，當作參考圖 |
+| `data/characters/聖誕裙` | 舊身體的原畫和拆層 | 在新的身體上重畫，當作參考圖 |
+| 鹿角和紅球耳環 | 新的身體已經有了，在「毛衣短裙新版」的 `extras/`，可以穿脫 | |
 
-兩件都加上以後，在 `data/characters/毛衣短裙/extras/extras.json` 寫 `"costumes": {"santa": ["santa_coat", "santa_skirt", "antlers"]}`，再執行 `build 毛衣短裙`，就能一次換好整套。
+兩件都加上以後，在 `data/characters/毛衣短裙新版/extras/extras.json` 寫 `"costumes": {"santa": ["santa_coat", "santa_skirt", "antlers"]}`，再執行 `build 毛衣短裙新版`，就能一次換好整套。
 
 只換上外套時，兩側會露出原本的黑色短裙。整套一起換就不會，因為裙子也換掉了。這一點只在平面的疊圖上看過，還沒在會動的骨架上驗收。
 
 ## 還缺的程式
 
-1. **畫圖範圍**　`dressing.region(person, "skirt")` 從 y 915 開始，刻意留下原本的裙頭。底層要從腰部開始，所以需要一個新的部位，例如 `base`。加在 [dressing.py](../../partnerai/spine/production/dressing.py) 的 `CLOTHES` 和 `region()`。
+1. **畫圖範圍**　`dressing.region(person, "skirt")` 從 y 904 開始，刻意留下原本的裙頭。底層要從腰部開始，所以需要一個新的部位，例如 `base`。加在 [dressing.py](../../partnerai/spine/production/dressing.py) 的 `CLOTHES` 和 `region()`。
 2. **自己的位置**　rig-c 的替換組只能換掉現有的部位，不能多加一層。[extras.py](../../partnerai/spine/extras.py) 可以加新的 slot：`extras.json` 裡寫 `slot`、`bone`、`over` 和 `set`。編譯後的 slot 由後往前是 `thigh_r`、`shin_l`、`foot_l`、`thigh_l`、`neck`、`bottomwear`、`topwear`，所以 `over` 用 `thigh_l`，底層就會在裙子和上衣下面。`bone` 用 `turn_bottomwear_hip`，轉身時才會和裙子一起移動。這種圖片只跟著一根骨頭，不會隨腿彎，所以不要畫到大腿。
 3. **平常就穿著**　`extras.add()` 只有在穿上某一組時才顯示圖片。底層要一直在，需要多一個選項。
 4. **脫掉裙子**　`sets.json` 的一組可以寫 `"hides": ["bottomwear"]`，桌面端和檢查都已經支援。目前製作衣服的指令不會產生這種組合。
@@ -50,7 +52,7 @@
 ## 製作指令
 
 ```powershell
-npm run character -- dress 毛衣短裙 <名稱> <部位> "<描述>" --as <選單上的名稱>
+npm run character -- dress 毛衣短裙新版 <名稱> <部位> "<描述>" --as <選單上的名稱>
 npm run character -- run
 npm run character -- pick <名稱> <編號>
 npm run character -- run
