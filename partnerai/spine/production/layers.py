@@ -1,7 +1,7 @@
 """C2 · Prepare corrected See-through layers for rig-c and mask the face for repainting."""
 
 import json
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import cast
 
@@ -10,12 +10,31 @@ from numpy.typing import NDArray
 from PIL import Image
 
 from ..validation import Document
+from . import restore
 
 FACE_PARTS = (
     "face", "eyewhite_r", "eyewhite_l", "iris_r", "iris_l", "mouth",
     "lash_r", "lash_l", "brow_l", "brow_r",
 )  # fmt: skip
 """Skin and features to repaint under the fringe."""
+
+
+def visible(
+    person: Path, size: restore.Size, plan: Sequence[Sequence[str]]
+) -> Callable[[str], restore.Mask]:
+    """Where each part of a finished person shows. The plan goes from back to front."""
+    layers = restore.read_run(person / "layers/clean", size)
+    owner = np.zeros(size[::-1], np.int32)
+    ids = {name: i for i, (name, _, _) in enumerate(plan, 1)}
+    for name, _, tag in plan:
+        if tag in layers:
+            owner[restore.whole(layers[tag], size) > restore.SOLID] = ids[name]
+
+    def seen(name: str) -> restore.Mask:
+        mask: restore.Mask = owner == ids.get(name, -1)
+        return mask
+
+    return seen
 
 
 def single(where: Path, cfg: Document) -> Document:
@@ -50,11 +69,12 @@ def single(where: Path, cfg: Document) -> Document:
             for part in (*alt["parts"], *alt.get("hides", []))
             if part in tags and part not in shown
         ]
-        source = f"{folder}/painting.png"  # restore.fit may have moved the sleeves.
+        # restore.fit may have moved the sleeves, and before that touchup left only the clothes.
+        paintings = [f"{folder}/painting.png", f"alt/{alt['name']}/painting.png", alt["source"]]
         sets.append(
             {
                 "name": alt["name"],
-                "source": source if (where / source).exists() else alt["source"],
+                "source": next(p for p in paintings if p == alt["source"] or (where / p).exists()),
                 "full": folder,
                 "head": folder,
                 "head_box": cfg["seethrough"]["head_box"],

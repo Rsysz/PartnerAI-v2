@@ -19,6 +19,7 @@ from .layers import FACE_PARTS, face_mask, has_art
 from .painting import POSE, config
 from .rigc import plan_from, tail
 from .stops import Blocked
+from .tidy import only_clothes
 from .work import Work
 
 
@@ -170,7 +171,8 @@ def _is_face(alternate: Document) -> bool:
 
 
 def touchup(work: Work) -> None:
-    """Correct the layers of the person, of each face and of all clothes."""
+    """Correct the layers of the person, of each face and of all clothes. The model paints more
+    than the clothes, so first only they are laid over her own painting."""
     settings, pose = work.config, work.read("pose.json")
     runs: list[tuple[str, str, str, str, dict[str, Any]]] = [
         ("layers/clean", "painting.png", "layers/full", "layers/head", {})
@@ -185,6 +187,13 @@ def touchup(work: Work) -> None:
     for out, source, whole, close, how in runs:
         work.go_on()
         work.fresh(out)
+        if "worn" in how:
+            picture = only_clothes(
+                work.where, work.where / source, work.where / whole,
+                settings["assemble"]["plan"], how["worn"],
+            )  # fmt: skip
+            source = f"{out.removesuffix('/layers/clean')}/painting.png"
+            work.keep(work.where / source, picture)
         work.tools.correct(
             work.where / source, work.where / out, settings["assemble"]["plan"],
             work.where / whole, work.where / close, settings["seethrough"]["head_box"],

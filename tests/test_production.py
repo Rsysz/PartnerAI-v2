@@ -380,8 +380,8 @@ def test_a_second_coat_has_its_own_name_and_the_old_order_still_works(tmp_path):
     ]
     sets = read(person / PACKED / "skeleton.json")["assemble"]["alternates"]
     assert [(s["name"], s["parts"], s["source"]) for s in sets] == [
-        ("coat", ["topwear"], "../外套/painting.png"),
-        ("西裝外套", ["topwear"], "../西裝/painting.png"),
+        ("coat", ["topwear"], "alt/coat/painting.png"),
+        ("西裝外套", ["topwear"], "alt/西裝外套/painting.png"),
     ]
 
 

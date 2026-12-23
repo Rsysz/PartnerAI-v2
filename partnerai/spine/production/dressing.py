@@ -10,7 +10,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 from ...core.contracts import Emotion
 from ..build import read, write
-from . import accessories, restore
+from . import accessories, layers
 from .anatomy import arm_points
 from .painting import Mask
 
@@ -26,17 +26,7 @@ def region(person: Path, part: str) -> Mask:
         w, h = image.size
     config = read(person / "config.json")
     plan = config["assemble"]["plan"]
-    layers = restore.read_run(person / "layers/clean", (w, h))
-    owner = np.zeros((h, w), np.int32)
-    ids = {name: i for i, (name, _, _) in enumerate(plan, 1)}
-    for name, _, tag in plan:
-        if tag in layers:
-            owner[restore.whole(layers[tag], (w, h)) > restore.SOLID] = ids[name]
-
-    def visible(name: str) -> Mask:
-        seen: Mask = owner == ids.get(name, -1)
-        return seen
-
+    visible = layers.visible(person, (w, h), plan)
     if part == "accessories":
         head = config["seethrough"]["head_box"]
         return accessories.mask(head, visible("ear_r"), visible("ear_l"))
