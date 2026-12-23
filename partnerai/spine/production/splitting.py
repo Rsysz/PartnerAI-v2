@@ -65,9 +65,11 @@ def _over(
     if garment.part == "hand":
         shape = hands.SHAPES[garment.alias or ""]
         close, area = hands.scene(person, shape)
+        words = f"{words}, {shape.pose}"
 
         def paint(seed: int) -> bytes:
-            return png(hands.join(person, shape, artist.hand(close, area, words, seed)))
+            made = artist.hand(close, area, words, shape.avoid, seed, strength=shape.strength)
+            return png(hands.join(person, shape, made))
 
         return paint, None
     costume, settings = load(person).costume, read(person / "config.json")

@@ -17,8 +17,8 @@ from collections.abc import Callable, Iterable
 from itertools import pairwise
 from pathlib import Path
 
-from .book import BOOK, REACH, Gesture, Key, Point, Target
-from .fingers import fingers
+from .book import BOOK, PALMS, REACH, Gesture, Key, Point, Target
+from .fingers import FINGERS, fingers
 from .relief import AIM, has_face, height, pictures, relief
 from .weights import Document, Placed, _place
 
@@ -26,6 +26,9 @@ LATER = 0.045
 """Seconds from one finger to the next."""
 DRAWN = {"peace", "point", "thumb", "ok"}
 """Shapes that fingers cannot bend into. Without the picture there is no such gesture."""
+GLANCE = 0.2
+FLIP = 0.1
+"""Seconds. A shape shown for less than the first is left out, and turning takes twice this."""
 LONGEST = 0.16
 """Seconds. A tenth of it is about one picture on the screen."""
 SIDES = {"r": -1, "l": 1}  # Sign of an outward turn.
@@ -230,9 +233,17 @@ def _curl(
 ) -> None:
     """Bent fingers point toward the viewer and look shorter, and they move together. The little
     finger leads and the thumb comes last."""
-    names = sorted(name for name in places if name.startswith(f"finger_{side}"))
-    if not names:
-        return
+    for kind in FINGERS:
+        if names := sorted(name for name in places if name.startswith(f"{kind}_{side}")):
+            _bend(add, names, curve, places)
+
+
+def _bend(
+    add: Callable[[str, str, Curve], None],
+    names: list[str],
+    curve: Curve,
+    places: dict[str, Placed],
+) -> None:
     thumb, *others = names
     rows = [math.radians(places[name].degrees) for name in others]
     ahead = math.degrees(math.atan2(sum(map(math.sin, rows)), sum(map(math.cos, rows))))
@@ -265,7 +276,43 @@ def _shorten(
         add(forearm["name"], f"translate{axis}", Curve(points))
 
 
-def _other(hand: str, keys: list[tuple[float, str]]) -> dict[str, Document]:
+def _shown(gesture: Gesture, side: str, rest: str, drawn: set[str]) -> list[tuple[float, str]]:
+    """What the hand shows from when on: "" is the open palm, and `rest` is what hangs down."""
+
+    def facing(where: str | Target | None) -> str:
+        return "" if isinstance(where, str) and where in PALMS else rest
+
+    keys = gesture.get(f"hand_{side}") or gesture.get("hands") or [(0, None)]
+    # Halfway to the next place the hand is fastest, and there it turns.
+    turns = [(0.0, facing(keys[0][1]))]
+    turns += [(round((t + u) / 2, 3), facing(there)) for (t, _), (u, there) in pairwise(keys)]
+    made = [(-1.0, "")] + [
+        (t, shape if shape in drawn else "palm" if shape else "")
+        for t, shape in gesture.get(f"shape_{side}", [])
+    ]
+    shown: list[tuple[float, str]] = []
+    for time in sorted({t for t, _ in turns + made if t >= 0}):
+        own, asked = (next(v for t, v in reversed(some) if t <= time) for some in (turns, made))
+        now = "" if asked == "palm" else asked or own
+        if len(shown) > 1 and time - shown[-1][0] < GLANCE:  # nobody would see that one
+            time = shown.pop()[0]
+        if not shown or now != shown[-1][1]:
+            shown.append((time, now))
+    return shown
+
+
+def _flip(shown: list[tuple[float, str]], rest: str, end: float) -> Curve | None:
+    """From the palm to the back a hand turns around the forearm, so for a moment it is narrow."""
+    turns = [t for (_, a), (t, b) in pairwise(shown) if rest and (a == rest) != (b == rest)]
+    if not turns:
+        return None
+    keys: dict[float, float] = {0: 0, end: 0}
+    for t in turns:
+        keys |= {max(0, t - FLIP): 0, t: -0.75, min(end, t + FLIP): 0}
+    return Curve(keys.items())
+
+
+def _other(hand: str, keys: list[tuple[float, str]], first: int) -> dict[str, Document]:
     """Another picture over the hand, which cannot be seen meanwhile."""
     return {
         f"{hand}_shape": {
@@ -274,7 +321,7 @@ def _other(hand: str, keys: list[tuple[float, str]]) -> dict[str, Document]:
             ]
         },
         hand: {
-            "alpha": [{"value": 1, "curve": "stepped"}]
+            "alpha": [{"value": first, "curve": "stepped"}]
             + [{"time": time, "value": 0 if shape else 1, "curve": "stepped"}
                for time, shape in keys]
         },
@@ -311,6 +358,17 @@ def gestures(skeleton: Document, unit: float, book: dict[str, Gesture] = BOOK) -
             bones[name]["inherit"] = "noScale"
     places = dict(zip(bones, _place(skeleton["bones"]), strict=True))
     hands = next(some for some in skeleton["skins"] if some["name"] == "default")["attachments"]
+    # What each hand shows at rest: its back once that is painted, else the open palm.
+    rest = {
+        side: "back" if f"back_hand_{side}" in hands.get(f"hand_{side}_shape", {}) else ""
+        for side in SIDES
+    }
+    for slot in skeleton["slots"]:
+        for side in filter(rest.get, SIDES):
+            if slot["name"] == f"hand_{side}":
+                slot["color"] = "ffffff00"
+            elif slot["name"] == f"hand_{side}_shape":
+                slot["attachment"] = f"back_hand_{side}"
     clips = skeleton.setdefault("animations", {})
     made = []
     for name, gesture in book.items():
@@ -326,15 +384,25 @@ def gestures(skeleton: Document, unit: float, book: dict[str, Gesture] = BOOK) -
         if any(picture.split("_")[0] in DRAWN for picture in absent):
             continue
         tracks = score(gesture, bones, unit, places)
+        end = max(keys[-1][0] for keys in gesture.values())
+        shows = {}
+        for side in SIDES:
+            shapes = {
+                picture.split("_")[0]
+                for picture in hands.get(f"hand_{side}_shape", {})
+            }  # fmt: skip
+            shows[side] = _shown(gesture, side, rest[side], shapes)
+            if f"sleeve_{side}2" in bones and (turn := _flip(shows[side], rest[side], end)):
+                tracks.setdefault(f"sleeve_{side}2", {})["scaley"] = turn
         curves = {
             bone: {track: curve.json(track.startswith("scale")) for track, curve in some.items()}
             for bone, some in tracks.items()
         }
         clips[name] = {"bones": curves}
         for side in SIDES:
-            hand, keys = f"hand_{side}", gesture.get(f"shape_{side}")
-            if keys and not any(picture.endswith(hand) for picture in absent):
-                clips[name].setdefault("slots", {}).update(_other(hand, keys))
+            if len(shows[side]) > 1:
+                slots = _other(f"hand_{side}", shows[side][1:], int(not rest[side]))
+                clips[name].setdefault("slots", {}).update(slots)
         if "front" in gesture:
             clips[name]["drawOrder"] = _front(
                 gesture["front"], [slot["name"] for slot in skeleton["slots"]]

@@ -135,6 +135,8 @@ BOOK: dict[str, Gesture] = {
         "arms1": [(0, 0), (0.18, -4), (0.58, 52), (1.28, 48), (1.76, -3), (2, 0)],
         "arms2": [(0, 0), (0.24, -6), (0.66, 18), (1.3, 14), (1.82, -4), (2, 0)],
         "fingers": [(0, 0), (0.2, 0.2), (0.62, -0.35), (1.3, -0.25), (1.8, 0.1), (2, 0)],
+        "shape_r": [(0.3, "palm"), (1.55, "")],
+        "shape_l": [(0.34, "palm"), (1.6, "")],
         "head": [(0, 0), (0.56, -4.5), (1.3, -4), (2, 0)],
         "head_y": [(0, 0), (0.5, -0.12), (1.3, -0.08), (2, 0)],
         "brow": [(0, 0), (0.24, 0), (0.48, 0.005), (1.2, 0.004), (1.6, 0), (2, 0)],
@@ -573,8 +575,8 @@ REACH: dict[str, Target] = {
     "heart": ("chest", -0.004, 0.028, 0.98, "low"),
     "clap": ("chest", 0.006, 0.03, 0.98, "low"),
     "chin": ("mouth", 0.012, -0.03, 0.7, "low"),
-    "mouth": ("mouth", 0.012, -0.006, 0.7, "low"),
-    "cheek": ("mouth", 0.036, -0.006, 0.72, "low"),
+    "mouth": ("mouth", 0.012, -0.016, 0.7, "low"),
+    "cheek": ("mouth", 0.052, -0.02, 0.72, "low"),
     "crown": ("eye", 0.0, 0.085, 0.9, "high"),
     "sky": ("eye", 0.075, 0.2, 1.0, "high"),
     "side": ("hip", 0.076, -0.045, 0.94, "low"),
@@ -588,3 +590,5 @@ REACH: dict[str, Target] = {
     "aside": ("eye", 0.185, -0.06, 0.84, "high"),  # the forearm leans, so that a thumb points up
 }
 """Anchor, outward and upward reach in heights, apparent upper arm length and elbow position."""
+PALMS = {"crown", "sky", "cheer", "hail", "hurray", "wink", "beside", "aside"}
+"""There a hand shows its palm. On her body, on her face and at rest it shows its back."""

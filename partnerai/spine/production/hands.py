@@ -26,6 +26,14 @@ class Shape(NamedTuple):
     """Room above the wrist, of what an open hand needs. In more, a short one is painted twice."""
     lean: float = 0.0
     """Degrees that the forearm leans outward in the picture. A thumb up needs that to be known."""
+    pose: str = "raised hand"
+    avoid: str = "back of hand"
+    guide: str = ""
+    """A picture of her right hand to paint over, for what the model rarely paints by itself."""
+
+    @property
+    def strength(self) -> float:
+        return GUIDED if self.guide else 1.0
 
 
 SHAPES = {
@@ -39,14 +47,21 @@ SHAPES = {
                    high=0.72, lean=30),
     "ok": Shape("ok sign, circle made with thumb and index finger, three fingers extended, "
                 "palm facing viewer"),
+    "back": Shape("(back of hand:1.3), dorsal hand, fingernails, knuckles, relaxed hand, "
+                  "slender fingers", lean=170, pose="arm hanging down", avoid="palm",
+                  guide="back.png"),
 }  # fmt: skip
 """The gestures in `book.py` know these."""
+GUIDED = 0.55
+"""How much of the guide is painted anew. From 0.7 on the model turns the hand around."""
 CLOSE = 1024
 """Pixels of the picture, as SDXL knows best."""
 AROUND = 1.43
 """One side of the picture in forearms."""
 AHEAD = 0.32
 """From the wrist to the middle of the picture in forearms."""
+WHITE = 250
+"""Between the fingers. Light on the skin is a little darker."""
 Field = NDArray[np.float64]
 Mask = NDArray[np.uint8]
 
@@ -113,7 +128,7 @@ def view(person: Path) -> View:
 
 
 def scene(person: Path, shape: Shape) -> tuple[Image.Image, Image.Image]:
-    """The picture to paint into, and where."""
+    """The picture to paint into, and where. The guide stands upright on the same wrist."""
     seen = view(person)
     leaning = seen._replace(turn=seen.turn + shape.lean)
     with Image.open(person / "painting.png") as painting:
@@ -125,6 +140,10 @@ def scene(person: Path, shape: Shape) -> tuple[Image.Image, Image.Image]:
         return mask.rotate(shape.lean, Image.Resampling.BICUBIC)
 
     base.paste((255, 255, 255), mask=area(1))  # no fingertips above a fist
+    if shape.guide:
+        with Image.open(Path(__file__).parent / shape.guide) as image:
+            guide = image.convert("RGBA").rotate(shape.lean, Image.Resampling.BICUBIC)
+        base.paste(guide, mask=guide)
     return base, area(shape.high)
 
 
@@ -139,8 +158,9 @@ def _own(person: Path, seen: View) -> Field:
 
 
 def _solid(image: NDArray[np.uint8]) -> Mask:
-    """All that is not the white around it, without specks and small holes."""
-    dark = (image.min(2) < 236).astype(np.uint8)
+    """All that is not the white around it, without specks and pale places on the skin."""
+    least = image.min(2)
+    dark = (least < 236).astype(np.uint8)
     mask = np.asarray(cv2.morphologyEx(dark, cv2.MORPH_CLOSE, np.ones((5, 5), np.uint8)), np.uint8)
     count, label, stats, _ = cv2.connectedComponentsWithStats(mask)
     if count < 2:
@@ -148,7 +168,8 @@ def _solid(image: NDArray[np.uint8]) -> Mask:
     mask = (label == 1 + stats[1:, cv2.CC_STAT_AREA].argmax()).astype(np.uint8)
     count, label, stats, _ = cv2.connectedComponentsWithStats(1 - mask)
     for i in range(1, count):
-        if stats[i, cv2.CC_STAT_AREA] < 4000:
+        pale = stats[i, cv2.CC_STAT_AREA] < 4000 and least[label == i].mean() < WHITE
+        if pale or stats[i, cv2.CC_STAT_AREA] < 40:
             mask[label == i] = 1
     return np.asarray(cv2.erode(mask, np.ones((3, 3), np.uint8)), np.uint8) * 255
 

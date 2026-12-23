@@ -155,11 +155,20 @@ class Painter:
         with Image.open(io.BytesIO(self._canvas.render(flow))) as made:
             return made.convert("RGB").resize(crop.size, Image.Resampling.LANCZOS)
 
-    def hand(self, base: Image.Image, mask: Image.Image, words: str, seed: int) -> Image.Image:
+    def hand(
+        self,
+        base: Image.Image,
+        mask: Image.Image,
+        words: str,
+        avoid: str,
+        seed: int,
+        *,
+        strength: float,
+    ) -> Image.Image:
         """Without her body in the description, or the model paints all of her."""
         _adult(words)
-        texts = HAND.format(words), NOT_A_HAND
-        return self._portrait(base, mask, texts, seed, denoise=1.0, steps=24)
+        texts = HAND.format(words), f"{NOT_A_HAND}, {avoid}"
+        return self._portrait(base, mask, texts, seed, denoise=strength, steps=24)
 
     def garment(
         self, painting: Path, mask: Mask, part: str, costume: str, avoid: str, seed: int
@@ -185,14 +194,14 @@ class Painter:
 
 
 HAND = (
-    "masterpiece, best quality, amazing quality, close-up, hand focus, 1 hand, {}, raised hand, "
+    "masterpiece, best quality, amazing quality, close-up, hand focus, 1 hand, {}, "
     "wrist, bare hand, five fingers, anime illustration, detailed, soft shading, "
     "simple background, white background"
 )
 NOT_A_HAND = (
     "worst quality, low quality, bad hands, bad anatomy, extra digits, fewer digits, "
     "missing finger, extra hands, multiple hands, face, head, person, text, watermark, sleeve, "
-    "gloves, nail polish, jewelry, middle finger, back of hand, monochrome, sketch"
+    "gloves, nail polish, jewelry, middle finger, monochrome, sketch"
 )
 
 

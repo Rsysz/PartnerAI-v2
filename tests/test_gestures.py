@@ -213,3 +213,55 @@ def test_reach_shape_and_draw_order_on_one_arm() -> None:
         },
         {"time": 2},
     ]
+
+
+def test_the_back_of_the_hand_shows_unless_the_hand_is_raised() -> None:
+    shapes = {f"{name}_hand_r": {"width": 9, "height": 9} for name in ("back", "fist")}
+    rig: Document = {
+        "bones": [
+            {"name": "hip"},
+            {"name": "chest", "parent": "hip", "y": 25},
+            {"name": "eye_r", "parent": "chest", "x": -3, "y": 30},
+            {"name": "head_aim", "parent": "hip"},
+            {"name": "sleeve_r0", "parent": "hip", "x": -8, "y": 40, "rotation": -90},
+            {"name": "sleeve_r1", "parent": "sleeve_r0", "x": 20},
+            {"name": "sleeve_r2", "parent": "sleeve_r1", "x": 15, "length": 10},
+        ],
+        "skins": [{"name": "default", "attachments": {"hand_r_shape": shapes}}],
+        "slots": [{"name": "hand_r", "attachment": "hand_r"}, {"name": "hand_r_shape"}],
+    }
+    wave = [(0, None), (1, "hail"), (2, "hail"), (3, None)]
+    book: dict[str, Gesture] = {
+        "wave": {"hand_r": wave},
+        "touch": {"hand_r": [(0, None), (1, "heart"), (2, None)]},
+        # The open palm would show for a tenth of a second only, so it is left out.
+        "cheer": {"hand_r": wave, "shape_r": [(0.6, "fist"), (2.4, "")]},
+        "shrug": {"shape_r": [(1, "palm"), (2, "")], "head": [(0, 0), (3, 0)]},
+        # Not painted for her: the bent fingers of the open hand have to do.
+        "other": {"hand_r": wave, "shape_r": [(0.6, "claw"), (2.4, "")]},
+    }
+    assert gestures(rig, 100, book) == list(book)
+    assert rig["slots"][0]["color"] == "ffffff00"
+    assert rig["slots"][1]["attachment"] == "back_hand_r"
+    shown = {}
+    for name, clip in rig["animations"].items():
+        slots = clip.get("slots", {})
+        shown[name] = (
+            [(k["time"], k["name"]) for k in slots["hand_r_shape"]["attachment"]] if slots else []
+        )
+        alpha = [k["value"] for k in slots["hand_r"]["alpha"]] if slots else [0]
+        assert alpha == [0, *(int(not picture) for _, picture in shown[name])]
+    back, fist = "back_hand_r", "fist_hand_r"
+    assert shown == {
+        "wave": [(0.5, None), (2.5, back)],
+        "touch": [],
+        "cheer": [(0.5, fist), (2.4, back)],
+        "shrug": [(1, None), (2, back)],
+        "other": [(0.5, None), (2.5, back)],
+    }
+    # It is narrow at the moment when it turns, and nowhere else.
+    turn = rig["animations"]["wave"]["bones"]["sleeve_r2"]["scaley"]
+    assert [(k.get("time", 0), k["value"]) for k in turn] == [
+        (0, 1), (0.4, 1), (0.5, 0.25), (0.6, 1), (2.4, 1), (2.5, 0.25), (2.6, 1), (3, 1),
+    ]  # fmt: skip
+    assert "scaley" not in rig["animations"]["touch"]["bones"].get("sleeve_r2", {})

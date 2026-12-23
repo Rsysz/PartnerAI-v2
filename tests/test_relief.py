@@ -149,6 +149,7 @@ def test_the_hip_turns_back_without_a_corner() -> None:
     hip: Document = {"translatex": [{"time": t, "value": v} for t, v in corners]}
     skeleton: Document = {
         "bones": [{"name": "head_aim"}],
+        "slots": [],
         "skins": [{"name": "default", "attachments": {}}],
         "animations": {"sway": {"bones": {"hip": hip}}},
     }
