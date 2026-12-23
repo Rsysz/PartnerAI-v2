@@ -74,7 +74,9 @@ def broken(library: Library, version: str) -> str:
 @pytest.fixture(scope="module")
 def runs(request, folder, library):
     """Only those that somebody asks for."""
-    chosen = [i.callspec.params["name"] for i in request.session.items if hasattr(i, "callspec")]
+    chosen = [
+        i.callspec.params.get("name") for i in request.session.items if hasattr(i, "callspec")
+    ]
 
     def run(name):
         data = folder / name
