@@ -263,7 +263,7 @@ def _moles(face: NDArray[np.uint8]) -> Mask:
     found = np.zeros(grey.shape, np.bool_)
     for i in range(1, count):
         *_, w, h, area = stats[i]
-        if max(w, h) > 7 or area < 5 or max(w, h) >= 2 * min(w, h):
+        if max(w, h) > 7 or area < 3 or max(w, h) >= 2 * min(w, h):
             continue
         dot = (label == i).astype(np.uint8)
         around = (cv2.dilate(dot, _disc(13)) - cv2.dilate(dot, _disc(7))) > 0
