@@ -79,6 +79,9 @@ OUTFITS = {
 }
 ON_THE_HEAD = ("accessories", "antlers")
 SAMPLING = {"temperature": 0.75, "top_p": 0.92, "top_k": 50, "min_p": 0.05, "repeat_penalty": 1.05}
+TO_THE_LETTER = {**SAMPLING, "repeat_penalty": 1.0}
+"""What keeps her from repeating herself also kept her from repeating a number: in 5 of 24 answers
+346.7 GB became 304.7 or 356.7. Without it none was wrong."""
 # A small model takes the appointments and places in these examples for real ones (v1).
 FACTUAL = ("早安", "秘書", "查不到", "換裝", "騎車", "和好", "他累了", "晚安")
 STATES: dict[State, str] = {
@@ -121,6 +124,14 @@ NOTHING_FOUND = (
     "都沒有就老實說想不起來，叫他講清楚，不要順著說記得，也不要編細節。"
 )
 KINDS = ("要求", "問行程", "問電腦現況", "其他問題", "分享或抱怨")
+ASKING = r"(?:請|那|來|欸|妳|你|幫我)*"
+SOFTLY = r"(?:一下|給我看|好不好|好嗎|吧|啦|嘛|喔|哦|啊)*"
+TAKE_OFF = (
+    r"拿掉|脫掉|脫下|脫|摘掉|摘下|收掉",
+    r"拿掉|拿下來?|脫掉|脫下來?|摘掉|摘下來?|收掉|收起來|不要[穿戴]了?|別[穿戴]了?",
+)
+PUT_ON = r"換上|穿上|戴上|換|穿|戴", r"換上|穿上|戴上|穿起來|戴起來"
+"""Before and after the name of the piece."""
 ABOUT_CLOTHES = ("要她換", "稱讚或發問", "講他自己", "其他")
 
 
@@ -210,8 +221,10 @@ class Dialogue:
         return found if found in names else None
 
     async def dress(self, text: str, outfits: Sequence[str]) -> OutfitChange | None:
-        """Also a question of its own: 45 of 46 right. As a field of the reply the model left it
-        empty every time, for all 65 requests."""
+        """Also a question of its own. As a field of the reply the model left it empty every time,
+        for all 65 requests."""
+        if order := _order(text, outfits):
+            return order
         changes = {
             _verb(name, on) + _piece(name): OutfitChange(name=name, on=on)
             for name in outfits
@@ -279,9 +292,10 @@ class Dialogue:
                 show(draft)
 
         ability = VISION if talk.image is not None else CHAT
+        manner = TO_THE_LETTER if talk.deed else {**SAMPLING, **DRY}
         async with self._models.use(ability, talk.priority) as lease:
             answer = await lease.engine.write(
-                messages, schema=schema, on_text=grow, max_tokens=500, **SAMPLING, **DRY
+                messages, schema=schema, on_text=grow, max_tokens=500, **manner
             )
         draft = self._draft(answer)
         if draft is None:
@@ -505,6 +519,21 @@ def _reply_schema(talk: Talk) -> dict[str, Any]:
 
 def _piece(name: str) -> str:
     return OUTFITS.get(name, name)
+
+
+def _order(text: str, outfits: Sequence[str]) -> OutfitChange | None:
+    """A bare order like 「鹿角拿掉」. The model took one in three of these for something that he
+    says about himself."""
+    said = re.sub(r"[\s，。！!～~]", "", text)
+    for name in sorted(outfits, key=lambda name: -len(_piece(name))):
+        piece = re.escape(_piece(name))
+        for on, before, after in ((False, *TAKE_OFF), (True, *PUT_ON)):
+            if re.fullmatch(
+                rf"{ASKING}(?:(?:先|把)*{piece}(?:先|都)?(?:{after})|先?(?:{before}){piece}){SOFTLY}",
+                said,
+            ):
+                return OutfitChange(name=name, on=on)
+    return None
 
 
 def _verb(name: str, on: bool) -> str:
