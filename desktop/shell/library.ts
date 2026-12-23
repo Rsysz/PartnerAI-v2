@@ -5,7 +5,7 @@ import {join} from 'node:path';
 import type {Bundle} from '../bridge';
 
 const VERSION = /^[0-9a-f]{64}$/;
-const SETTLE = 300;
+const WRITTEN_AFTER_MS = 300;
 
 export async function published(library: string): Promise<string[]> {
   let pointer: {version?: unknown; previous?: unknown};
@@ -45,13 +45,13 @@ export async function read(library: string, version: string): Promise<Bundle> {
   };
 }
 
-export async function follow(library: string, changed: () => void): Promise<() => void> {
+export async function callAfterEachSwitch(library: string, changed: () => void): Promise<() => void> {
   await mkdir(library, {recursive: true});
   let timer: NodeJS.Timeout | undefined;
   const watcher = watch(library, (_event, name) => {
     if (name !== 'current.json') return;
     clearTimeout(timer);
-    timer = setTimeout(changed, SETTLE);
+    timer = setTimeout(changed, WRITTEN_AFTER_MS);
   });
   return () => {
     clearTimeout(timer);

@@ -5,7 +5,7 @@ import {app, globalShortcut, ipcMain, Menu, nativeImage, screen, Tray} from 'ele
 import type {FromChat, FromPet} from './bridge';
 import {Desk} from './desk';
 import {Eye} from './shell/eye';
-import {follow, published, read} from './shell/library';
+import {callAfterEachSwitch, published, read} from './shell/library';
 import {menu, type Shell} from './shell/menu';
 import {permissions} from './shell/permissions';
 import {python} from './shell/python';
@@ -111,7 +111,7 @@ async function start(): Promise<void> {
   desk.start();
   await pet.load();
   if (process.argv.includes(CHAT)) openChat();
-  const stop = await follow(LIBRARY, () => desk.published());
+  const stop = await callAfterEachSwitch(LIBRARY, () => desk.published());
   app.on('will-quit', stop);
 }
 

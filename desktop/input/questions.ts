@@ -8,13 +8,13 @@ export interface Question {
   no: string;
 }
 
-const WORDS: Record<string, Pick<Question, 'title' | 'yes' | 'no'>> = {
+const WORDS_FOR_AN_ACTION: Record<string, Pick<Question, 'title' | 'yes' | 'no'>> = {
   'memory.share': {title: '這件事可以告訴 MUSE 嗎？', yes: '可以', no: '只留在這台電腦'},
 };
-const OTHERS = {title: '可以做這件事嗎？', yes: '可以', no: '不要'};
+const WORDS_FOR_THE_REST = {title: '可以做這件事嗎？', yes: '可以', no: '不要'};
 
 function shown(request: ApprovalRequest): Question {
-  const words = WORDS[request.action] ?? OTHERS;
+  const words = WORDS_FOR_AN_ACTION[request.action] ?? WORDS_FOR_THE_REST;
   const from = request.asked_by === 'muse' ? 'MUSE 那邊想請我做一件事。' : '';
   return {...words, id: request.approval_id, title: from + words.title, text: request.target};
 }

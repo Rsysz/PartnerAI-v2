@@ -5,7 +5,7 @@ import {JPEG, pictures} from './picture';
 
 declare const partner: Partner<ToChat, FromChat>;
 
-const GAP = 30 * 60_000;
+const SHOW_TIME_AFTER_PAUSE_MS = 30 * 60_000;
 
 const find = <E extends HTMLElement>(selector: string) => document.querySelector<E>(selector)!;
 const log = find('#log'), status = find('#status'), stop = find('#stop');
@@ -15,7 +15,7 @@ const preview = find('#preview'), thumbnail = find<HTMLImageElement>('#preview i
 const problem = find('#problem');
 
 const rows = new Map<string, HTMLElement>();
-let latest = 0;
+let lastShownAt = 0;
 let image: string | null = null;
 let reading: Promise<string | null> | null = null;
 
@@ -24,8 +24,8 @@ function show(line: Line): void {
   let row = rows.get(line.id);
   const follow = low || (!row && line.who === 'me');
   if (!row) {
-    if (line.at - latest > GAP) log.append(stamp(line.at));
-    latest = line.at;
+    if (line.at - lastShownAt > SHOW_TIME_AFTER_PAUSE_MS) log.append(timeStamp(line.at));
+    lastShownAt = line.at;
     row = document.createElement('p');
     row.className = line.who;
     rows.set(line.id, row);
@@ -43,32 +43,32 @@ function show(line: Line): void {
   if (follow) log.scrollTop = log.scrollHeight;
 }
 
-function stamp(at: number): HTMLElement {
+function timeStamp(at: number): HTMLElement {
   const time = document.createElement('time');
   const day = {month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false} as const;
   time.textContent = new Date(at).toLocaleString('zh-TW', day);
   return time;
 }
 
-function fit(): void {
+function growWithText(): void {
   text.style.height = 'auto';
   text.style.height = `${text.scrollHeight}px`;
 }
 
-function clear(): void {
+function clearPicture(): void {
   image = reading = null;
   preview.hidden = true;
   thumbnail.removeAttribute('src');
   problem.textContent = '';
 }
 
-function remove(): void {
+function removePicture(): void {
   if (image) partner.send({type: 'preview', image: null});
-  clear();
+  clearPicture();
 }
 
 pictures(find('#choose'), async (next) => {
-  remove();
+  removePicture();
   text.focus();
   reading = next;
   const ready = await next;
@@ -84,10 +84,10 @@ pictures(find('#choose'), async (next) => {
   partner.send({type: 'preview', image});
 });
 find('#remove').addEventListener('click', () => {
-  remove();
+  removePicture();
   text.focus();
 });
-addEventListener('pagehide', remove);
+addEventListener('pagehide', removePicture);
 
 async function send(): Promise<void> {
   if (reading) {
@@ -96,9 +96,9 @@ async function send(): Promise<void> {
   }
   if (!text.value.trim() && !image) return;
   partner.send({type: 'say', text: text.value, image});
-  clear();
+  clearPicture();
   text.value = '';
-  fit();
+  growWithText();
 }
 
 partner.listen((message) => {
@@ -106,10 +106,10 @@ partner.listen((message) => {
     case 'lines':
       log.replaceChildren();
       rows.clear();
-      latest = 0;
+      lastShownAt = 0;
       return message.lines.forEach(show);
     case 'line':
-      if (image && message.line.image === image) clear();
+      if (image && message.line.image === image) clearPicture();
       return show(message.line);
     case 'status':
       status.textContent = message.text;
@@ -118,7 +118,7 @@ partner.listen((message) => {
   }
 });
 
-text.addEventListener('input', fit);
+text.addEventListener('input', growWithText);
 text.addEventListener('keydown', (event) => {
   if (event.key !== 'Enter' || event.shiftKey || event.isComposing) return;
   event.preventDefault();

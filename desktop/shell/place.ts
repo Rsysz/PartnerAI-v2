@@ -1,4 +1,4 @@
-import {PACE, START} from '../character/motion';
+import {HEIGHTS_PER_S, START_OR_STOP_S} from '../character/motion';
 
 export interface Spot {
   x: number;
@@ -15,8 +15,8 @@ export interface Size {
   height: number;
 }
 
-export const MARGIN = 50;
-export const LEAP = 0.7;
+export const SCREEN_MARGIN = 50;
+export const LEAP_S = 0.7;
 
 export const boundsAt = (foot: Spot, size: Size): Area => ({
   x: Math.round(foot.x - size.width / 2),
@@ -28,12 +28,12 @@ export const boundsAt = (foot: Spot, size: Size): Area => ({
 export function onScreen(spot: Spot, area: Area, size: Size): Spot {
   const top = area.y + Math.min(size.height, area.height);
   return {
-    x: clamp(spot.x, area.x + MARGIN, area.x + area.width - MARGIN),
+    x: clamp(spot.x, area.x + SCREEN_MARGIN, area.x + area.width - SCREEN_MARGIN),
     y: clamp(spot.y, top, area.y + area.height),
   };
 }
 
-export function perch(box: Area, area: Area, tall: number) {
+export function standableEdge(box: Area, area: Area, tall: number) {
   const {y} = box;
   if (y < area.y + tall + 90 || y > area.y + area.height - 80) return null;
   const left = Math.max(box.x, area.x) + 60;
@@ -41,7 +41,7 @@ export function perch(box: Area, area: Area, tall: number) {
   return right - left >= 80 ? {left, right, y} : null;
 }
 
-export function aside(rest: Spot, area: Area, areas: readonly Area[]): Spot | null {
+export function halfBehindNearestEdge(rest: Spot, area: Area, areas: readonly Area[]): Spot | null {
   const edges = [area.x, area.x + area.width].filter((edge) => !areas.some((other) => {
     const beside = Math.min(Math.abs(other.x - edge), Math.abs(other.x + other.width - edge)) < 2;
     const level = other.y < area.y + area.height && other.y + other.height > area.y;
@@ -52,7 +52,7 @@ export function aside(rest: Spot, area: Area, areas: readonly Area[]): Spot | nu
   return nearest === undefined ? null : {x: nearest, y: rest.y};
 }
 
-export function leaping(from: Spot, to: Spot, part: number): Spot {
+export function pointOfLeap(from: Spot, to: Spot, part: number): Spot {
   const high = 40 + Math.abs(to.y - from.y) * 0.15;
   return {
     x: from.x + (to.x - from.x) * part,
@@ -60,23 +60,24 @@ export function leaping(from: Spot, to: Spot, part: number): Spot {
   };
 }
 
-export function walking(from: number, to: number, tall: number, milliseconds: number) {
-  const speed = PACE * tall;
+export function pointOfWalk(from: number, to: number, tall: number, milliseconds: number) {
+  const speed = HEIGHTS_PER_S * tall;
   const seconds = Math.abs(to - from) / speed;
-  const rise = Math.min(START, Math.sqrt(seconds * START));
+  const rise = Math.min(START_OR_STOP_S, Math.sqrt(seconds * START_OR_STOP_S));
   const stop = Math.max(rise, seconds);
   const time = milliseconds / 1000, left = stop + rise - time;
   const way = Math.sign(to - from);
-  const ramp = (t: number) => way * speed * t * t / (2 * START);
+  const ramp = (t: number) => way * speed * t * t / (2 * START_OR_STOP_S);
   if (left <= 0) return {x: to, stopping: true};
   if (time >= stop) return {x: to - ramp(left), stopping: true};
   const distance = time < rise ? ramp(time) : way * speed * (time - rise / 2);
   return {x: from + distance, stopping: false};
 }
 
-export function halting(from: number, to: number, tall: number, milliseconds: number): number {
+export function goalWhenStopping(from: number, to: number, tall: number, milliseconds: number): number {
   const time = milliseconds / 1000, way = to - from;
-  return from + Math.sign(way) * Math.min(Math.abs(way), PACE * tall * time * Math.min(1, time / START));
+  const slowed = HEIGHTS_PER_S * tall * time * Math.min(1, time / START_OR_STOP_S);
+  return from + Math.sign(way) * Math.min(Math.abs(way), slowed);
 }
 
 export const clamp = (value: number, low: number, high: number) =>

@@ -12,16 +12,16 @@ import {Outfits} from './outfits';
 const EMOTIONS: readonly CharacterCue['emotion'][] = [
   'calm', 'happy', 'smug', 'shy', 'angry', 'surprised', 'tired', 'jealous', 'miss', 'horny',
 ];
-const IDLE = ['idle', 'sway'];
-const GESTURE = 2;
+const ALWAYS_RUNNING = ['idle', 'sway'];
+const GESTURE_TRACK = 2;
 const ALIVE = {name: 'alive', track: 3};
-const FADE = 0.12;
-const BLEND = 0.15;
-const WIDEST = 0.9;
+const FADE_OUT_S = 0.12;
+const BLEND_BETWEEN_GESTURES_S = 0.15;
+const MOUTH_STRETCH = 0.9;
 const MARGIN = 1.04;
-const TRY = 0.1;
-const LONGEST = 20;
-const HOLD = 0.09;
+const MEASURE_EVERY_S = 0.1;
+const GIVE_UP_AFTER_S = 20;
+const MOUTH_POSITION_S = 0.09;
 
 export interface Frame {
   center: number;
@@ -33,7 +33,7 @@ export interface Frame {
   rise: number;
 }
 
-type Made = Partial<Pick<Bundle, 'sets' | 'bust' | 'gestures'>>;
+type MadeForTheSkeleton = Partial<Pick<Bundle, 'sets' | 'bust' | 'gestures'>>;
 
 export class Rig implements Player {
   readonly frame: Frame;
@@ -44,21 +44,21 @@ export class Rig implements Player {
   private readonly outfits: Outfits<Attachment>;
   private readonly mouth;
   private readonly lips;
-  private readonly added: ReadonlySet<string>;
+  private readonly additiveGestures: ReadonlySet<string>;
   private open = 0;
   private shown = 0;
   private held = 0;
 
   constructor(
     private readonly data: SkeletonData,
-    {sets = {}, bust = 1, gestures = [], frame}: Made & {frame?: Frame} = {},
+    {sets = {}, bust = 1, gestures = [], frame}: MadeForTheSkeleton & {frame?: Frame} = {},
   ) {
     this.skeleton = new Skeleton(data);
     this.state = new AnimationState(new AnimationStateData(data));
-    this.idle(this.state);
-    this.frame = frame ?? this.measure();
-    this.added = new Set(gestures);
-    const alive = this.added.has(ALIVE.name);
+    this.startIdling(this.state);
+    this.frame = frame ?? this.outlineWhileIdling();
+    this.additiveGestures = new Set(gestures);
+    const alive = this.additiveGestures.has(ALIVE.name);
     if (alive) this.state.setAnimation(ALIVE.track, ALIVE.name, true).additive = true;
     this.motion = new Motion(this.skeleton, this.frame.figure, bust, alive);
     this.outfits = new Outfits(this.skeleton, sets);
@@ -66,7 +66,7 @@ export class Rig implements Player {
     const aim = this.skeleton.findBone('mouth_aim');
     this.lips = aim && new Mouth(aim);
     const parts = data.constraints.flatMap((it) => (it instanceof SliderData ? [it.animation.name] : []));
-    const inner = new Set([...IDLE, ALIVE.name, ...parts]);
+    const inner = new Set([...ALWAYS_RUNNING, ALIVE.name, ...parts]);
     const own = data.animations.map((animation) => animation.name).filter((name) => !inner.has(name));
     const drawn = Object.keys(GESTURES).filter((name) => this.motion.can(name));
     const names = Object.keys(sets);
@@ -76,7 +76,7 @@ export class Rig implements Player {
       emotions: names.filter(isFace),
       outfits: names.filter((name) => !isFace(name)),
     };
-    if (!frame) Object.assign(this.frame, this.farthest({sets, bust, gestures}));
+    if (!frame) Object.assign(this.frame, this.farthestOfAllGestures({sets, bust, gestures}));
   }
 
   get worn(): readonly string[] {
@@ -84,7 +84,7 @@ export class Rig implements Player {
   }
 
   get playing(): string | null {
-    return this.state.tracks[GESTURE]?.animation?.name.replace('<empty>', '') || this.motion.playing;
+    return this.state.tracks[GESTURE_TRACK]?.animation?.name.replace('<empty>', '') || this.motion.playing;
   }
 
   busy(): boolean {
@@ -95,15 +95,15 @@ export class Rig implements Player {
     if (!this.abilities.animations.includes(name)) return false;
     this.stop();
     if (!this.data.findAnimation(name)) return this.motion.play(name);
-    const entry = this.state.setAnimation(GESTURE, name, false);
-    if (this.added.has(name)) [entry.additive, entry.mixDuration] = [true, BLEND];
-    this.state.addEmptyAnimation(GESTURE, FADE, 0);
+    const entry = this.state.setAnimation(GESTURE_TRACK, name, false);
+    if (this.additiveGestures.has(name)) [entry.additive, entry.mixDuration] = [true, BLEND_BETWEEN_GESTURES_S];
+    this.state.addEmptyAnimation(GESTURE_TRACK, FADE_OUT_S, 0);
     return true;
   }
 
   stop(): void {
     this.motion.stop();
-    if (this.state.tracks[GESTURE]) this.state.setEmptyAnimation(GESTURE, FADE);
+    if (this.state.tracks[GESTURE_TRACK]) this.state.setEmptyAnimation(GESTURE_TRACK, FADE_OUT_S);
   }
 
   walk(way: -1 | 0 | 1): void {
@@ -112,7 +112,7 @@ export class Rig implements Player {
 
   face(emotion: string, atOnce = false): void {
     const swap = () => this.outfits.show(emotion);
-    if (atOnce || (this.outfits.shows(emotion) && !this.motion.closing)) swap();
+    if (atOnce || (this.outfits.shows(emotion) && !this.motion.lidsStillClosing)) swap();
     else this.motion.blink(swap);
   }
 
@@ -124,7 +124,7 @@ export class Rig implements Player {
   speak(open: number): void {
     if (this.lips) return this.lips.speak(open);
     const level = open <= 0 ? 0 : (1 + Math.min(2, Math.floor(open * 3))) / 3;
-    if (level === this.open || this.held < HOLD) return;
+    if (level === this.open || this.held < MOUTH_POSITION_S) return;
     this.open = level;
     this.held = 0;
   }
@@ -132,32 +132,32 @@ export class Rig implements Player {
   update(delta: number): void {
     const {skeleton} = this;
     this.held += delta;
-    this.motion.takeBack();
+    this.motion.takeBackOffsets();
     this.state.update(delta);
     this.state.apply(skeleton);
-    this.motion.add(delta);
+    this.motion.addOffsets(delta);
     if (this.lips) this.lips.update(delta);
     else if (this.mouth) {
       this.shown += (this.open - this.shown) * Math.min(1, delta * 30);
-      this.mouth.pose.scaleY = this.mouth.data.setupPose.scaleY * (1 + WIDEST * this.shown);
+      this.mouth.pose.scaleY = this.mouth.data.setupPose.scaleY * (1 + MOUTH_STRETCH * this.shown);
     }
     skeleton.update(delta);
     skeleton.updateWorldTransform(Physics.update);
   }
 
-  private idle(state: AnimationState): void {
-    IDLE.forEach((name, track) => {
+  private startIdling(state: AnimationState): void {
+    ALWAYS_RUNNING.forEach((name, track) => {
       if (this.data.findAnimation(name)) state.setAnimation(track, name, true);
     });
   }
 
-  private measure(): Frame {
+  private outlineWhileIdling(): Frame {
     const {skeleton, data} = this;
-    const longest = Math.max(...IDLE.map((name) => data.findAnimation(name)?.duration ?? 0)) || 1;
+    const longest = Math.max(...ALWAYS_RUNNING.map((name) => data.findAnimation(name)?.duration ?? 0)) || 1;
     let [left, bottom, right, top] = [Infinity, Infinity, -Infinity, -Infinity];
     for (let i = 0; i < 12; i++) {
       const state = new AnimationState(new AnimationStateData(data));
-      this.idle(state);
+      this.startIdling(state);
       state.update((longest * i) / 12);
       skeleton.setupPose();
       state.apply(skeleton);
@@ -180,7 +180,7 @@ export class Rig implements Player {
     };
   }
 
-  private farthest(made: Made): Pick<Frame, 'reach' | 'rise'> {
+  private farthestOfAllGestures(made: MadeForTheSkeleton): Pick<Frame, 'reach' | 'rise'> {
     const {frame, data} = this;
     const double = new Rig(data, {...made, frame});
     let [reach, rise] = [frame.width / 2, frame.height];
@@ -188,8 +188,8 @@ export class Rig implements Player {
       if (piece) double.wear(piece, true);
       for (const name of double.abilities.animations) {
         double.play(name);
-        for (let time = 0; double.busy() && time < LONGEST; time += TRY) {
-          double.update(TRY);
+        for (let time = 0; double.busy() && time < GIVE_UP_AFTER_S; time += MEASURE_EVERY_S) {
+          double.update(MEASURE_EVERY_S);
           const {x, y, width, height} = double.skeleton.getBoundsRect();
           reach = Math.max(reach, (frame.center - x) * MARGIN, (x + width - frame.center) * MARGIN);
           rise = Math.max(rise, (y + height - frame.bottom) * MARGIN);

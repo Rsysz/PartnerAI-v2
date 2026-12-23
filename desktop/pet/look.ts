@@ -1,12 +1,12 @@
-const LONGEST = 1600;
-const QUALITY = 0.85;
+const LONGEST_SIDE = 1600;
+const JPEG_QUALITY = 0.85;
 
 export async function look(media: string): Promise<string | null> {
   const only = {
     chromeMediaSource: 'desktop',
     chromeMediaSourceId: media,
-    maxWidth: LONGEST,
-    maxHeight: LONGEST,
+    maxWidth: LONGEST_SIDE,
+    maxHeight: LONGEST_SIDE,
     maxFrameRate: 5,
   };
   let stream: MediaStream;
@@ -26,7 +26,7 @@ export async function look(media: string): Promise<string | null> {
     canvas.width = video.videoWidth;
     canvas.height = video.videoHeight;
     canvas.getContext('2d')!.drawImage(video, 0, 0);
-    return canvas.toDataURL('image/jpeg', QUALITY).split(',')[1]!;
+    return canvas.toDataURL('image/jpeg', JPEG_QUALITY).split(',')[1]!;
   } finally {
     for (const track of stream.getTracks()) track.stop();
   }

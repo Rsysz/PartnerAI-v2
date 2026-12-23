@@ -3,7 +3,7 @@ import {existsSync, openSync} from 'node:fs';
 import {join} from 'node:path';
 import {createInterface} from 'node:readline';
 import {format, parse} from '../input/protocol';
-import {BROKEN_SETTINGS, type Host} from './supervisor';
+import {EXIT_BROKEN_SETTINGS, type Host} from './supervisor';
 
 const MISSING = '找不到 Python 環境。請在 PartnerAI-v2 執行 uv sync --locked，再跟我說一句話';
 
@@ -20,7 +20,7 @@ export function python(root: string, data: string, log: (text: string) => void):
       if (!existsSync(program)) {
         setImmediate(() => {
           on.message({schema_version: 1, type: 'Notice', level: 'problem', text: MISSING});
-          on.exit(BROKEN_SETTINGS);
+          on.exit(EXIT_BROKEN_SETTINGS);
         });
         return {write() {}, hangUp() {}, kill() {}};
       }

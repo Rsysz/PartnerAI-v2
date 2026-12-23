@@ -1,13 +1,14 @@
 import {BrowserWindow, screen, type WebContents} from 'electron';
 import type {FromPet, ToChat, ToPet} from '../bridge';
 import {
-  aside, boundsAt, halting, LEAP, leaping, onScreen, walking, type Area, type Size, type Spot,
+  boundsAt, goalWhenStopping, halfBehindNearestEdge, LEAP_S, onScreen, pointOfLeap, pointOfWalk,
+  type Area, type Size, type Spot,
 } from './place';
 import type {Store} from './store';
 import {Wander, type Attention} from './wander';
 
-const FRAME = 16;
-const TALL = 480;
+const FRAME_MS = 16;
+const HEIGHT_AT_ZOOM_1 = 480;
 
 function options(folder: string) {
   return {
@@ -19,7 +20,7 @@ function options(folder: string) {
   };
 }
 
-function closed(contents: WebContents, log: (text: string) => void): void {
+function keepToItsOwnPage(contents: WebContents, log: (text: string) => void): void {
   contents.setWindowOpenHandler(() => ({action: 'deny'}));
   contents.on('will-navigate', (event) => event.preventDefault());
   contents.on('console-message', ({level, message}) => {
@@ -30,11 +31,11 @@ function closed(contents: WebContents, log: (text: string) => void): void {
 export class PetWindow {
   readonly window: BrowserWindow;
   private size: Size = {width: 300, height: 330};
-  private tall = TALL;
-  private away: Spot | null = null;
+  private tall = HEIGHT_AT_ZOOM_1;
+  private temporaryPlace: Spot | null = null;
   private leap: {timer: NodeJS.Timeout; to: Spot} | null = null;
-  private step: {slow(): void; stop(): void} | null = null;
-  private grip: Spot | null = null;
+  private running: {slow(): void; stop(): void} | null = null;
+  private heldAt: Spot | null = null;
   private touching = false;
   private focus = false;
   private attention: Attention = {busy: false, microphone: false, question: false};
@@ -64,25 +65,25 @@ export class PetWindow {
       title: 'PartnerAI',
       webPreferences: options(folder),
     });
-    closed(this.window.webContents, log);
+    keepToItsOwnPage(this.window.webContents, log);
     this.window.setAlwaysOnTop(saved.onTop, 'screen-saver');
     this.window.webContents.on('render-process-gone', (_event, {reason}) => {
       log(`the character window stopped: ${reason}`);
       if (reason !== 'clean-exit') this.window.reload();
     });
-    this.window.on('show', () => this.decide());
+    this.window.on('show', () => this.decideNextMove());
     this.window.on('hide', () => {
       this.stopLeap(true);
-      this.decide();
+      this.decideNextMove();
     });
-    const settle = () => this.settle();
-    screen.on('display-removed', settle);
-    screen.on('display-metrics-changed', settle);
+    const stayHere = () => this.settle();
+    screen.on('display-removed', stayHere);
+    screen.on('display-metrics-changed', stayHere);
     this.window.on('closed', () => {
-      screen.off('display-removed', settle);
-      screen.off('display-metrics-changed', settle);
+      screen.off('display-removed', stayHere);
+      screen.off('display-metrics-changed', stayHere);
       this.stopTimer();
-      this.step?.stop();
+      this.running?.stop();
       this.stopLeap();
     });
   }
@@ -102,19 +103,19 @@ export class PetWindow {
     const {saved} = this.store;
     switch (message.type) {
       case 'loaded':
-        this.tall = message.abilities.version === 'built-in' ? 240 : TALL;
-        return this.step?.stop();
+        this.tall = message.abilities.version === 'built-in' ? 240 : HEIGHT_AT_ZOOM_1;
+        return this.running?.stop();
       case 'size':
         this.size = {width: message.width, height: message.height};
-        if (this.away || this.leap || this.step) this.place();
-        else this.stand(saved.foot!);
+        if (this.temporaryPlace || this.leap || this.running) this.place();
+        else this.makeHome(saved.foot!);
         return;
       case 'zoom':
         saved.zoom = message.zoom;
         return this.store.save();
       case 'through':
         this.touching = !message.on;
-        this.decide();
+        this.decideNextMove();
         return this.window.setIgnoreMouseEvents(message.on, {forward: true});
       case 'drag':
         return this.drag(message.phase);
@@ -137,45 +138,45 @@ export class PetWindow {
   wander(attention: Attention, front?: Area | null): void {
     this.attention = attention;
     if (front !== undefined) this.front = front;
-    this.decide();
+    this.decideNextMove();
   }
 
   aside(on: boolean): void {
     if (this.window.isDestroyed()) return;
     this.focus = on;
-    if (this.grip) return;
+    if (this.heldAt) return;
     if (!on) {
-      if (this.away || this.leap) this.jump(this.store.saved.foot!);
+      if (this.temporaryPlace || this.leap) this.jump(this.store.saved.foot!);
       return;
     }
-    this.decide();
+    this.decideNextMove();
     const rest = this.foot;
-    const spot = aside(rest, this.area(rest), screen.getAllDisplays().map((d) => d.workArea));
+    const spot = halfBehindNearestEdge(rest, this.area(rest), screen.getAllDisplays().map((d) => d.workArea));
     if (spot) this.jump(spot);
-    else if (this.away || this.leap) this.jump(this.store.saved.foot!);
+    else if (this.temporaryPlace || this.leap) this.jump(this.store.saved.foot!);
   }
 
   private get foot(): Spot {
-    return this.away ?? this.store.saved.foot!;
+    return this.temporaryPlace ?? this.store.saved.foot!;
   }
 
-  private decide(): void {
+  private decideNextMove(): void {
     if (this.window.isDestroyed()) return;
     const {wander: enabled, foot, zoom} = this.store.saved;
     const hidden = !this.window.isVisible();
-    if (hidden || (!enabled && !this.away)) this.stopTimer();
-    else this.timer ??= setInterval(() => this.decide(), 250);
+    if (hidden || (!enabled && !this.temporaryPlace)) this.stopTimer();
+    else this.timer ??= setInterval(() => this.decideNextMove(), 250);
 
     const move = this.plans.next(performance.now(), {
       ...this.attention, enabled, hidden, home: foot!, foot: this.foot,
       front: this.front, area: this.area(this.foot), tall: this.tall * zoom,
-      focus: this.focus, touching: this.touching, dragging: !!this.grip,
-      walking: !!this.step, leaping: !!this.leap,
+      focus: this.focus, touching: this.touching, dragging: !!this.heldAt,
+      walking: !!this.running, leaping: !!this.leap,
     });
     switch (move?.type) {
       case 'walk': return this.walk(move.to);
       case 'leap': return this.jump(move.to);
-      case 'stop': return this.step?.slow();
+      case 'stop': return this.running?.slow();
     }
   }
 
@@ -196,24 +197,24 @@ export class PetWindow {
 
   private move(spot: Spot): void {
     const home = this.store.saved.foot!;
-    this.away = spot.x === home.x && spot.y === home.y ? null : spot;
+    this.temporaryPlace = spot.x === home.x && spot.y === home.y ? null : spot;
     this.place();
   }
 
-  private stand(spot: Spot): void {
+  private makeHome(spot: Spot): void {
     this.store.saved.foot = onScreen(spot, this.area(spot), this.size);
     this.store.save();
     this.place();
   }
 
   private settle(): void {
-    this.step?.stop();
+    this.running?.stop();
     this.stopLeap();
     this.plans = new Wander(performance.now(), Math.random);
     const spot = this.foot;
-    this.grip = this.away = null;
-    this.stand(spot);
-    this.decide();
+    this.heldAt = this.temporaryPlace = null;
+    this.makeHome(spot);
+    this.decideNextMove();
   }
 
   private walk(to: Spot): void {
@@ -226,35 +227,35 @@ export class PetWindow {
     };
     this.send({type: 'walk', way: to.x < from.x ? -1 : 1});
     const timer = setInterval(() => {
-      const {x, stopping} = walking(from.x, goal, tall, performance.now() - begin);
+      const {x, stopping} = pointOfWalk(from.x, goal, tall, performance.now() - begin);
       if (stopping) rest();
       this.move({x, y: from.y});
-      if (x === goal) this.step?.stop();
-    }, FRAME);
-    this.step = {
+      if (x === goal) this.running?.stop();
+    }, FRAME_MS);
+    this.running = {
       slow: () => {
-        goal = halting(from.x, goal, tall, performance.now() - begin);
+        goal = goalWhenStopping(from.x, goal, tall, performance.now() - begin);
       },
       stop: () => {
         clearInterval(timer);
-        this.step = null;
+        this.running = null;
         rest();
       },
     };
   }
 
   private jump(to: Spot): void {
-    this.step?.stop();
+    this.running?.stop();
     this.stopLeap();
     if (!this.window.isVisible()) return this.move(to);
     const from = this.foot;
     const begin = performance.now();
     const timer = setInterval(() => {
-      const part = Math.min(1, (performance.now() - begin) / 1000 / LEAP);
-      if (part < 1) return this.move(leaping(from, to, part));
+      const part = Math.min(1, (performance.now() - begin) / 1000 / LEAP_S);
+      if (part < 1) return this.move(pointOfLeap(from, to, part));
       this.stopLeap(true);
-      this.decide();
-    }, FRAME);
+      this.decideNextMove();
+    }, FRAME_MS);
     this.leap = {timer, to};
   }
 
@@ -271,12 +272,12 @@ export class PetWindow {
     if (phase === 'start') {
       this.settle();
       const foot = this.store.saved.foot!;
-      this.grip = {x: foot.x - cursor.x, y: foot.y - cursor.y};
-    } else if (this.grip) {
-      this.stand({x: cursor.x + this.grip.x, y: cursor.y + this.grip.y});
+      this.heldAt = {x: foot.x - cursor.x, y: foot.y - cursor.y};
+    } else if (this.heldAt) {
+      this.makeHome({x: cursor.x + this.heldAt.x, y: cursor.y + this.heldAt.y});
     }
-    if (phase === 'end') this.grip = null;
-    if (phase !== 'move') this.decide();
+    if (phase === 'end') this.heldAt = null;
+    if (phase !== 'move') this.decideNextMove();
   }
 }
 
@@ -317,7 +318,7 @@ export class ChatWindow {
       this.window = null;
     });
     window.on('page-title-updated', (event) => event.preventDefault());
-    closed(window.webContents, this.log);
+    keepToItsOwnPage(window.webContents, this.log);
     await window.loadFile(`${this.folder}/chat.html`);
   }
 

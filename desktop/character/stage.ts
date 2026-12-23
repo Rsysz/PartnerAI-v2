@@ -8,11 +8,11 @@ import {fixture} from './fixture';
 import {Lighting} from './light';
 import {Rig, type Frame} from './rig';
 
-const FIGURE: Frame = {center: 9, bottom: -56, width: 176, height: 164, figure: 160, reach: 88, rise: 164};
+const BUILT_IN_OUTLINE: Frame = {center: 9, bottom: -56, width: 176, height: 164, figure: 160, reach: 88, rise: 164};
 const ICE = new Color(0.83, 0.94, 1, 1);
 const TEAL = new Color(0.25, 0.92, 0.8, 1);
 const DARK = new Color(0.05, 0.13, 0.22, 1);
-const SOLID = 40;
+const COVERS_FROM_ALPHA = 40;
 
 interface Actor {
   rig: Rig;
@@ -37,7 +37,7 @@ export class Stage {
     const next = bundle ? await this.published(bundle, frame) : builtIn();
     try {
       next.rig.update(0);
-      this.size(next, 1);
+      this.fitCamera(next, 1);
       next.draw(this.renderer);
     } catch (error) {
       next.dispose();
@@ -52,20 +52,20 @@ export class Stage {
     const {actor, context: {gl}, canvas} = this;
     if (!actor) return;
     actor.rig.update(delta);
-    this.size(actor, scale);
+    this.fitCamera(actor, scale);
     gl.viewport(0, 0, canvas.width, canvas.height);
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT);
     actor.draw(this.renderer);
   }
 
-  solid(x: number, y: number): boolean {
+  coversPoint(x: number, y: number): boolean {
     const {gl} = this.context, pixel = new Uint8Array(4);
     gl.readPixels(Math.round(x), this.canvas.height - Math.round(y), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
-    return pixel[3]! > SOLID;
+    return pixel[3]! > COVERS_FROM_ALPHA;
   }
 
-  private size({rig: {frame}, tall}: Actor, scale: number): void {
+  private fitCamera({rig: {frame}, tall}: Actor, scale: number): void {
     const {canvas, renderer: {camera}} = this;
     const unit = frame.figure / (tall * scale);
     camera.setViewport(canvas.width * unit, canvas.height * unit);
@@ -113,11 +113,11 @@ export class Stage {
 
 function builtIn(): Actor {
   const data = new SkeletonJson(new AtlasAttachmentLoader(new TextureAtlas(''))).readSkeletonData(fixture);
-  const rig = new Rig(data, {frame: FIGURE});
-  return {rig, tall: 240, draw: (renderer) => robot(renderer, rig), dispose() {}};
+  const rig = new Rig(data, {frame: BUILT_IN_OUTLINE});
+  return {rig, tall: 240, draw: (renderer) => drawBuiltIn(renderer, rig), dispose() {}};
 }
 
-function robot(r: SceneRenderer, {skeleton}: Rig): void {
+function drawBuiltIn(r: SceneRenderer, {skeleton}: Rig): void {
   const at = (name: string) => skeleton.findBone(name)!.appliedPose;
   const body = at('body'), head = at('head'), elbow = at('elbow'), hand = at('palm');
   const {worldX: x, worldY: y} = body;

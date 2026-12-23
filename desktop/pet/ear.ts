@@ -1,8 +1,8 @@
 import type {FromPet} from '../bridge';
-import {RATE, Utterance} from '../input/utterance';
+import {SAMPLES_PER_S, Utterance} from '../input/utterance';
 
 type Heard = Extract<FromPet, {type: 'heard'}>;
-const LIMIT = 65_000;
+const RECORDING_LIMIT_MS = 65_000;
 
 function stop(stream: MediaStream): void {
   for (const track of stream.getTracks()) {
@@ -16,7 +16,7 @@ export function listen(show: (level: number | null) => void, heard: (message: He
   let stream: MediaStream | null = null;
   let context: AudioContext | null = null;
   let tap: AudioWorkletNode | null = null;
-  let limit = setTimeout(fail, LIMIT);
+  let limit = setTimeout(fail, RECORDING_LIMIT_MS);
 
   function close(): void {
     if (closed) return;
@@ -43,7 +43,7 @@ export function listen(show: (level: number | null) => void, heard: (message: He
   }
 
   async function open(): Promise<void> {
-    const options = {sampleRate: RATE, sinkId: {type: 'none'}};
+    const options = {sampleRate: SAMPLES_PER_S, sinkId: {type: 'none'}};
     context = new AudioContext(options);
     await context.audioWorklet.addModule('tap.js');
     if (closed) return;
@@ -51,7 +51,7 @@ export function listen(show: (level: number | null) => void, heard: (message: He
     stream = await navigator.mediaDevices.getUserMedia({audio, video: false});
     if (closed) return stop(stream);
     clearTimeout(limit);
-    limit = setTimeout(fail, LIMIT);
+    limit = setTimeout(fail, RECORDING_LIMIT_MS);
     const track = stream.getAudioTracks()[0]!;
     if (track.readyState === 'ended') return fail();
     track.onended = fail;

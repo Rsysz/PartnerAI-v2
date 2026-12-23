@@ -16,7 +16,7 @@ export interface Saved {
   worn: string[];
 }
 
-const START: Saved = {
+const FIRST_START: Saved = {
   foot: null,
   zoom: 1,
   onTop: true,
@@ -31,7 +31,7 @@ const START: Saved = {
 
 const strings = (value: unknown) =>
   Array.isArray(value) && value.every((item) => typeof item === 'string');
-const FITS: Record<keyof Saved, (value: any) => boolean> = {
+const IS_VALID: Record<keyof Saved, (value: any) => boolean> = {
   foot: (value) => value === null || (Number.isFinite(value?.x) && Number.isFinite(value?.y)),
   zoom: (value) => value >= 0.5 && value <= 2,
   onTop: (value) => typeof value === 'boolean',
@@ -40,11 +40,11 @@ const FITS: Record<keyof Saved, (value: any) => boolean> = {
   wander: (value) => typeof value === 'boolean',
   speakAloud: (value) => typeof value === 'boolean',
   permissions: strings,
-  sources: (value) => Array.isArray(value) && value.every((source) => lasting(source)),
+  sources: (value) => Array.isArray(value) && value.every((source) => outlivesTheProgram(source)),
   worn: strings,
 };
 
-function lasting(source: Partial<Source> | null): boolean {
+function outlivesTheProgram(source: Partial<Source> | null): boolean {
   return (
     typeof source?.source_id === 'string' &&
     typeof source.label === 'string' &&
@@ -58,8 +58,8 @@ export function restore(text: string): Saved {
     found = Object(JSON.parse(text));
   } catch {
   }
-  const good = Object.entries(FITS).filter(([key, fits]) => key in found && fits(found[key]));
-  return {...structuredClone(START), ...Object.fromEntries(good.map(([key]) => [key, found[key]]))};
+  const good = Object.entries(IS_VALID).filter(([key, fits]) => key in found && fits(found[key]));
+  return {...structuredClone(FIRST_START), ...Object.fromEntries(good.map(([key]) => [key, found[key]]))};
 }
 
 export class Store {
@@ -84,7 +84,7 @@ export class Store {
     this.timer = null;
     mkdirSync(dirname(this.file), {recursive: true});
     const {sources} = this.saved;
-    const kept = {...this.saved, sources: sources.filter(lasting)};
+    const kept = {...this.saved, sources: sources.filter(outlivesTheProgram)};
     writeFileSync(`${this.file}.new`, JSON.stringify(kept, null, 2));
     renameSync(`${this.file}.new`, this.file);
   }

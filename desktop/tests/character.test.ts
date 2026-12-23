@@ -5,7 +5,7 @@ import {describe, expect, test, vi} from 'vitest';
 import type {Cue} from '../bridge';
 import {Controller, type Player} from '../character/controller';
 import {fixture} from '../character/fixture';
-import {GESTURES, Motion, PACE, START} from '../character/motion';
+import {GESTURES, Motion, HEIGHTS_PER_S, START_OR_STOP_S} from '../character/motion';
 import {Outfits} from '../character/outfits';
 import {Rig} from '../character/rig';
 import {character, missing} from './real';
@@ -29,8 +29,8 @@ describe('the feel of the springs, as approved on 20 December 2026', () => {
     const bone = skeleton.findBone('boob_r')!;
     push(motion, skeleton);
     const series = Array.from({length: 600}, () => {
-      motion.takeBack();
-      motion.add(FRAME);
+      motion.takeBackOffsets();
+      motion.addOffsets(FRAME);
       return Math.abs(bone.pose[channel]);
     });
     const peak = Math.max(...series);
@@ -45,7 +45,7 @@ describe('the feel of the springs, as approved on 20 December 2026', () => {
 
   test('a push from the side', () => {
     const {peak, seconds} = swing('x', (motion, skeleton) => {
-      motion.add(FRAME);
+      motion.addOffsets(FRAME);
       skeleton.findBone('hip')!.pose.x = 12;
     });
     expect(peak).toBeGreaterThan(0.5);
@@ -57,9 +57,9 @@ describe('the feel of the springs, as approved on 20 December 2026', () => {
     const [hip, bone] = [skeleton.findBone('hip')!, skeleton.findBone('boob_r')!];
     let most = 0;
     for (let time = 0; time < 12; time += frame) {
-      motion.takeBack();
+      motion.takeBackOffsets();
       hip.pose.x = 25 * Math.sin(time * 6.7);
-      motion.add(frame);
+      motion.addOffsets(frame);
       most = Math.max(most, Math.abs(bone.pose.x));
     }
     expect(most).toBeGreaterThan(8);
@@ -88,8 +88,8 @@ describe('gestures', () => {
     expect(motion.play(name)).toBe(true);
     const pose = (name: string) => skeleton.findBone(name)!.pose;
     const step = (dt = 1 / 60) => {
-      motion.takeBack();
-      motion.add(dt);
+      motion.takeBackOffsets();
+      motion.addOffsets(dt);
     };
     return {motion, skeleton, pose, step};
   }
@@ -106,7 +106,7 @@ describe('gestures', () => {
     expect(pose('sleeve_r1').rotation).toBeCloseTo(0, 9);
     step();
     expect(motion.playing).toBeNull();
-    motion.takeBack();
+    motion.takeBackOffsets();
     for (const {pose, data} of skeleton.bones) {
       for (const key of ['x', 'y', 'rotation', 'scaleX', 'scaleY'] as const) {
         expect(pose[key]).toBeCloseTo(data.setupPose[key], 9);
@@ -359,12 +359,12 @@ describe.skipIf(missing)('the real character', () => {
       run(rig, 1);
       const rest = at();
       rig.walk(way);
-      run(rig, START);
+      run(rig, START_OR_STOP_S);
       const lifted = [0, 0];
       let before = at();
       for (let time = 0; time < 3; time += FRAME) {
         rig.update(FRAME);
-        const now = at(), window = way * PACE * figure * FRAME;
+        const now = at(), window = way * HEIGHTS_PER_S * figure * FRAME;
         const up = now.map(({y}, i) => y - rest[i]!.y > figure * 0.002);
         expect(up, 'she never flies').not.toEqual([true, true]);
         up.forEach((is, i) => {

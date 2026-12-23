@@ -1,6 +1,6 @@
 import {beforeEach, expect, test} from 'vitest';
 import type {FromDesktop, ToDesktop} from '../contracts';
-import {BROKEN_SETTINGS, Supervisor, type Host} from '../shell/supervisor';
+import {EXIT_BROKEN_SETTINGS, Supervisor, type Host} from '../shell/supervisor';
 
 class World implements Host {
   time = 0;
@@ -135,7 +135,7 @@ test('rare crashes are always repaired', () => {
 });
 
 test('broken settings are not tried again and again', () => {
-  world.crash(BROKEN_SETTINGS);
+  world.crash(EXIT_BROKEN_SETTINGS);
   world.pass(60_000);
   expect([world.runs.length, world.told]).toEqual([1, ['lost']]);
   world.say('修好了');

@@ -2,8 +2,8 @@ import {BrowserWindow, desktopCapturer} from 'electron';
 import type {Source} from '../contracts';
 import type {FromPet, ToPet} from '../bridge';
 
-const LIMIT = 8_000;
-const FADE = 150;
+const PICTURE_WITHIN_MS = 8_000;
+const OWN_WINDOWS_GONE_AFTER_MS = 150;
 
 type Seen = Extract<FromPet, {type: 'seen'}>;
 
@@ -29,7 +29,7 @@ export class Eye {
     const own = BrowserWindow.getAllWindows();
     for (const window of own) window.setContentProtection(true);
     try {
-      await new Promise((resolve) => setTimeout(resolve, FADE));
+      await new Promise((resolve) => setTimeout(resolve, OWN_WINDOWS_GONE_AFTER_MS));
       return await this.look(found.id);
     } finally {
       for (const window of own) if (!window.isDestroyed()) window.setContentProtection(false);
@@ -45,7 +45,7 @@ export class Eye {
     try {
       const {image, problem} = await new Promise<Seen>((resolve, reject) => {
         this.waiting.set(id, resolve);
-        setTimeout(() => reject(new Error('no picture in time')), LIMIT);
+        setTimeout(() => reject(new Error('no picture in time')), PICTURE_WITHIN_MS);
         this.send({type: 'look', id, media});
       });
       if (problem) throw new Error(problem);
