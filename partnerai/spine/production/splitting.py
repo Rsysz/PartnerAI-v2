@@ -23,6 +23,8 @@ from .stops import Blocked
 from .tidy import only_clothes
 from .work import Work
 
+FACE_STEPS = 18
+"""See-through takes 30 for a whole figure. In a close face nobody sees a difference."""
 AT_ONCE = 4
 """Corrections side by side. Each one takes about ten seconds."""
 
@@ -116,8 +118,9 @@ def head(work: Work) -> None:
 
 
 def split(work: Work, part: str, within: str = "") -> None:
-    """See-through takes about ten minutes for a picture."""
-    out = f"{within}layers/{part}"
+    """See-through takes about eight minutes for a picture, and six for a face."""
+    out, order = f"{within}layers/{part}", work.job.garment
+    quick = within or (order and order.part == "face")
     work.fresh(out)
     work.rig(
         "inputs", "--source", f"{within}painting.png", "--config", "config.json",
@@ -126,7 +129,7 @@ def split(work: Work, part: str, within: str = "") -> None:
     said = work.rig(
         "comfy", "seethrough", "--image", f"{within}inputs/st_input_{part}.png", "--out", out,
         "--host", work.tools.comfy, "--resolution", 1280, "--offload", "--lama",
-        "--wait", 3600, "--timeout", 7200,
+        "--wait", 3600, "--timeout", 7200, *(["--steps", FACE_STEPS] if quick else []),
     )  # fmt: skip
     if not (work.where / out / "layers.json").exists():
         (work.where / "seethrough.log").write_text(said, encoding="utf-8")
