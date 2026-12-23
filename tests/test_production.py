@@ -461,6 +461,61 @@ def test_she_makes_the_person_again_with_the_skirt_he_picked(tmp_path):
     ]
 
 
+@pytest.fixture
+def in_a_short_skirt(tmp_path, monkeypatch):
+    long = pieces
+
+    def short(seed):
+        x, y, skirt = long(seed)["skirt"]
+        return long(seed) | {"skirt": (x, y, skirt.crop((0, 0, 42, 30)))}
+
+    monkeypatch.setitem(globals(), "pieces", short)
+    queue = Queue(tmp_path)
+    person = queue.new("毛衣", "navy sweater", DRAWING, seed=10)
+    assert Studio(person).make()
+    return queue, person
+
+
+@pytest.mark.parametrize(("tint", "colour"), [(None, None), ("#a02030", (160, 32, 48))])
+def test_a_longer_skirt_is_sketched_before_it_is_painted(in_a_short_skirt, tint, colour):
+    queue, person = in_a_short_skirt
+    before = picture(person / "painting.png")
+    where = queue.dress(person.name, "長裙", "skirt", "long skirt", hem="knee", tint=tint)
+    assert not Studio(where).make() and load(where).choose
+    sketch = picture(where / "base.png")
+    own = before.getpixel((60, 100))
+    assert sketch.getpixel((60, 104)) == (colour or own)
+    assert sketch.getpixel((60, 118)) == (colour or own) != before.getpixel((60, 118))
+    assert sketch.getpixel((60, 126)) == before.getpixel((60, 126))
+    mask = dressing.region(person, "skirt")
+    assert np.array_equal(np.asarray(sketch)[~mask], np.asarray(before)[~mask])
+
+
+def test_a_skirt_that_is_long_already_is_not_sketched_shorter(tmp_path):
+    queue = Queue(tmp_path)
+    person = queue.new("毛衣", "navy sweater", DRAWING, seed=10)
+    assert Studio(person).make()
+    where = queue.dress(person.name, "短裙", "skirt", "skirt", hem="knee")
+    assert not Studio(where).make() and "本來就比這個長" in load(where).error
+
+
+@pytest.mark.parametrize(
+    ("part", "hem", "tint", "why"),
+    [
+        ("coat", "knee", None, "只有裙子"),
+        ("skirt", None, "#a02030", "--hem"),
+        ("skirt", "knee", "reddish", "看不懂底色"),
+    ],
+)
+def test_a_length_that_makes_no_sense_is_refused(tmp_path, part, hem, tint, why):
+    queue = Queue(tmp_path)
+    person = queue.new("毛衣", "navy sweater", DRAWING, seed=10)
+    assert Studio(person).make()
+    with pytest.raises(ValueError, match=why):
+        queue.dress(person.name, "新衣", part, "words", hem=hem, tint=tint)
+    assert queue.jobs() == [person]
+
+
 def test_only_her_own_body_is_measured_again(tmp_path):
     queue = Queue(tmp_path)
     drawing = DRAWING.model_copy(update={"faces": {"happy": "smiling"}})
