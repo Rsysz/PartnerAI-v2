@@ -103,6 +103,7 @@ def pc(clock):
     ("text", "inputs"),
     [
         ("幫我開 Discord", OpenInputs(name="Discord")),
+        ("欸幫我開個計算機", OpenInputs(name="計算機")),
         ("可以把記事本打開嗎？", OpenInputs(name="記事本")),
         ("麻煩妳把 Discord 打開好嗎?", OpenInputs(name="Discord")),
         ("開一下我的下載資料夾", OpenInputs(name="下載資料夾")),

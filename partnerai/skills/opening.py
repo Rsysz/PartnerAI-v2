@@ -107,7 +107,9 @@ class Target(Fields):
     value: str
 
 
-LEAD = r"(?:希亞|請問|請|麻煩|[你妳]|能不能|可不可以|可以|能|幫我|幫忙|替我|先|[，, ])*"
+LEAD = (
+    r"(?:希亞|[欸誒喂嘿嗨]|請問|請|麻煩|[你妳]|能不能|可不可以|可以|能|幫我|幫忙|替我|先|[，, ])*"
+)
 VERB = r"(?:打開|開啟|啟動|開)"
 FIND = re.compile(
     rf"^{LEAD}(?:(?:用|在|{VERB})?\s*(?P<site>youtube|yt|google)\s*"
@@ -115,10 +117,10 @@ FIND = re.compile(
     re.I,
 )
 OPENING = re.compile(
-    rf"^{LEAD}(?:把\s*(?P<first>.+?)\s*{VERB}(?:一下)?|{VERB}(?:一下|下(?!載))?\s*(?P<last>.*))$"
+    rf"^{LEAD}(?:把\s*(?P<first>.+?)\s*{VERB}(?:一下)?|{VERB}(?:一下|下(?!載)|個)?\s*(?P<last>.*))$"
 )
 CUE = re.compile(
-    rf"^{LEAD}(?:{VERB}(?!\s*(?:會|始|心|店|機|玩|[一兩二三四五六七八九十\d]+\s*[局盤]|遊戲|聲音|到))"
+    rf"^{LEAD}(?:{VERB}(?!\s*個?\s*(?:會|始|心|店|機|玩|[一兩二三四五六七八九十\d]+\s*[局盤]|遊戲|聲音|到))"
     r"|把.{1,80}(?:打開|開啟)|(?:用|在)?\s*(?:google|youtube|yt)\s*(?:搜|查)|搜尋|搜一下)",
     re.I,
 )
