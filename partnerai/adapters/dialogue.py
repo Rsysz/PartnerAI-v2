@@ -62,6 +62,9 @@ GESTURES = {
     "shy": "捧著臉害羞",
     "sulk": "插著腰鬧彆扭",
     "peace": "比耶",
+    "idea": "豎起食指，想到了",
+    "praise": "比讚",
+    "okay": "比 OK",
 }
 OUTFITS = {
     "coat": "外套",

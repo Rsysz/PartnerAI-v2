@@ -27,7 +27,7 @@ export interface Player {
  */
 const FELT: Partial<Record<Cue['emotion'], readonly string[]>> = {
   happy: ['bounce', 'giggle', 'clap', 'cheer'],
-  smug: ['tilt', 'peace'],
+  smug: ['tilt', 'peace', 'okay'],
   shy: ['tilt', 'shy'],
   angry: ['shake', 'sulk'],
   surprised: ['jump'],
@@ -38,7 +38,7 @@ const FELT: Partial<Record<Cue['emotion'], readonly string[]>> = {
 };
 const PASTIMES = [
   'wave', 'nod', 'bounce', 'stretch', 'tilt', 'dance', 'bow', 'look', 'shrug', 'swaystep', 'hello',
-  'think', 'giggle', 'peace',
+  'think', 'giggle', 'peace', 'idea',
 ];
 const CALM_AFTER = 8;
 /** Seconds without a pastime after a gesture or the last word. */

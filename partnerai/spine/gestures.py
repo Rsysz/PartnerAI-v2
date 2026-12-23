@@ -24,7 +24,7 @@ from .weights import Document, Placed, _place
 
 LATER = 0.045
 """Seconds from one finger to the next."""
-DRAWN = {"peace"}
+DRAWN = {"peace", "point", "thumb", "ok"}
 """Shapes that fingers cannot bend into. Without the picture there is no such gesture."""
 SIDES = {"r": -1, "l": 1}  # Sign of an outward turn.
 STAND = {"r0": -13, "l0": -12, "r1": -3, "l1": -5}

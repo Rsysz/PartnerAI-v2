@@ -22,6 +22,20 @@
 
 絲襪從 y 1051 開始，兩條腿分開。底層至少要從上衣下緣蓋到絲襪上緣，兩邊各多留約 40 像素重疊。跳躍時衣襬會抬高約 31 像素。
 
+## 已經畫好的聖誕裝
+
+2026-12-23 起衣服由使用者接手。下面是交接時的狀態，兩件都還沒加到「毛衣短裙」身上，`run` 也不會自己去做。
+
+| 資料夾 | 狀態 | 接著做 |
+|---|---|---|
+| `data/characters/聖誕外套` | 原畫完成，白色毛邊的袖口重畫過。還沒拆層 | `redo 聖誕外套 full`，再 `run`（拆層約 8 分鐘） |
+| `data/characters/聖誕裙` | 原畫和拆層都完成 | `redo 聖誕裙 wear`，再 `run` |
+| 鹿角和紅球耳環 | 已經在「毛衣短裙」的 `extras/`，可以穿脫 | |
+
+兩件都加上以後，在 `data/characters/毛衣短裙/extras/extras.json` 寫 `"costumes": {"santa": ["santa_coat", "santa_skirt", "antlers"]}`，再執行 `build 毛衣短裙`，就能一次換好整套。
+
+只換上外套時，兩側會露出原本的黑色短裙。整套一起換就不會，因為裙子也換掉了。這一點只在平面的疊圖上看過，還沒在會動的骨架上驗收。
+
 ## 還缺的程式
 
 1. **畫圖範圍**　`dressing.region(person, "skirt")` 從 y 915 開始，刻意留下原本的裙頭。底層要從腰部開始，所以需要一個新的部位，例如 `base`。加在 [dressing.py](../../partnerai/spine/production/dressing.py) 的 `CLOTHES` 和 `region()`。

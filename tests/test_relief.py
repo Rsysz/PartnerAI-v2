@@ -104,7 +104,7 @@ def test_enliven_adds_controls_in_place_and_leaves_the_picture_alone() -> None:
         Image.new("RGBA", (48, 96), "white").save(picture)
         before = picture.read_bytes()
         assert enliven(rig, atlas, picture, None) == [
-            name for name in BOOK if name not in ("bow", "peace")
+            name for name in BOOK if name not in ("bow", "peace", "idea", "praise", "okay")
         ]
         assert list(Path(folder).iterdir()) == [picture] and picture.read_bytes() == before
     assert height(rig) == pytest.approx(96)
