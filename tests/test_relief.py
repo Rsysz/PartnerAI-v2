@@ -17,7 +17,7 @@ from partnerai.spine.gestures import (
 )
 from partnerai.spine.head import Face
 from partnerai.spine.mesh import Array, Mesh, Sheet
-from partnerai.spine.relief import Body, standing_height
+from partnerai.spine.relief import FULL_TRAVEL, Body, standing_height
 from partnerai.spine.shape import Frame
 from partnerai.spine.weights import Document, _place
 
@@ -87,6 +87,18 @@ def test_zero_turn_leaves_the_torso_in_place() -> None:
     move, scale = body.bend(points, depth, 0)
     np.testing.assert_array_equal(np.round(move, 3), np.zeros_like(points))
     np.testing.assert_array_equal(np.round(scale, 4), np.ones(len(points)))
+
+
+def test_the_deepest_bow_never_folds_the_belly() -> None:
+    height = np.arange(0.0, 370, 5)
+    outline = np.array([[side * 190.0, y] for side in (-1, 1) for y in height])
+    apexes = [np.array([side * 97.0, 130]) for side in (-1, 1)]
+    body = Body(np.array([0.0, 0]), np.array([0.0, 182]), apexes, 100, outline)
+    for column in (0.0, 60, 97):
+        points = np.stack([np.full(len(height), column), height], 1)
+        depth = body.depth(points, body.rows, body.half)
+        move, _ = body.bend(points, depth, FULL_TRAVEL["body_y"][1])
+        assert (np.diff(points[:, 1] + move[:, 1]) > 0).all()
 
 
 class Painted(Sheet):

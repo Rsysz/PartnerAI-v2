@@ -9,6 +9,7 @@ from typing import Any
 from PIL import Image
 
 from . import closeup, extras
+from .covering import cover_thighs_with_long_skirts
 from .gestures import enliven, split_long_curves
 from .motion import largest_within_limits
 from .validation import Document, regions, validate
@@ -79,6 +80,7 @@ def rebuild(project: Path, stage: Path, gestures: Sequence[str] = ()) -> Built:
         shutil.copyfile(compiled / name, stage / name)
     closeup.add(project, skeleton, stage)
     atlas = extras.add(project, skeleton, sets, stage)
+    cover_thighs_with_long_skirts(skeleton, sets["sets"])
     validate(skeleton, sets, regions(atlas))
     softened = move_with_chest(skeleton)
     sets["gestures"] = enliven(

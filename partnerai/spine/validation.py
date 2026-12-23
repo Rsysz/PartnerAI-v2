@@ -83,7 +83,7 @@ def _sets(sets: Document, slots: dict[str, Document], worn: dict[str, dict[str, 
         changes, hides = group.get("slots", {}), group.get("hides", [])
         if set(changes) & set(hides):
             raise ValueError(f"替換組 {name} 對同一個插槽又換又藏")
-        for slot in [*changes, *hides]:
+        for slot in [*changes, *hides, *group.get("covers", [])]:
             _known(slot, slots, f"替換組 {name} 的插槽")
         for slot, attachment in changes.items():
             if attachment is not None:

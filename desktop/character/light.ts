@@ -61,19 +61,13 @@ vec3 direction(mat3x2 where) {
   vec2 n = chart(where).rg * 2. - 1.;
   return turned(vec3(n, sqrt(max(1. - dot(n, n), .0025))));
 }
-/** Without single locks: the average over a wide patch. */
-vec3 crown() {
+vec3 directionWithoutLocks() {
   vec2 n = vec2(0.);
   for (int i = 0; i < 4; i++) n += textureLod(u_texture, place(u_hair, vec2(i % 2 == 0 ? -.008 : .008, i < 2 ? -.008 : .008), .02), 3.5).rg * .5;
   n -= 1.;
   return turned(normalize(vec3(n, sqrt(max(1. - dot(n, n), .02)))));
 }
-/**
- * How much something in front hides the light, up to this far before the pixel. It looks for the
- * point towards the light at which that thing stands as high as the ray, first on a blurred
- * picture and then on a sharper one.
- */
-float hidden(sampler2D front, float reach, float deep) {
+float shadeFrom(sampler2D front, float reach, float deep) {
   float s = 0., fine = float(textureSize(front, 0).x) * u_unit / u_view.z;
   vec2 way = u_from.xy / max(u_from.z, .35) * u_unit / u_view.zw;
   for (int k = 0; k < 3; k++) {
@@ -97,7 +91,7 @@ void main() {
   float a = art.a * v_light.a;
   vec3 plain = ((art.a - 1.) * v_dark.a + 1. - art.rgb) * v_dark.rgb + art.rgb * v_light.rgb;
   if (u_kind == 9) { o = vec4(plain * mix(vec3(1.), u_tint, u_much), a); return; }
-  if (u_kind == 7) { // It is drawn over the hair, but her face hides the one on the far side.
+  if (u_kind == 7) {
     o = vec4(plain * mix(vec3(1.), u_tint, u_much), a) * (1. - smoothstep(.3, .7, texture(u_face, v_seen).g));
     return;
   }
@@ -113,11 +107,11 @@ void main() {
   if (u_kind == 0) {
     vec3 n = direction(u_skin);
     float e = dot(n, normalize(u_from * vec3(1., .45, 1.)));
-    dark = max((1. - smoothstep(-.02, .4, e)) * .85, hidden(u_front, 110., deep) * .92);
+    dark = max((1. - smoothstep(-.02, .4, e)) * .85, shadeFrom(u_front, 110., deep) * .92);
     c *= mix(vec3(1.), vec3(.8, .6, .64), dark);
     c += vec3(.05, -.02, -.02) * dark * (1. - dark) * 3. + vec3(1., .95, .9) * .035 * smoothstep(.75, 1., e) * (1. - dark);
   } else if (u_kind == 1) {
-    vec3 n = direction(u_hair), big = crown(), half_ = normalize(u_from * vec3(.55, 1., 1.) + vec3(0., 0., 1.1));
+    vec3 n = direction(u_hair), big = directionWithoutLocks(), half_ = normalize(u_from * vec3(.55, 1., 1.) + vec3(0., 0., 1.1));
     float d = dot(n, u_from), s = 1. - smoothstep(-.15, .8, d);
     c *= mix(vec3(1.18, 1.18, 1.22), vec3(.56, .52, .66), s);
     float wide = 388. * sqrt(max(1. - pow(min(v_at.y + 158.5, 0.) / 370., 2.), .011)), q = v_at.x / wide * 64.;
@@ -128,16 +122,16 @@ void main() {
     c += u_sky * pow(1. - clamp(n.z, 0., 1.), 2.5) * (.06 + .42 * smoothstep(.1, .9, d));
   } else if (u_kind == 2) {
     float lid = 1. - smoothstep(.3, .9, texture(u_white, v_seen + vec2(0., 14. * u_unit / u_view.w)).g);
-    c *= mix(vec3(1.), vec3(.7, .62, .76), max(hidden(u_front, 60., deep) * .8, lid * .6));
+    c *= mix(vec3(1.), vec3(.7, .62, .76), max(shadeFrom(u_front, 60., deep) * .8, lid * .6));
   } else if (u_kind == 3) {
     float u = clamp(v_at.x / 125., -.97, .97), d = dot(turned(vec3(u, 0., sqrt(1. - u * u))), u_from);
-    dark = max((1. - smoothstep(-.05, .5, d)) * .8, max(hidden(u_face, 230., deep), hidden(u_front, 230., deep)));
+    dark = max((1. - smoothstep(-.05, .5, d)) * .8, max(shadeFrom(u_face, 230., deep), shadeFrom(u_front, 230., deep)));
     c *= mix(vec3(1.), vec3(.76, .56, .61), dark);
   } else if (u_kind == 4) {
-    dark = max((1. - smoothstep(-.1, .55, u_from.z)) * .8, max(hidden(u_face, 260., deep), hidden(u_front, 260., deep)) * .8);
+    dark = max((1. - smoothstep(-.1, .55, u_from.z)) * .8, max(shadeFrom(u_face, 260., deep), shadeFrom(u_front, 260., deep)) * .8);
     c *= mix(vec3(1.), vec3(.68, .62, .72), dark);
   } else {
-    dark = max(max(hidden(u_face, 200., deep), hidden(u_front, 160., deep)), .6);
+    dark = max(max(shadeFrom(u_face, 200., deep), shadeFrom(u_front, 160., deep)), .6);
     c *= mix(vec3(.92), vec3(.34, .31, .42), dark);
   }
   o = vec4(mix(paint, c * u_tint, u_much) * a, a);

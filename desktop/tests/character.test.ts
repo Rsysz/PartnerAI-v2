@@ -501,6 +501,8 @@ describe('clothes', () => {
       coat: {slots: {body: 'coat_body'}},
       ribbon: {hides: ['neck']},
       robe: {hides: ['body']},
+      gown: {slots: {body: 'gown_body'}, covers: ['neck']},
+      scarf: {slots: {neck: 'scarf'}},
       santa: {pieces: ['robe', 'ribbon']},
       broken: {slots: {neck: 'lost'}},
       strange: {slots: {tail: 'tail'}},
@@ -529,6 +531,15 @@ describe('clothes', () => {
     expect([now.body, it.worn]).toEqual([null, ['ribbon', 'robe', 'santa']]);
     it.wear('coat', true);
     expect([now.body, it.worn]).toEqual(['coat_body', ['ribbon', 'coat']]);
+  });
+
+  test('what lies under a long gown is not drawn, but she keeps wearing it', () => {
+    const {it, now} = wardrobe();
+    it.wear('scarf', true);
+    it.wear('gown', true);
+    expect([now.neck, it.worn]).toEqual([null, ['scarf', 'gown']]);
+    it.wear('gown', false);
+    expect([now.neck, it.worn]).toEqual(['scarf', ['scarf']]);
   });
 
   test('a costume goes on as a whole, and each piece of it comes off alone', () => {
