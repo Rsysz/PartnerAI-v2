@@ -9,6 +9,7 @@ export interface Shell {
   now: number;
   openChat(): void;
   toggle(): void;
+  walkAbout(): void;
   pickWindow(): void;
   setOnTop(on: boolean): void;
   quit(): void;
@@ -45,6 +46,7 @@ export function menu(desk: Desk, shell: Shell): Item[] {
     {label: '任務', submenu: tasks(desk)},
     {label: '她可以看什麼', submenu: sources(desk, shell)},
     {label: '換裝', submenu: clothes(desk)},
+    {label: '走一走', click: shell.walkAbout},
     SEPARATOR,
     {
       label: '設定',

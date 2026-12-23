@@ -17,7 +17,7 @@ from partnerai.spine.gestures import (
 )
 from partnerai.spine.head import Face
 from partnerai.spine.mesh import Array, Mesh, Sheet
-from partnerai.spine.relief import FULL_TRAVEL, Body, standing_height
+from partnerai.spine.relief import FULL_TRAVEL, Body, Shoulder, standing_height
 from partnerai.spine.shape import Frame
 from partnerai.spine.weights import Document, _place
 
@@ -114,6 +114,17 @@ class Painted(Sheet):
 
 
 FLAT = Frame(np.zeros(2), 1, np.array([1.0, 0]), np.array([0.0, -1]))
+
+
+def test_a_shoulder_rises_without_the_neck_the_waist_or_the_other_side() -> None:
+    neck, joint, waist = np.array([0.0, 100.0]), np.array([-50.0, 105.0]), np.array([0.0, 0.0])
+    at = np.array([joint, neck, waist, (50.0, 105.0), (-60.0, 105.0)])
+    shoulder = Shoulder(neck, joint, waist)
+    up, down = (shoulder.sink(at, np.zeros(len(at)), much)[0] for much in (-1, 1))
+    assert up[0, 1] > 15 and -15 < down[0, 1] < -5
+    assert up[0, 0] > 0, "a raised shoulder comes closer to the neck"
+    assert np.abs(up[1:4]).max() < 0.5
+    assert up[4] == pytest.approx(up[0]), "the arm goes along in one piece"
 
 
 def eye() -> tuple[Eye, Array, Array]:

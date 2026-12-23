@@ -106,7 +106,7 @@ export class Walk {
     for (const [side, out, other] of [['r', -1, 'l'], ['l', 1, 'r']] as const) {
       const forward = ahead[other];
       offset(`shoulder_${side}_aim`, 'y', (10 * Math.cos(4 * Math.PI * (share - 0.36)) + 8 * forward) * much);
-      offset(`sleeve_${side}0`, 'rotation', -out * 6 * much + 12 * forward * going);
+      offset(`sleeve_${side}0`, 'rotation', -out * 10 * much + 9 * forward * going);
       offset(`sleeve_${side}1`, 'rotation', (3 + 10 * smooth((forward + 0.4) / 1.4)) * going);
       offset(`sleeve_${side}2`, 'rotation', 5 * ahead[side] * -going);
     }
@@ -117,7 +117,7 @@ export class Walk {
       offset(`foot_${leg.side}`, 'rotation', -300 * up * going);
       this.bendTheKnee(leg, leg.usualKnee * (1 - much) + knee * height * going, offset);
     }
-    if (much > NEAR_SIDE_COMES_FORWARD_AT) this.bringForward(going > 0 ? 'r' : 'l');
+    if (much > NEAR_SIDE_COMES_FORWARD_AT) this.putNearSideInFront(going > 0 ? 'r' : 'l');
     this.skeleton.physicsTranslate(HEIGHTS_PER_S * height * going * delta * HAIR_AND_SKIRT_FEEL, 0);
   }
 
@@ -134,15 +134,20 @@ export class Walk {
     bend.bendDirection = knee > 0 ? -1 : 1;
   }
 
-  private bringForward(near: 'r' | 'l'): void {
+  private putNearSideInFront(near: 'r' | 'l'): void {
     const order = this.skeleton.drawOrder.pose, far = near === 'r' ? 'l' : 'r';
-    const is = (slot: Slot, parts: string[], side: string) => parts.some((part) => slot.data.name.includes(`${part}_${side}`));
-    const legs = ['thigh', 'shin', 'foot'], arms = ['forearm', 'hand'];
-    const leg = order.filter((slot) => is(slot, legs, near)), arm = order.filter((slot) => is(slot, arms, near));
-    const rest = order.filter((slot) => !leg.includes(slot) && !arm.includes(slot));
-    const behind = rest.findLastIndex((slot) => is(slot, legs, far));
-    rest.splice(behind + 1, 0, ...leg);
-    order.splice(0, order.length, ...rest, ...arm);
+    const take = (parts: string[], side: string) => {
+      const names = parts.map((part) => `${part}_${side}`);
+      const taken = order.filter((slot) => names.some((name) => slot.data.name.includes(name)));
+      order.splice(0, order.length, ...order.filter((slot) => !taken.includes(slot)));
+      return taken;
+    };
+    const legs = ['thigh', 'shin', 'foot'];
+    const farArm = take(['upperarm', 'forearm', 'hand'], far), farLeg = take(legs, far), nearLeg = take(legs, near);
+    const nearArm = take(['forearm', 'hand'], near);
+    const behindTheNeck = order.findIndex((slot) => slot.data.name === 'neck');
+    order.splice(behindTheNeck, 0, ...farArm, ...farLeg, ...nearLeg);
+    order.push(...nearArm);
     this.reordered = true;
   }
 }

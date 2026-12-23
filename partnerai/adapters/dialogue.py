@@ -58,6 +58,7 @@ GESTURES = {
     "idea": "豎起食指，想到了",
     "praise": "比讚",
     "okay": "比 OK",
+    "walk": "在桌面上走幾步",
 }
 OUTFITS = {
     "coat": "外套",

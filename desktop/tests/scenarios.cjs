@@ -220,13 +220,13 @@ exports.walk = async (t) => {
   const from = t.foot().x, begin = performance.now();
   await t.wait(1000);
   const speed = side * (t.foot().x - from) / (performance.now() - begin) * 1000;
-  ok(Math.abs(speed - 0.095 * TALL) < 5, `${speed} pixels in a second`);
+  ok(Math.abs(speed - 0.17 * TALL) < 8, `${speed} pixels in a second`);
 
   const interrupted = t.foot().x;
   await t.talk('嗨');
   equal(way(), 0);
   const stopped = t.foot();
-  ok(side * (stopped.x - interrupted) < 0.095 * TALL, 'she went on while he spoke');
+  ok(side * (stopped.x - interrupted) < 0.17 * TALL, 'she went on while he spoke');
   await t.wait(400);
   deepEqual(t.foot(), stopped);
   deepEqual(home(), zero);

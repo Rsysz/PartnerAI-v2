@@ -40,6 +40,7 @@ async function start(): Promise<void> {
     appear: () => pet.appear(),
     aside: (on) => pet.aside(on),
     wander: (attention, box) => pet.wander(attention, box && screen.screenToDipRect(null, box)),
+    walkAbout: () => pet.walkAbout(),
     capture: (source) => eye.capture(source),
     versions: () => published(LIBRARY),
     read: (version) => read(LIBRARY, version),
@@ -72,6 +73,7 @@ async function start(): Promise<void> {
     now: Date.now(),
     openChat,
     toggle: () => pet.toggle(),
+    walkAbout: () => pet.walkAbout(),
     pickWindow: () => void pickWindow(),
     setOnTop: (on) => {
       desk.set({onTop: on});

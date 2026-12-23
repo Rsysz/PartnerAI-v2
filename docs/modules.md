@@ -33,7 +33,7 @@
 | X3 在場狀態 | [presence.py](../partnerai/core/presence.py) | 在電腦前、全螢幕或離開，持續一分鐘才改變，鎖定畫面算離開。兩端都知道哪個話題已經有人提過，MUSE 的報告會列出今天還沒提過的待辦 | |
 | T1 直接連線 | [direct.py](../partnerai/adapters/direct.py)、[tailscale.py](../partnerai/adapters/tailscale.py) | 主要路線。只聽 Tailscale 位址，只接受設定檔指定的裝置。MUSE 連上後收完等著它的訊息才離開，斷線重連會補問未完成的任務。電腦沒開時，訊息留在寫的那一端 | 在真實 Tailscale 和 MUSE 的代理上試 |
 | T2 中繼站 | [relay.py](../partnerai/adapters/relay.py) | 選用，兩端總是碰不到面時才需要。一端寫一個 git 分支，只讀對方的。每 30 秒看一次，有變動才寫。分支上是舊版的信箱就不覆寫 | 舊版在 MUSE 上拿不到 git 能用的權杖，要用的話得改走 GitHub 的 API |
-| T3 喚醒電腦 | [gate/gate.py](../gate/gate.py)、[adapters/gate.py](../partnerai/adapters/gate.py) | MUSE 要電腦做事時，先請 Mac 叫醒電腦。Mac 上已經裝的舊版 `gate.py` 也能用，只要把 `gate.json` 的 `pc_direct` 改成現在的連接埠 | 用真實 Mac 試 |
+| T3 喚醒電腦 | [gate/gate.py](../gate/gate.py)、[adapters/gate.py](../partnerai/adapters/gate.py) | MUSE 要電腦做事時，先請 Mac 叫醒電腦。Mac 上已經換成這一版，開機會自動執行 | 用真的 MUSE 從睡眠叫醒一次 |
 | L3、M3 兩端入口 | [endpoint.py](../partnerai/core/endpoint.py)、[muse.py](../partnerai/muse.py)、[SKILL.md](../muse/SKILL.md)、[INSTALL.md](../muse/INSTALL.md) | 兩端用同一份程式。MUSE 端每次執行一個指令（`sync`、`play`、`say`、`note`、`change`、`drop`、`told`、`answer`、`calendar`），做完印出報告，不需要常駐。Skill 說明教 MUSE 怎麼看報告、兩個排程各做什麼。`npm run skill` 打包成一個檔案 | 安裝到 MUSE |
 
 ## 自主感知
@@ -66,7 +66,7 @@
 | A1 輸入 | [input](../desktop/input)、[chat](../desktop/chat) | 打字、語音聊天、傳圖片、按 Esc 停止、選擇她可以看什麼、回答核准問題。麥克風只在要求時打開，她說話時會關上。圖片在聊天視窗裡縮小並轉成 JPEG，只留最近五張給你看 | |
 | A2 角色控制 | [controller.ts](../desktop/character/controller.ts) | 點擊優先於對話，對話優先於待機。做不到的動作或搭配就不做，換裝後會告訴 Python 現在穿什麼 | |
 | A3 播放 | [character](../desktop/character)、[library.ts](../desktop/shell/library.ts)、[pet](../desktop/pet) | Spine 4.3 動作、表情、換裝、頭髮物理和字幕。照頭的深度即時加上影子和髮光。依序播放她的聲音，嘴唇跟著音量張開，插話就立刻停。自動換上新發布的版本，載入失敗就保留原來的角色 | 官方 Spine 4.2 服裝 |
-| A4 視窗和重啟 | [windows.ts](../desktop/shell/windows.ts)、[menu.ts](../desktop/shell/menu.ts)、[place.ts](../desktop/shell/place.ts)、[wander.ts](../desktop/shell/wander.ts)、[supervisor.ts](../desktop/shell/supervisor.ts)、[python.ts](../desktop/shell/python.ts)、[store.ts](../desktop/shell/store.ts) | 透明視窗、多螢幕、選單。她偶爾走幾步或站上最前面的視窗，腳步和視窗的速度一致，離家最多 240 像素，你一有動作就停。Python 當掉時角色留在畫面上，重開後補送沒回答的那一句 | |
+| A4 視窗和重啟 | [windows.ts](../desktop/shell/windows.ts)、[menu.ts](../desktop/shell/menu.ts)、[place.ts](../desktop/shell/place.ts)、[wander.ts](../desktop/shell/wander.ts)、[supervisor.ts](../desktop/shell/supervisor.ts)、[python.ts](../desktop/shell/python.ts)、[store.ts](../desktop/shell/store.ts) | 透明視窗、多螢幕、選單。她偶爾走幾步或站上最前面的視窗，跟她說「走一走」也會走。腳步和視窗的速度一致，離家最多 420 像素，你一有動作就停。Python 當掉時角色留在畫面上，重開後補送沒回答的那一句 | |
 
 ## 角色製作
 

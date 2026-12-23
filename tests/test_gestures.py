@@ -134,6 +134,43 @@ def test_fingers_follow_each_other_and_an_arm_takes_the_short_way() -> None:
     assert all(abs(b - a) <= 180 for a, b in pairwise(turns[:-1]))
 
 
+def test_one_finger_moves_alone_and_its_last_joint_the_most() -> None:
+    bones, places = figure()
+    for i, name in enumerate(("thumb", "index", "middle", "ring")):
+        tracks = tracks_of({f"{name}_r": [(0, 0), (0.5, 1), (1, 0)]}, bones, 100, places)
+        joints = [f"finger_r{i}{joint}" for joint in ("", "_1", "_2")]
+        assert set(tracks) == set(joints)
+        shorter = [-min(key[1] for key in tracks[joint]["scalex"].keys) for joint in joints]
+        assert shorter == sorted(shorter) and shorter[0] > 0
+
+
+def test_a_shoulder_rises_with_a_raised_arm_and_stays_for_a_low_one() -> None:
+    bones, places = figure()
+    for side in "rl":
+        raised, low = (
+            tracks_of({f"{side}0": [(0, 0), (1, turn), (2, 0)]}, bones, 100, places)
+            for turn in (150, 20)
+        )
+        assert raised[f"shoulder_{side}_aim"]["translatey"].at(1)[0] == pytest.approx(60)
+        assert low[f"shoulder_{side}_aim"]["translatey"].at(1)[0] == 0
+    both = tracks_of({"shoulders": [(0, 0), (1, 0.8), (2, 0)]}, bones, 100, places)
+    assert [both[f"shoulder_{side}_aim"]["translatey"].at(1)[0] for side in "rl"] == [80, 80]
+
+
+def test_a_knee_bends_while_the_foot_stays_and_one_leg_can_be_tucked() -> None:
+    bones, places = figure()
+    bent = tracks_of({"knee_r": [(0, 0), (1, 0.05), (2, 0)]}, bones, 100, places)
+    assert set(bent) == {"leg_r0", "leg_r1"}
+    assert bent["leg_r0"]["scalex"].at(1)[0] == bent["leg_r1"]["scalex"].at(1)[0] > 0
+    tucked = tracks_of({"tuck_l": [(0, 0), (1, 0.1), (2, 0)]}, bones, 100, places)
+    assert set(tucked) == {"ankle_l_ik", "leg_l0", "leg_l1"}
+    assert tucked["ankle_l_ik"]["translatey"].at(1)[0] == pytest.approx(10)
+    toes = tracks_of({"toes": [(0, 0), (1, 0.2), (2, 0)]}, bones, 100, places)
+    assert {name: set(some) for name, some in toes.items()} == {
+        "foot_r": {"scaley"}, "foot_l": {"scaley"},
+    }  # fmt: skip
+
+
 def test_a_sign_without_its_picture_is_left_out() -> None:
     bones, _ = figure()
     hands: Document = {f"hand_{s}": {f"hand_{s}": {}} for s in "rl"}
@@ -164,7 +201,14 @@ def figure() -> tuple[dict[str, Document], dict[str, Placed]]:
             (f"sleeve_{side}1", f"sleeve_{side}0", 14, 0, 0),
             (f"sleeve_{side}2", f"sleeve_{side}1", 12, 0, 0),
         ]  # fmt: skip
+        rows += [(f"foot_{side}", f"leg_{side}1", 24, 0, 0)]
+        rows += [(f"shoulder_{side}_aim", "root", 0, 0, 0)]
         rows += [(f"finger_{side}{i}", f"sleeve_{side}2", 4, 0, 20 * i - 40) for i in range(4)]
+        rows += [
+            (f"finger_{side}{i}_{joint}", f"finger_{side}{i}" + "_1" * (joint - 1), 3, 0, 0)
+            for i in range(4)
+            for joint in (1, 2)
+        ]
     bones: dict[str, Document] = {
         name: {"name": name, "x": x, "y": y, "rotation": turn, "length": 9}
         | ({"parent": parent} if parent else {})

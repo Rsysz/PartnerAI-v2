@@ -1,4 +1,5 @@
 import math
+from itertools import pairwise
 from typing import cast
 
 import cv2
@@ -10,7 +11,9 @@ from .weights import Document, _place
 FINGER_BONES = ("finger", "knuckle")
 BRUSH_PER_PALM = 0.52
 SMALLEST_FINGER = 0.25
-MESH_CELL = 13
+MESH_CELL = 10
+JOINTS = 0.0, 0.42, 0.72
+JOINT_BENDS_OVER = 0.24
 SAME_HAND_OVERLAP = 0.85
 
 
@@ -52,6 +55,8 @@ def _hand(
     for i, (start, tip) in enumerate(ends):
         x, y = places[holder].inside(*start)
         turn = math.degrees(math.atan2(*(tip - start)[::-1])) - places[holder].degrees
+        long = float(math.dist(start, tip))
+        lengths = [round(long * (b - a), 1) for a, b in pairwise([*JOINTS, 1.0])]
         skeleton["bones"].append(
             {
                 "name": f"{kind}_{side}{i}",
@@ -59,9 +64,18 @@ def _hand(
                 "x": round(x, 3),
                 "y": round(y, 3),
                 "rotation": round((turn + 180) % 360 - 180, 3),
-                "length": round(float(math.dist(start, tip)), 1),
+                "length": lengths[0],
             }
         )
+        for joint_number in range(1, len(JOINTS)):
+            skeleton["bones"].append(
+                {
+                    "name": f"{kind}_{side}{i}_{joint_number}",
+                    "parent": skeleton["bones"][-1]["name"],
+                    "x": lengths[joint_number - 1],
+                    "length": lengths[joint_number],
+                }
+            )
     places = _place(skeleton["bones"])
     points = sheet.opaque_points()
     for name in items:
@@ -133,6 +147,11 @@ def _find_fingers(sheet: Sheet, wrist: Array) -> tuple[Mask, list[tuple[Array, A
     return parts[1:-1, 1:-1], [(start, tip) for _, start, tip in found]
 
 
+def _eased(part: float) -> float:
+    t = min(1.0, max(0.0, part))
+    return t * t * (3 - 2 * t)
+
+
 def _tie_to_fingers(
     mesh: Mesh, sheet: Sheet, parts: Mask, ends: list[tuple[Array, Array]], first: int
 ) -> list[Weights]:
@@ -149,8 +168,12 @@ def _tie_to_fingers(
     for at, old, number in zip(mesh.at, mesh.weights, mine, strict=True):
         start, tip = ends[number]
         along = float((at - start) @ (tip - start) / ((tip - start) @ (tip - start)))
-        t = min(1.0, max(0.0, (along + 0.08) / 0.33))
-        share = t * t * (3 - 2 * t)
-        some = {bone: v * (1 - share) for bone, v in old.items()} | {first + int(number): share}
+        share = _eased((along + 0.08) / 0.33)
+        some = {bone: v * (1 - share) for bone, v in old.items()}
+        bone = first + int(number) * len(JOINTS)
+        for i, beyond in enumerate([*JOINTS[1:], math.inf]):
+            farther = _eased((along - beyond) / JOINT_BENDS_OVER + 0.5)
+            some[bone + i] = share * (1 - farther)
+            share *= farther
         out.append({bone: v for bone, v in some.items() if v > 0.004})
     return out

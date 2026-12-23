@@ -1,7 +1,7 @@
 import type {Abilities, Bundle, FromChat, FromPet, ToChat, ToPet} from './bridge';
 import {Casting} from './character/casting';
 import type {
-  Activity, FromDesktop, Rect, Settings, Source, TaskControl, TaskView, ToDesktop,
+  Activity, FromDesktop, Rect, RigAbilities, Settings, Source, TaskControl, TaskView, ToDesktop,
 } from './contracts';
 import {Conversation} from './input/conversation';
 import {Listening} from './input/listening';
@@ -11,6 +11,7 @@ import type {Saved} from './shell/store';
 import {Supervisor, type Host} from './shell/supervisor';
 import type {Attention} from './shell/wander';
 
+const WALK = 'walk';
 const STATUS: Record<Activity['state'], string> = {
   idle: '',
   thinking: '想一下…',
@@ -27,6 +28,7 @@ export interface Parts {
   appear(): void;
   aside(on: boolean): void;
   wander(attention: Attention, box?: Rect | null): void;
+  walkAbout(): void;
   capture(source: Source): Promise<string | null>;
   versions(): Promise<string[]>;
   read(version: string): Promise<Bundle>;
@@ -281,8 +283,10 @@ export class Desk {
         return this.parts.pet({type: 'voice', piece: {turn_id, seq, rate, caption, audio}});
       }
       case 'CharacterCue':
-        if (this.conversation.receive(message)) this.parts.pet({type: 'cue', cue: message});
-        return;
+        if (!this.conversation.receive(message)) return;
+        if (message.animation !== WALK) return this.parts.pet({type: 'cue', cue: message});
+        this.parts.pet({type: 'cue', cue: {...message, animation: null}});
+        return this.parts.walkAbout();
       case 'SampleRequest':
         return void this.sources.sample(message).then((sample) => this.agent.send(sample));
       case 'ApprovalRequest':
@@ -320,13 +324,18 @@ export class Desk {
 
   private knows(abilities: Abilities): void {
     this.abilities = abilities;
-    this.agent.send({schema_version: 1, type: 'RigAbilities', ...abilities});
+    this.agent.send(this.whatSheCanDo(abilities));
+  }
+
+  private whatSheCanDo(abilities: Abilities): RigAbilities {
+    const animations = abilities.animations.length ? [...abilities.animations, WALK] : [];
+    return {schema_version: 1, type: 'RigAbilities', ...abilities, animations};
   }
 
   private hello(): FromDesktop[] {
     const rig = this.abilities;
     return [
-      ...(rig ? [{schema_version: 1, type: 'RigAbilities', ...rig} as const] : []),
+      ...(rig ? [this.whatSheCanDo(rig)] : []),
       this.sources.message,
       this.settings,
     ];

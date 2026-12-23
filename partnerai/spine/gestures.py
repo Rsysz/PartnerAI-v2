@@ -1,4 +1,5 @@
 import math
+import re
 from collections.abc import Callable, Iterable
 from itertools import pairwise
 from pathlib import Path
@@ -15,6 +16,11 @@ from .shape import SKIN
 from .weights import Document, Placed, _place
 
 NEXT_FINGER_AFTER_S = 0.045
+NEXT_JOINT_AFTER_S = 0.03
+FINGERS = ("thumb", "index", "middle", "ring", "little")
+FINGER_JOINTS_SHORTEN_BY = {"": 0.2, "_1": 0.32, "_2": 0.4}
+THUMB_JOINTS_SHORTEN_BY = {"": 0.08, "_1": 0.2, "_2": 0.24}
+STRETCHED_FINGERS_GET_LONGER_BY = 0.12
 NEEDS_A_PICTURE = {"peace", "point", "thumb", "ok"}
 FOREARM_SHORTENS_BY = 0.4
 SHORTEST_SHOWN_S = 0.2
@@ -165,6 +171,8 @@ def tracks_of(
         if part.startswith("fingers"):
             for side in OUTWARD if part == "fingers" else part[-1]:
                 _curl_fingers(add, side, curve, places)
+        elif part[:-2] in FINGERS:
+            _curl_fingers(add, part[-1], curve, places, part[:-2])
         elif part in ("head_x", "head_y", "body_x", "body_y", "gaze_x", "gaze_y"):
             add(f"{part[:-2]}_aim", f"translate{part[-1]}", curve.times(AIM_DISTANCE))
         elif part == "lids":
@@ -188,8 +196,8 @@ def tracks_of(
             add(f"ankle_{part[-1]}_ik", f"translate{axis}", curve.times(unit))
         elif part.startswith("knee"):
             for side in OUTWARD if part == "knees" else part[-1]:
-                for bone, short in _knee_goes_inward(side, places, curve.times(unit)).items():
-                    add(bone, "scalex", short)
+                for bone, longer in _knee_goes_inward(side, places, curve.times(unit)).items():
+                    add(bone, "scalex", longer)
         elif part.startswith("toe"):
             for side in OUTWARD if part == "toes" else part[-1]:
                 add(f"foot_{side}", "scaley", curve)
@@ -207,16 +215,17 @@ def tracks_of(
         else:
             raise ValueError(f"動作書裡沒有這個聲部：{part}")
     for side in OUTWARD:
-        if turn := made.get(f"sleeve_{side}0", {}).get("rotate"):
-            lift = _shoulder_follows_the_arm(turn, side)
+        if arm_turn := made.get(f"sleeve_{side}0", {}).get("rotate"):
+            lift = _shoulder_follows_the_arm(arm_turn, side)
             add(f"shoulder_{side}_aim", "translatey", lift.times(AIM_DISTANCE))
     return made
 
 
 def _shoulder_follows_the_arm(turn: Curve, side: str) -> Curve:
     low, high = SHOULDER_FOLLOWS_AN_ARM_RAISED
-    raised = [(t, (OUTWARD[side] * v - low) / (high - low)) for t, v, *_ in turn.keys]
-    return Curve([(t, SHOULDER_FOLLOWS_BY * float(ease(much))) for t, much in raised])
+    raised = np.array([(OUTWARD[side] * v - low) / (high - low) for _, v, *_ in turn.keys])
+    lifts = SHOULDER_FOLLOWS_BY * ease(raised)
+    return Curve((key[0], float(lift)) for key, lift in zip(turn.keys, lifts, strict=True))
 
 
 def _knee_goes_inward(side: str, places: dict[str, Placed], curve: Curve) -> dict[str, Curve]:
@@ -252,11 +261,16 @@ def _short_way(turns: Iterable[float]) -> list[float]:
 
 
 def _curl_fingers(
-    add: Callable[[str, str, Curve], None], side: str, curve: Curve, places: dict[str, Placed]
+    add: Callable[[str, str, Curve], None],
+    side: str,
+    curve: Curve,
+    places: dict[str, Placed],
+    only: str | None = None,
 ) -> None:
     for kind in FINGER_BONES:
-        if names := sorted(name for name in places if name.startswith(f"{kind}_{side}")):
-            _bend_fingers(add, names, curve, places)
+        names = sorted(name for name in places if re.fullmatch(rf"{kind}_{side}\d", name))
+        if names:
+            _bend_fingers(add, names, curve, places, only)
 
 
 def _bend_fingers(
@@ -264,15 +278,30 @@ def _bend_fingers(
     names: list[str],
     curve: Curve,
     places: dict[str, Placed],
+    only: str | None,
 ) -> None:
     thumb, *others = names
     rows = [math.radians(places[name].degrees) for name in others]
     ahead = math.degrees(math.atan2(sum(map(math.sin, rows)), sum(map(math.cos, rows))))
-    for i, name in enumerate(names):
-        late = curve.later(NEXT_FINGER_AFTER_S * (len(names) - 1 - i))
+    for i, (name, called) in enumerate(zip(names, FINGERS, strict=False)):
+        if only not in (None, called):
+            continue
+        late = curve if only else curve.later(NEXT_FINGER_AFTER_S * (len(names) - 1 - i))
         lean = (places[name].degrees - ahead + 180) % 360 - 180
-        add(name, "rotate", late.times(-(0.3 if name == thumb else 0.6) * lean))
-        add(name, "scalex", late.times(-0.2 if name == thumb else -0.36))
+        add(name, "rotate", late.times(-(0.3 if name == thumb else 0.5) * lean))
+        shorter = THUMB_JOINTS_SHORTEN_BY if name == thumb else FINGER_JOINTS_SHORTEN_BY
+        for number, (joint, much) in enumerate(shorter.items()):
+            bend = late.later(NEXT_JOINT_AFTER_S * number)
+            add(f"{name}{joint}", "scalex", _foreshortened(bend, much))
+            if joint and name != thumb:
+                add(f"{name}{joint}", "rotate", bend.times(-0.12 * lean))
+
+
+def _foreshortened(curve: Curve, much: float) -> Curve:
+    return Curve(
+        (t, -v * (much if v > 0 else STRETCHED_FINGERS_GET_LONGER_BY * much))
+        for t, v, *_ in curve.keys
+    )
 
 
 def _shorten_forearm(

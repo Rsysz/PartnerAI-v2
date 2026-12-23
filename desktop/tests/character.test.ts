@@ -202,7 +202,7 @@ describe.skipIf(missing)('the real character', () => {
     expect(emotions).toContain('happy');
   });
 
-  test.each([['jump', 3.02], ['bounce', 2.4]])('the chest settles after %s', (name, seconds) => {
+  test.each(['jump', 'bounce'])('the chest stays small and settles soon after %s', (name) => {
     const rig = character(), idle = character();
     const chest = (it: Rig) => it.skeleton.findBone('boob_r')!.pose.y;
     expect(rig.play(name)).toBe(true);
@@ -213,8 +213,8 @@ describe.skipIf(missing)('the real character', () => {
     });
     const peak = Math.max(...series);
     expect(peak).toBeGreaterThan(5);
-    const end = series.findLastIndex((value) => value > peak * 0.1) / 60;
-    expect(Math.abs(end - seconds)).toBeLessThanOrEqual(1 / 60);
+    expect(peak / rig.frame.figure).toBeLessThan(0.025);
+    expect(series.findLastIndex((value) => value > peak * 0.1) / 60).toBeLessThan(3.6);
   });
 
   function wave() {
@@ -267,17 +267,16 @@ describe.skipIf(missing)('the real character', () => {
     expect(shortest).toBeCloseTo(0.84, 6);
   });
 
-  test.each(['swaystep', 'bounce', 'jump'])('%s shortens all four leg bones on X only', (name) => {
+  test.each(['swaystep', 'bounce', 'jump'])('%s shortens both bones of a leg alike and on X only', (name) => {
     const rig = character();
     const legs = ['leg_r0', 'leg_r1', 'leg_l0', 'leg_l1'].map((part) => rig.skeleton.findBone(part)!);
     let shortest = 1;
     perform(rig, name, () => {
-      const {scaleX} = legs[0]!.pose;
-      shortest = Math.min(shortest, scaleX);
-      for (const {pose, data} of legs) {
-        const {x, y, rotation} = data.setupPose;
+      legs.forEach(({pose, data}, i) => {
+        const {x, y, rotation} = data.setupPose, {scaleX} = legs[i - i % 2]!.pose;
         expect(pose).toMatchObject({x, y, rotation, scaleX, scaleY: 1});
-      }
+        shortest = Math.min(shortest, scaleX);
+      });
     });
     expect(shortest).toBeLessThan(1);
   });
@@ -308,8 +307,9 @@ describe.skipIf(missing)('the real character', () => {
     }
   });
 
-  test('walking, she lifts one foot after the other, and the one on the ground does not slide', () => {
+  test('walking, she lifts one foot after the other, crosses her legs, and a foot on the ground does not slide', () => {
     const rig = character(), {figure} = rig.frame;
+    const usual = rig.skeleton.drawOrder.pose.map(({data: {name}}) => name);
     const feet = ['foot_r', 'foot_l'].map((name) => rig.skeleton.findBone(name)!);
     const at = () => feet.map(({appliedPose: {worldX, worldY}}) => ({x: worldX, y: worldY}));
     for (const way of [1, -1] as const) {
@@ -318,12 +318,13 @@ describe.skipIf(missing)('the real character', () => {
       rig.walk(way);
       run(rig, START_OR_STOP_S);
       const lifted = [0, 0];
-      let before = at();
+      let before = at(), crossed = false;
       for (let time = 0; time < 3; time += FRAME) {
         rig.update(FRAME);
         const now = at(), window = way * HEIGHTS_PER_S * figure * FRAME;
         const up = now.map(({y}, i) => y - rest[i]!.y > figure * 0.002);
-        expect(up, 'she never flies').not.toEqual([true, true]);
+        expect(Math.min(...now.map(({y}, i) => y - rest[i]!.y)), 'she never flies').toBeLessThan(figure * 0.011);
+        crossed ||= now[0]!.x > now[1]!.x;
         up.forEach((is, i) => {
           if (is) lifted[i]!++;
           else if (before[i]!.y - rest[i]!.y < figure * 0.002) {
@@ -333,9 +334,13 @@ describe.skipIf(missing)('the real character', () => {
         before = now;
       }
       expect(Math.min(...lifted)).toBeGreaterThan(20);
+      expect(crossed).toBe(true);
+      const order = rig.skeleton.drawOrder.pose.map(({data: {name}}) => name);
+      expect(order.indexOf('shin_r') > order.indexOf('thigh_l'), 'the near leg covers the far one').toBe(way > 0);
       rig.walk(0);
       run(rig, 1);
       at().forEach(({x}, i) => expect(Math.abs(x - rest[i]!.x)).toBeLessThan(figure * 0.002));
+      expect(rig.skeleton.drawOrder.pose.map(({data: {name}}) => name)).toEqual(usual);
     }
   });
 

@@ -51,6 +51,7 @@ class Room {
         if (box !== undefined) this.front = box;
         this.wander = this.saved.wander;
       },
+      walkAbout: () => void this.calls.push('walk'),
       capture: async () => 'QUJD',
       versions: async () => this.published,
       read: async (version) => ({version}) as Bundle,
@@ -105,7 +106,7 @@ class Room {
 const SHELL: Shell = {
   name: '希亞', visible: true, now: 1_000_000,
   screens: [{source_id: 'screen:1', kind: 'screen', label: '螢幕 1'}],
-  openChat: vi.fn(), toggle: vi.fn(), pickWindow: vi.fn(), setOnTop: vi.fn(), quit: vi.fn(),
+  openChat: vi.fn(), toggle: vi.fn(), walkAbout: vi.fn(), pickWindow: vi.fn(), setOnTop: vi.fn(), quit: vi.fn(),
 };
 
 let room: Room;
@@ -373,6 +374,16 @@ describe('her walks', () => {
     expect([room.front, room.attention.question]).toEqual([null, false]);
   });
 
+  test('a walk is a gesture for the agent and a way for her window', () => {
+    room.ready();
+    room.desk.fromPet({type: 'loaded', abilities: RIG});
+    expect(room.sent.findLast(({type}) => type === 'RigAbilities')).toMatchObject({animations: [...RIG.animations, 'walk']});
+    room.say('走一走');
+    room.python({type: 'CharacterCue', turn_id: 't-1', seq: 0, intent: 'reply', emotion: 'happy', animation: 'walk', outfit: null});
+    expect(room.pet.at(-1)).toMatchObject({type: 'cue', cue: {emotion: 'happy', animation: null}});
+    expect(room.calls.at(-1)).toBe('walk');
+  });
+
   test('the menu tells her window at once and keeps the choice on the desktop', () => {
     room.ready();
     expect(room.click('設定', '到處走走')).toMatchObject({type: 'checkbox', checked: true});
@@ -438,7 +449,7 @@ describe('the character', () => {
     room.desk.fromPet({type: 'loaded', abilities: RIG});
     room.desk.fromPet({type: 'worn', outfits: ['coat']});
     expect([room.saved.worn, room.calls]).toEqual([['coat'], ['save']]);
-    expect(room.sent.at(-1)).toEqual({schema_version: 1, type: 'RigAbilities', ...RIG, worn: ['coat']});
+    expect(room.sent.at(-1)).toEqual({schema_version: 1, type: 'RigAbilities', ...RIG, animations: [...RIG.animations, 'walk'], worn: ['coat']});
   });
 });
 

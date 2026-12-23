@@ -38,8 +38,9 @@ vec2 place(mat3x2 where, vec2 aside, float edge) {
   return where * vec3(clamp((v_at - vec2(0., 171.5)) / 1440. + .5 + aside, edge, 1. - edge), 1.);
 }
 vec3 chart(mat3x2 where) { return texture(u_texture, place(where, vec2(0.), .002)).rgb; }
+float depthWithoutSteps(mat3x2 where) { return textureLod(u_texture, place(where, vec2(0.), .02), 3.).b * 800. - 300.; }
 float depth() {
-  float z = u_kind == 0 ? chart(u_skin).b * 800. - 300. : u_kind == 1 ? chart(u_hair).b * 800. - 300.
+  float z = u_kind == 0 ? depthWithoutSteps(u_skin) : u_kind == 1 ? depthWithoutSteps(u_hair)
     : u_kind == 2 ? 230. - .35 * (abs(v_at.x) - 136.) : u_kind == 3 ? 60. - 70. * pow(min(abs(v_at.x) / 130., 1.3), 2.)
     : u_kind == 4 ? -20. : -66. - 36. * (1. - pow(min(abs(v_at.x) / 390., 1.), 2.));
   float down = v_at.y - 171.5, a = u_turn.x, b = u_turn.y;

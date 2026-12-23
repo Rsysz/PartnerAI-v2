@@ -246,8 +246,8 @@ def add_depth(
     apexes = [np.array(xy(places[index[name]])) for name in ("boob_r", "boob_l") if name in index]
     body = Body(hip, chest, apexes, (bust or {}).get("radius", 0) or 1, outline)
 
-    ways: dict[str, Motion] = {"body_x": body.twist, "body_y": body.bend}
-    ways |= {
+    bends: dict[str, Motion] = {"body_x": body.twist, "body_y": body.bend}
+    bends |= {
         f"shoulder_{side}_y": Shoulder(chest, np.array(xy(places[index[joint]])), hip).sink
         for side in "rl"
         if (joint := f"sleeve_{side}0") in index
@@ -296,7 +296,7 @@ def add_depth(
                     _shoulder_blend(mesh.at, np.array(xy(places[mesh.bone]))),
                 )
             share = joints.weights_of(mesh.weights)
-            for clip, way in ways.items():
+            for clip, way in bends.items():
                 moves[clip] = partial(_without_bone_motion, way, mesh.at, z, joints, share, much)
             z = z + 0.6 * mesh.at[:, 1]
         mesh.draw_near_last(z)
@@ -319,7 +319,7 @@ def add_depth(
                 ]
                 _deform_track(clips[clip], mesh, slot, name, steps)
 
-    for clip, way in ways.items():
+    for clip, way in bends.items():
         clips[clip]["bones"] = joints.keys(clip, way)
     lean = [
         {"time": time, "value": round(LEAN_AT_FULL_TURN * angle / FULL_TRAVEL["head_x"][1], 3)}

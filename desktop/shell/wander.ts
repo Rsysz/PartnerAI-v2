@@ -1,8 +1,11 @@
 import {clamp, LEAP_S, SCREEN_MARGIN, standableEdge, type Area, type Spot} from './place';
 
 const MINUTE = 60_000;
-const FARTHEST_FROM_HOME = 240;
+const FARTHEST_FROM_HOME = 420;
 const SHORTEST_WALK = 60;
+const USUAL_WALK = [100, 380] as const;
+const WALK_ASKED_FOR = [260, 420] as const;
+const MINUTES_BETWEEN_WALKS = [1, 3] as const;
 
 export interface Attention {
   busy: boolean;
@@ -43,10 +46,15 @@ export class Wander {
   private leapAt: number;
   private visit: Visit | null = null;
   private quietFrom: number | null = 0;
+  private asked: 'to walk' | 'and walking' | null = null;
 
   constructor(now: number, private readonly random: () => number) {
-    this.walkAt = now + this.minutes(2, 6);
+    this.walkAt = now + this.minutes(...MINUTES_BETWEEN_WALKS);
     this.leapAt = now + this.minutes(4, 12);
+  }
+
+  walkAbout(): void {
+    this.asked = 'to walk';
   }
 
   next(now: number, world: World): Move | null {
@@ -58,7 +66,20 @@ export class Wander {
     else this.quietFrom ??= now + 20_000;
 
     if (this.visit && (world.dragging || world.focus)) this.endVisit(now);
-    if (held) return stop;
+    if (held) {
+      this.asked = null;
+      return stop;
+    }
+    if (this.asked && walking) {
+      this.asked = 'and walking';
+      return null;
+    }
+    if (this.asked === 'to walk') {
+      this.asked = 'and walking';
+      this.walkAt = now + this.minutes(...MINUTES_BETWEEN_WALKS);
+      return this.strollFrom(foot, home, world.area, WALK_ASKED_FOR);
+    }
+    this.asked = null;
     if (this.visit && movedSinceLanding(this.visit.box, front)) {
       this.endVisit(now);
       return {type: 'leap', to: home};
@@ -79,8 +100,8 @@ export class Wander {
       this.leapAt = now + this.minutes(4, 12);
     }
     if (now < this.walkAt) return null;
-    this.walkAt = now + this.minutes(2, 6);
-    return this.strollFrom(foot, home, world.area);
+    this.walkAt = now + this.minutes(...MINUTES_BETWEEN_WALKS);
+    return this.strollFrom(foot, home, world.area, USUAL_WALK);
   }
 
   private leapOntoWindow(now: number, {front, area, tall, foot, home}: World): Move | null {
@@ -98,13 +119,13 @@ export class Wander {
     this.leapAt = now + this.minutes(4, 12);
   }
 
-  private strollFrom(foot: Spot, home: Spot, area: Area): Move | null {
+  private strollFrom(foot: Spot, home: Spot, area: Area, [short, long]: readonly [number, number]): Move | null {
     if (!this.visit && Math.abs(foot.x - home.x) >= SHORTEST_WALK && this.random() < 0.5) {
       return {type: 'walk', to: home};
     }
     const left = Math.max(home.x - FARTHEST_FROM_HOME, this.visit?.edge.left ?? area.x + SCREEN_MARGIN);
     const right = Math.min(home.x + FARTHEST_FROM_HOME, this.visit?.edge.right ?? area.x + area.width - SCREEN_MARGIN);
-    const step = Math.round(80 + this.random() * 180) * (this.random() < 0.5 ? -1 : 1);
+    const step = Math.round(short + this.random() * (long - short)) * (this.random() < 0.5 ? -1 : 1);
     for (const distance of [step, -step]) {
       const x = clamp(foot.x + distance, left, right);
       if (Math.abs(x - foot.x) >= SHORTEST_WALK) return {type: 'walk', to: {x, y: foot.y}};
