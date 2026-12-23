@@ -120,7 +120,7 @@ export const flows = {
     ['B4', 'When the user mentions something from the past, Qwen3.5-9B adds a few similar words to the search and then decides which moment is meant. An embedding model did not do better.'],
     ['C1', 'WAI-17 paints the character four times over one OpenPose figure, and Qwen3.5-9B with its vision projector picks the best face. The image model and the seed are recorded.'],
     ['C2', 'See-through separates the art into layers, and rig-c/parts builds the rig from them.'],
-    ['B5', 'Route requests by ability. llama-server and speech.exe work today. ComfyUI is the next engine. The model files belong in config.toml.'],
+    ['B5', 'Route requests by ability. llama-server and speech.exe run here. For ComfyUI the whole GPU is lent until he speaks. The model files belong in config.toml.'],
   ],
   talk: [
     ['A1', 'The user writes “Wave to me.” The desktop creates a turn ID.'],

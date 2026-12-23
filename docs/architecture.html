@@ -596,7 +596,7 @@ text{font-family:Arial,"Segoe UI",sans-serif;fill:#f0f5fd}
 <text class="body" x="1399" y="812" style="font-size:17px">Checks the tool, arguments and expiry.</text>
 <text class="body" x="1399" y="834" style="font-size:17px">Asks on the device in use.</text>
 <text class="body" x="1399" y="856" style="font-size:17px">One approval covers one exact action.</text>
-<text class="example" x="1399" y="881" style="fill:#54dfc5;font-size:16px">One move in a game</text>
+<text class="example" x="1399" y="881" style="fill:#54dfc5;font-size:16px">Open Discord  ·  one move in a game</text>
 </g>
 <g id="local-B7" data-node="B7" data-status="built">
 <rect x="582" y="944" width="366" height="140" rx="14" fill="#151f2e" stroke="#40546c" stroke-width="1.4"/>
@@ -759,7 +759,7 @@ text{font-family:Arial,"Segoe UI",sans-serif;fill:#f0f5fd}
 <text class="cap" x="350" y="219.5" text-anchor="middle" style="fill:#54dfc5;font-size:14px">B5</text>
 <text class="body" x="73" y="246" style="font-size:17px">Keeps the description, art and seed.</text>
 <text class="body" x="73" y="268" style="font-size:17px">Goes on after any interruption.</text>
-<text class="body" x="73" y="290" style="font-size:17px">Later: asks B5 for the GPU.</text>
+<text class="body" x="73" y="290" style="font-size:17px">Borrows the GPU until he speaks.</text>
 <text class="example" x="73" y="315" style="fill:#ffc278;font-size:16px">WAI-17  ·  OpenPose</text>
 </g>
 <g id="spine-C2" data-node="C2" data-status="partly">
@@ -1033,7 +1033,6 @@ text{font-family:Arial,"Segoe UI",sans-serif;fill:#f0f5fd}
   "L1": {
    "intro": "The PC accepts desktop requests, observes permitted sources on its own initiative and runs tasks delegated by MUSE.",
    "today": "The local model answers. Fixed rules carry out clear requests such as a reminder or a to-do. For a skill the model only decides whether the sentence really asks for it, and the program works out the inputs. An answer from MUSE may arrive much later.",
-   "next": "Desktop tools.",
    "boundary": "Route local skills to their owner and MUSE skills through X1. Keep conversation turns independent of long-running tasks. See Local runtime for the detailed flow.",
    "reuse": "The conversation settings from chat.py and the reminder rules from hands.py, without Home.",
    "test": "tests/test_turns.py: a local game starts and words control it. Without MUSE the calendar is refused at once, with the reason."
@@ -1161,15 +1160,14 @@ text{font-family:Arial,"Segoe UI",sans-serif;fill:#f0f5fd}
   "B5": {
    "intro": "Route each request to a model adapter and schedule access to local compute.",
    "today": "Loads and unloads llama-server and speech.exe on demand, within 10500 MiB of GPU memory. Speech recognition runs on the CPU. For the user an observation stops at once, and a long job pauses at its next checkpoint. An unused model leaves after ten minutes. During a full-screen program only the user and running tasks may load one.",
-   "next": "ComfyUI as a further engine.",
    "boundary": "One scheduler owns the GPU. Loaded models never exceed the budget, and work on the CPU runs beside it.",
    "reuse": "The measured llama-server settings from chat.py.",
    "test": "tests/test_models.py uses fake engines: the least recently used model leaves first, a failed load frees the GPU, and a crashed model is loaded again."
   },
   "B6": {
    "intro": "Validate tool requests and check the outcome of each permitted action.",
-   "today": "core/tools.py knows each tool with its inputs, its permission and its time limit. It checks them, asks if needed and runs the action once. No answer means uncertain, not failed. A move in a game is the first tool.",
-   "next": "Desktop tools, such as opening an approved app.",
+   "today": "core/tools.py knows each tool with its inputs, its permission and its time limit. It checks them, asks if needed and runs the action once. No answer means uncertain, not failed. Moves in a game, opening a program from the start menu, the volume and the media keys go through here.",
+   "next": "Closing programs and moving windows.",
    "decide": "A remote request asks on the device in use. The answer counts once, for that action, until it expires.",
    "boundary": "Bind an approval to the exact text that the user read, and to its expiry. Observation content cannot grant permission.",
    "messages": "ApprovalRequest (action, target, digest, expires_at), ApprovalAnswer and ApprovalClosed.",
@@ -1186,19 +1184,19 @@ text{font-family:Arial,"Segoe UI",sans-serif;fill:#f0f5fd}
   },
   "C1": {
    "intro": "Save the source material needed to reproduce one character build.",
-   "today": "characters/\u003cname>/job.json holds the description, the seed and the step. A new person is painted four times, and the vision model keeps the best face. Other clothes are painted over a finished person, and the user picks one of four. After an interruption the work goes on with the same step. Every build records the seed, the image model, the compiler version and a hash of each source.",
-   "next": "Ask B5 for the GPU. Until then the desktop has to be closed while a character is made.",
+   "today": "characters/\u003cname>/job.json holds the description, the seed and the step. A new person is painted four times, and the vision model keeps the best face. Other clothes are painted over a finished person, and the user picks one of four. The skill character.make does the waiting jobs in the background and borrows the whole GPU from B5. When he speaks, it stops, and later it goes on with the same step. Every build records the seed, the image model, the compiler version and a hash of each source.",
+   "next": "Order new characters and clothes in the chat.",
    "boundary": "The job keeps its own copy of the description, so changing character/drawing.json later never mixes two people.",
    "reuse": "The steps, the prompts and the pose from rigging.py, local.py and spine_pipeline, checked picture by picture against v1.",
    "test": "tests/test_production.py plays ComfyUI, See-through and rig-c: a job goes on after any stop, a bad painting is replaced, and clothes return to their person. tests/test_spine.py: every source changes the version."
   },
   "C2": {
    "intro": "Produce a candidate rig from the pinned inputs.",
-   "today": "Splits the painting with See-through, corrects the layers until they add up to the painting again, measures the joints and compiles with rig-c/parts. The build then adds depth and gestures and lets the coat follow the body. It names a missing part, a broken reference or a timeline that runs backwards, and stops.",
-   "next": "Send the GPU work through B5. Bare feet and several coats for one person are still missing.",
+   "today": "Splits the painting with See-through, corrects the layers until they add up to the painting again, measures the joints and compiles with rig-c/parts. The build then adds depth, bending fingers and twenty gestures and lets the coat follow the body. Pictures from extras/, such as a fist, antlers and earrings, join the finished rig without compiling. It names a missing part, a broken reference or a timeline that runs backwards, and stops.",
+   "next": "Bare feet.",
    "boundary": "The same sources always give the same version, and the sources never change.",
    "reuse": "The corrections, joints, depth and gestures from spine_pipeline. Their results are equal to those of v1.",
-   "test": "tests/test_restore.py, test_anatomy.py, test_relief.py and test_gestures.py check one step each. tests/test_spine.py works on copies of the real character: broken parts, clothes and pictures stop the build, and the coat moves as far as the body below it."
+   "test": "tests/test_restore.py, test_anatomy.py, test_relief.py, test_fingers.py, test_gestures.py and test_extras.py check one step each. tests/test_spine.py works on copies of the real character: broken parts, clothes and pictures stop the build, and the coat moves as far as the body below it."
   },
   "C3": {
    "intro": "A person inspects the exact candidate version in fixed poses. Structural defects were already rejected during the build.",
@@ -1614,7 +1612,7 @@ text{font-family:Arial,"Segoe UI",sans-serif;fill:#f0f5fd}
    ],
    [
     "B5",
-    "Route requests by ability. llama-server and speech.exe work today. ComfyUI is the next engine. The model files belong in config.toml."
+    "Route requests by ability. llama-server and speech.exe run here. For ComfyUI the whole GPU is lent until he speaks. The model files belong in config.toml."
    ]
   ],
   "talk": [
