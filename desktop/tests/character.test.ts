@@ -231,13 +231,19 @@ describe.skipIf(missing)('the real character', () => {
     return samples;
   }
 
+  function swings(turns: number[], atLeast: number): number {
+    let count = 0, up = true, furthest = turns[0]!;
+    for (const turn of turns) {
+      if (up ? turn < furthest : turn > furthest) furthest = turn;
+      else if (Math.abs(turn - furthest) >= atLeast) [count, up, furthest] = [count + 1, !up, turn];
+    }
+    return count + 1;
+  }
+
   test('the forearm rises past 90°, waves at least three times and returns to rest', () => {
     const samples = wave();
-    let crossings = 0;
-    for (const {arm} of samples) {
-      if (crossings % 2 ? arm > -116 && arm < -90 : arm < -122) crossings++;
-    }
-    expect(crossings).toBeGreaterThanOrEqual(7);
+    const raised = samples.map(({arm}) => arm).filter((arm) => arm < -90);
+    expect(swings(raised, 15)).toBeGreaterThanOrEqual(6);
     expect(samples.at(-1)!.arm).toBeCloseTo(0, 9);
   });
 

@@ -75,7 +75,7 @@ async function drawAll(bundle: Bundle): Promise<void> {
   const stage = new Stage(canvas);
   const first = await stage.load(bundle);
   const {frame, abilities} = first, unit = (stage.actor!.tall * PICTURE_SCALE) / frame.figure;
-  canvas.width = Math.ceil(2 * frame.reach * unit);
+  canvas.width = 2 * Math.ceil(frame.reach * unit);
   canvas.height = Math.ceil(frame.rise * unit);
   const all = poses(first), frames = new Map<string, number>();
   for (const name of abilities.animations) {

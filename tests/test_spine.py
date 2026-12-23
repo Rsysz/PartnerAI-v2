@@ -341,7 +341,7 @@ def test_commands_from_the_rig_to_the_character_in_use(tmp_path, capsys, monkeyp
     assert run("build", name)[1].err.endswith(f"裡沒有「{name}」\n")
     project = character.copy(tmp_path / "data/characters")
     code, said = run("build", name)
-    assert (code, "antlers、coat、skirt" in said.out) == (0, True)
+    assert (code, "antlers、barefoot、coat、skirt" in said.out) == (0, True)
     version = said.out[:12]
     with changed(project / "config.json") as config:
         config["generation"]["seed"] += 1

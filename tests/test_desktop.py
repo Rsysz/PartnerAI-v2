@@ -145,7 +145,7 @@ def test_every_gesture_can_be_tried_by_hand(folder, library):
 def test_the_review_finds_the_one_gesture_that_changed(folder, library):
     changed = read(folder / "changed.json")
     assert changed["old"] == {}
-    assert changed["newer"].keys() == {"wave", "wave+antlers+coat+skirt"}
+    assert changed["newer"].keys() == {"wave", "wave+antlers+barefoot+coat+skirt"}
 
 
 def test_nothing_is_left_running(folder, runs):
