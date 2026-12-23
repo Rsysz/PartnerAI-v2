@@ -23,6 +23,8 @@ PAGE = 4096
 
 
 def assemble(work: Work) -> None:
+    if _unchanged(work):  # her bones too, which the next step would measure
+        return
     # With the bones of an earlier round rig-c would cut the limbs before they are measured.
     work.config = {key: value for key, value in work.config.items() if key not in SECTIONS}
     work.corrected()
@@ -33,6 +35,8 @@ def assemble(work: Work) -> None:
 
 def propose(work: Work) -> None:
     """Bones, cloth and physics."""
+    if _unchanged(work):
+        return
     rig, pose = work.where / RIG, work.read("pose.json")
     settings = {key: value for key, value in work.config.items() if key not in SECTIONS}
     settings["cloth"] = copy.deepcopy(CLOTH)
@@ -101,8 +105,7 @@ def build(work: Work) -> None:
     compiled = work.where / COMPILED
     for name in MADE_BY_RIGC:  # the last round must not look like this one
         (compiled / name).unlink(missing_ok=True)
-    work.corrected()
-    if work.job.checked == _body(work) and _only_changes(work):
+    if _unchanged(work) and _only_changes(work):
         return
     while True:
         work.corrected()
@@ -127,6 +130,11 @@ def build(work: Work) -> None:
         # Another painting would not help, because the check that stopped rig-c stays the same.
         raise Blocked(f"rig-c 停在檢查，沒寫出 {'、'.join(missing)}，要先把那一項改成 warning")
     work.job.checked = _body(work)
+
+
+def _unchanged(work: Work) -> bool:
+    work.corrected()
+    return work.job.checked == _body(work)
 
 
 def _body(work: Work) -> str:

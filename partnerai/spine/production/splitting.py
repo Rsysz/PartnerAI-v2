@@ -4,6 +4,7 @@ import json
 import re
 import shutil
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from functools import partial
 from pathlib import Path
 from typing import Any
@@ -21,6 +22,11 @@ from .rigc import plan_from, tail
 from .stops import Blocked
 from .tidy import only_clothes
 from .work import Work
+
+FACE_STEPS = 18
+"""See-through takes 30 for a whole figure. In a close face nobody sees a difference."""
+AT_ONCE = 4
+"""Corrections side by side. Each one takes about ten seconds."""
 
 
 def paint(work: Work) -> None:
@@ -57,8 +63,13 @@ def _over(
     """How to paint something over her, and the square around her head if only that matters."""
     artist, base, words = work.tools.artist, person / "painting.png", work.job.costume
     if garment.part == "hand":
-        close, area = hands.scene(person)
-        return lambda seed: png(hands.join(person, artist.hand(close, area, words, seed))), None
+        shape = hands.SHAPES[garment.alias or ""]
+        close, area = hands.scene(person, shape)
+
+        def paint(seed: int) -> bytes:
+            return png(hands.join(person, shape, artist.hand(close, area, words, seed)))
+
+        return paint, None
     costume, settings = load(person).costume, read(person / "config.json")
     if garment.part == "face":
         box = tuple(settings["seethrough"]["head_box"])
@@ -107,8 +118,9 @@ def head(work: Work) -> None:
 
 
 def split(work: Work, part: str, within: str = "") -> None:
-    """See-through takes about ten minutes for a picture."""
-    out = f"{within}layers/{part}"
+    """See-through takes about eight minutes for a picture, and six for a face."""
+    out, order = f"{within}layers/{part}", work.job.garment
+    quick = within or (order and order.part == "face")
     work.fresh(out)
     work.rig(
         "inputs", "--source", f"{within}painting.png", "--config", "config.json",
@@ -117,7 +129,7 @@ def split(work: Work, part: str, within: str = "") -> None:
     said = work.rig(
         "comfy", "seethrough", "--image", f"{within}inputs/st_input_{part}.png", "--out", out,
         "--host", work.tools.comfy, "--resolution", 1280, "--offload", "--lama",
-        "--wait", 3600, "--timeout", 7200,
+        "--wait", 3600, "--timeout", 7200, *(["--steps", FACE_STEPS] if quick else []),
     )  # fmt: skip
     if not (work.where / out / "layers.json").exists():
         (work.where / "seethrough.log").write_text(said, encoding="utf-8")
@@ -187,31 +199,33 @@ def touchup(work: Work) -> None:
     """Correct the layers of the person, of each face and of all clothes. The model paints more
     than the clothes, so first only they are laid over her own painting."""
     settings, pose = work.config, work.read("pose.json")
-    runs: list[tuple[str, str, str, str, dict[str, Any]]] = [
-        ("layers/clean", "painting.png", "layers/full", "layers/head", {})
-    ]
-    for one in settings["assemble"].get("alternates", []):
-        how: dict[str, Any] = {"square": True}
-        if not _is_face(one):
-            how |= {"base": work.where / "layers/clean", "worn": one["parts"],
-                    "arms": arm_points(pose)}  # fmt: skip
-        out = f"alt/{one['name']}/layers/clean"
-        runs.append((out, one["source"], one["full"], one["head"], how))
-    for out, source, whole, close, how in runs:
-        work.go_on()
-        work.fresh(out)
-        if "worn" in how:
-            picture = only_clothes(
-                work.where, work.where / source, work.where / whole,
-                settings["assemble"]["plan"], how["worn"],
-            )  # fmt: skip
-            source = f"{out.removesuffix('/layers/clean')}/painting.png"
-            work.keep(work.where / source, picture)
+    plan, joints = settings["assemble"]["plan"], shoulders(pose)
+
+    def correct(out: str, source: str, full: str, head: str, **how: Any) -> None:
         work.tools.correct(
-            work.where / source, work.where / out, settings["assemble"]["plan"],
-            work.where / whole, work.where / close, settings["seethrough"]["head_box"],
-            shoulders(pose), **how,
+            work.where / source, work.where / out, plan, work.where / full, work.where / head,
+            settings["seethrough"]["head_box"], joints, **how,
         )  # fmt: skip
+
+    def alternate(one: Document) -> None:
+        work.go_on()
+        folder, source, how = f"alt/{one['name']}", one["source"], {}
+        if not _is_face(one):
+            worn = one["parts"]
+            how = {"base": work.where / "layers/clean", "worn": worn, "arms": arm_points(pose)}
+            picture = only_clothes(
+                work.where, work.where / source, work.where / one["full"], plan, worn
+            )
+            source = f"{folder}/painting.png"
+            work.keep(work.where / source, picture)
+        work.fresh(f"{folder}/layers/clean")
+        correct(f"{folder}/layers/clean", source, one["full"], one["head"], square=True, **how)
+
+    work.fresh("layers/clean")
+    correct("layers/clean", "painting.png", "layers/full", "layers/head")
+    # Clothes need the finished layers of the person. Among themselves nothing has to wait.
+    with ThreadPoolExecutor(AT_ONCE) as pool:
+        list(pool.map(alternate, settings["assemble"].get("alternates", [])))
 
 
 def put_on(work: Work) -> None:

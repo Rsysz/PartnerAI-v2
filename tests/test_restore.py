@@ -357,6 +357,21 @@ def test_the_skin_around_the_lashes_only_darkens_what_is_behind() -> None:
     assert np.abs(flat(parts, order, (SIZE, SIZE))[0] - painting).max() < 11
 
 
+def test_nothing_is_guessed_for_the_lashes_below_the_fringe() -> None:
+    """A closing lid would pull it down from there."""
+    face, lashes, fringe = box(40, 40, 200, 200), box(84, 92, 156, 110), box(40, 40, 200, 100)
+    painting = paint((face, SKIN))
+    painting[lashes], painting[fringe] = INK, HAIR
+    skin = np.full_like(painting, SKIN)
+    lines = {"face": layer(face, skin), "hair_front": layer(fringe, painting)}
+    order = ["face", "lash_r", "hair_front"]
+    for known in (100, 96):  # the row where See-through ends the lashes
+        mask = lashes & box(0, known, SIZE, SIZE)
+        parts, _ = restore(painting, order, lines | {"lash_r": layer(mask, painting)})
+        rows = np.flatnonzero(whole(parts["lash_r"])[..., 3].any(1))
+        assert rows[0] == known and rows[-1] == 109
+
+
 def test_the_eyeball_stays_inside_the_lower_lid() -> None:
     """Extra iris wider than the lid would show below it during motion."""
     parts, _, _ = eye()

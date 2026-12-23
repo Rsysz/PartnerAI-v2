@@ -19,6 +19,7 @@ from partnerai.spine.production.work import Tools, Work
 SIZE = (600, 800)
 ELBOW, WRIST = np.array([200.0, 300.0]), np.array([110.0, 420.0])
 SKIN, PALE = (230, 180, 160), (200, 200, 210)
+FIST = hands.SHAPES["fist"]
 DRAWING = Drawing(checkpoint="paper", who="a woman", body="standing")
 
 
@@ -89,15 +90,34 @@ def work(where, artist):
 
 
 def test_the_forearm_stands_upright_in_the_picture(person):
-    base, mask = hands.scene(person)
+    base, mask = hands.scene(person, FIST)
     seen = hands.view(person)
     assert base.size == mask.size == (1024, 1024)
     assert seen.back(512, seen.wrist) == pytest.approx(WRIST, abs=0.5)
     arm = np.asarray(base)[..., 2] < 200
-    middle = [np.flatnonzero(arm[row]).mean() for row in (seen.wrist - 100, seen.wrist + 100)]
+    middle = [np.flatnonzero(arm[row]).mean() for row in (seen.wrist + 40, seen.wrist + 100)]
+    assert not arm[: seen.wrist - 4].any()  # her open hand would show above a fist
     assert middle == pytest.approx([512, 512], abs=8)
     top, bottom = mask.getbbox()[1], mask.getbbox()[3]
     assert top < seen.wrist < bottom < seen.wrist + 10
+
+
+def test_a_hand_painted_on_a_leaning_arm_stands_upright_again(person):
+    shape = hands.Shape("", high=0.6, lean=50)
+    base, mask = hands.scene(person, shape)
+    wrist = hands.view(person).wrist
+    out = np.array([-math.sin(math.radians(50)), -math.cos(math.radians(50))])
+    joint = 512 - (wrist - 512) * out  # turned about the middle of the picture
+    assert mask.getpixel(tuple(np.rint(joint + 60 * out).astype(int))) == 255
+    assert mask.getpixel(tuple(np.rint(joint - 60 * out).astype(int))) == 0
+    assert np.asarray(base)[tuple(np.rint(joint - 60 * out).astype(int)[::-1])][2] < 200
+    # A finger as wide as the arm, straight on from it.
+    ends = [tuple(joint + far * out) for far in (-20, 300)]
+    ImageDraw.Draw(base).line(ends, PALE, round(24 * hands.view(person).zoom))
+    made = hands.join(person, shape, base)
+    left, top, right, _ = made.getbbox()
+    assert (left + right) / 2 == pytest.approx(512, abs=8)
+    assert wrist - top == pytest.approx(300, abs=20)
 
 
 def test_he_picks_a_fist_and_both_hands_get_it(person, tmp_path):
@@ -105,7 +125,7 @@ def test_he_picks_a_fist_and_both_hands_get_it(person, tmp_path):
     where = queue.hand(person.name, "fist")
     assert where.name == "毛衣 fist"
     assert not make(work(where, artist)) and load(where).choose
-    assert artist.words == hands.SHAPES["fist"]
+    assert artist.words == FIST.words
     with Image.open(where / "choices.png") as sheet:
         assert sheet.size == (4 * 840, 900)
         assert sheet.getpixel((10, 100)) == (96, 110, 120)
@@ -145,7 +165,8 @@ def test_the_next_fist_replaces_the_first_and_the_others_stay(person, tmp_path):
     write(person / EXTRAS, {"canvas": SIZE, "pieces": old, "costumes": {"聖誕": ["鹿角"]}})
     order = tmp_path / "order"
     order.mkdir()
-    hands.join(person, Artist().hand(*hands.scene(person), "", 1)).save(order / "painting.png")
+    painted = Artist().hand(*hands.scene(person, FIST), "", 1)
+    hands.join(person, FIST, painted).save(order / "painting.png")
     hands.wear(person, order, "fist")
     extras = read(person / EXTRAS)
     assert extras["pieces"][0] == old[1] and extras["costumes"] == {"聖誕": ["鹿角"]}

@@ -55,7 +55,7 @@ class Studio:
         self.refusals = 0
         self.blocked = False
         self.notes = []
-        self.commands = []
+        self.commands, self.quick = [], {}
         self.pages = 1
         self.after_picture = lambda: None
 
@@ -125,7 +125,9 @@ class Studio:
         if step == "inputs":
             assert (where / command[command.index("--source") + 1]).is_file()
         elif step == "comfy":
-            self.split(where / command[command.index("--out") + 1])
+            out = command[command.index("--out") + 1]
+            self.quick[out] = "--steps" in command
+            self.split(where / out)
         elif "--head-box" in command:
             return json.dumps({"head_box": HEAD})
         elif "--propose-plan" in command:
@@ -429,16 +431,18 @@ def test_only_her_own_body_is_measured_again(tmp_path):
         queue.redo(person.name, step)
         studio.commands.clear()
         assert studio.make() and load(person).check == "pass"
-        return studio.commands[studio.commands.index("propose") + 1 :]
+        return studio.commands
 
     assert studio.make() and studio.commands[-2:] == ["build", "repack"]
     shorter = ["assemble", "rig", "skeleton", "repack"]
-    assert again("faces")[-4:] == shorter
+    assert again("faces") == shorter
     assert read(person / COMPILED / "skeleton.json")["assemble"]["alternates"]
     config = read(person / "config.json")
     write(person / "config.json", config | {"idle": {"breath": 2}})
-    assert again("faces")[-2:] == ["build", "repack"]
-    assert again("faces")[-4:] == shorter
+    measured = again("faces")
+    assert measured[0] == "assemble" and measured[-3:] == ["propose", "build", "repack"]
+    assert again("faces") == shorter
+    assert again("propose")[-2:] == ["build", "repack"]
 
 
 def test_he_picks_another_face_without_splitting_the_rest_again(tmp_path):
@@ -447,6 +451,10 @@ def test_he_picks_another_face_without_splitting_the_rest_again(tmp_path):
     person = queue.new("毛衣", "navy sweater", drawing, seed=10)
     studio = Studio(person)
     assert studio.make()
+    assert studio.quick == {
+        "layers/full": False, "layers/head": False,
+        "alt/happy/layers/head": True, "alt/calm/layers/head": True,
+    }  # fmt: skip
     calm = (person / "alt/calm/painting.png").read_bytes()
     with pytest.raises(ValueError, match="shy"):
         queue.face(person.name, "shy")
@@ -460,9 +468,8 @@ def test_he_picks_another_face_without_splitting_the_rest_again(tmp_path):
         queue.pick(where.name, 3)
         studio.commands.clear()
         assert artist.make() and studio.make()
-        assert artist.commands == ["inputs", "comfy"]
-        assert studio.commands[-4:] == ["assemble", "rig", "skeleton", "repack"]
-        assert "comfy" not in studio.commands
+        assert artist.commands == ["inputs", "comfy"] and artist.quick == {"layers/head": True}
+        assert studio.commands == ["assemble", "rig", "skeleton", "repack"]
         face = person / f"alt/{feeling}"
         assert (face / "painting.png").read_bytes() == (where / "painting.png").read_bytes()
         assert load(person).drawing.faces[feeling] == asked

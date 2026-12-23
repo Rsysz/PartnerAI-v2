@@ -15,7 +15,7 @@ from typing import Any
 from PIL import Image
 
 from . import extras
-from .gestures import enliven
+from .gestures import enliven, finer
 from .motion import fit
 from .validation import Document, regions, validate
 from .weights import soften
@@ -95,6 +95,7 @@ def rebuild(project: Path, stage: Path, gestures: Sequence[str] = ()) -> Built:
         image.verify()
     softened = soften(skeleton)
     sets["gestures"] = enliven(skeleton, atlas, stage / "skeleton.png", sets.get("bust"))
+    finer(skeleton.get("animations", {}))
     validate(skeleton, sets, pictures)
     write(stage / "skeleton.json", skeleton)
     write(stage / "sets.json", sets)

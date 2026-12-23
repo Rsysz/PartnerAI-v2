@@ -265,7 +265,7 @@ export const modules = {
   },
   C2: {
     intro: 'Produce a candidate rig from the pinned inputs.',
-    today: 'Splits the painting with See-through, corrects the layers until they add up to the painting again, measures the joints and compiles with rig-c/parts. New faces and clothes skip the long check of her joints. The build then adds depth, bending fingers and twenty gestures and lets the coat follow the body. Pictures from extras/, such as a fist, antlers and earrings, join the finished rig without compiling. It names a missing part, a broken reference or a timeline that runs backwards, and stops.',
+    today: 'Splits the painting with See-through, corrects the layers until they add up to the painting again, measures the joints and compiles with rig-c/parts. New faces and clothes skip the long check of her joints. The build then adds depth, bending fingers and twenty-three gestures and lets the coat follow the body. Pictures from extras/, such as a fist, antlers and earrings, join the finished rig without compiling. It names a missing part, a broken reference or a timeline that runs backwards, and stops.',
     next: 'Bare feet.',
     boundary: 'The same sources always give the same version, and the sources never change.',
     reuse: 'The corrections, joints, depth and gestures from spine_pipeline. Their results are equal to those of v1.',

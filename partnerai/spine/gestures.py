@@ -26,6 +26,8 @@ LATER = 0.045
 """Seconds from one finger to the next."""
 DRAWN = {"peace", "point", "thumb", "ok"}
 """Shapes that fingers cannot bend into. Without the picture there is no such gesture."""
+LONGEST = 0.16
+"""Seconds. A tenth of it is about one picture on the screen."""
 SIDES = {"r": -1, "l": 1}  # Sign of an outward turn.
 STAND = {"r0": -13, "l0": -12, "r1": -3, "l1": -5}
 """Lower the arms at rest. They were spread for easier cutting in the source art."""
@@ -340,8 +342,9 @@ def gestures(skeleton: Document, unit: float, book: dict[str, Gesture] = BOOK) -
         made.append(name)
     # A smaller weight shift keeps the tops of the thighs from separating.
     for track, much in (("translatex", 0.45), ("translatey", 0.35)):
-        for key in clips.get("sway", {}).get("bones", {}).get("hip", {}).get(track, []):
-            key["value"] = round(key.get("value", 0) * much, 4)
+        hip = clips.get("sway", {}).get("bones", {}).get("hip", {})
+        if track in hip:
+            hip[track] = _loop([(k.get("time", 0), much * k.get("value", 0)) for k in hip[track]])
     idle = clips.get("idle", {}).get("bones", {})
     # Idle squashed the eyes at the same instant each loop. Let alive blink instead.
     if "alive" in made and "lids_aim" in bones:
@@ -354,6 +357,48 @@ def gestures(skeleton: Document, unit: float, book: dict[str, Gesture] = BOOK) -
             if isinstance(key.get("curve"), list):
                 key["curve"][1::2] = [round(n + lower, 4) for n in key["curve"][1::2]]
     return made
+
+
+def _loop(points: list[Point]) -> list[Document]:
+    """rig-c turns the hip back at sharp corners. The end also has to run into the start."""
+    end = points[-1][0]
+    before, after = ([(t + shift, v) for t, v in points] for shift in (-end, end))
+    whole = Curve(before[:-1] + points + after[1:])
+    whole.keys = [key for key in whole.keys if 0 <= key[0] <= end]
+    return whole.json()
+
+
+def finer(clips: Document) -> None:
+    """The player draws every curve as ten straight lines. That shows in a long one, so it
+    becomes several short ones of exactly the same shape."""
+    for clip in clips.values():
+        for tracks in clip.get("bones", {}).values():
+            for track, keys in tracks.items():
+                usual = 1.0 if track.startswith("scale") else 0.0
+                cut = [row for pair in pairwise(keys) for row in _pieces(*pair, usual)]
+                tracks[track] = cut + keys[-1:]
+
+
+def _pieces(key: Document, after: Document, usual: float) -> list[Document]:
+    curve = key.get("curve")
+    if not isinstance(curve, list) or len(curve) != 4:
+        return [key]
+    start, end = ((row.get("time", 0.0), row.get("value", usual)) for row in (key, after))
+    points = [start, tuple(curve[:2]), tuple(curve[2:]), end]
+    count, out = math.ceil((end[0] - start[0]) / LONGEST - 1e-6), []
+    for left in range(count, 0, -1):
+        # De Casteljau: the first part of what is left, and then the rest.
+        rows = [points]
+        while len(rows[-1]) > 1:
+            rows.append([
+                tuple(a + (b - a) / left for a, b in zip(p, q, strict=True))
+                for p, q in pairwise(rows[-1])
+            ])  # fmt: skip
+        (time, value), *handles = (row[0] for row in rows[:3])
+        out.append({"time": round(time, 5), "value": round(value, 4),
+                    "curve": [round(n, 5) for point in handles for n in point]})  # fmt: skip
+        points = [row[-1] for row in reversed(rows)]
+    return out
 
 
 def enliven(
