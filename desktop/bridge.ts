@@ -5,6 +5,7 @@ import type {Question} from './input/questions';
 export interface SlotSet {
   slots?: Record<string, string>;
   hides?: string[];
+  covers?: string[];
   pieces?: string[];
 }
 

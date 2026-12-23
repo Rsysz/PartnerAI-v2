@@ -69,6 +69,7 @@ export class Outfits<T> {
       for (const [slot, attachment] of Object.entries(slots)) claim(slot, attachment);
       for (const slot of hides) claim(slot, null);
     }
+    for (const name of clothes) for (const slot of this.sets[name]!.covers ?? []) wanted.set(slot, null);
     const updates = [...new Set([...this.changed, ...wanted.keys()])].map((key) => {
       const slot = this.rig.findSlot(key);
       if (!slot) throw new Error(`missing slot ${key}`);
