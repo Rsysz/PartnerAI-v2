@@ -9,10 +9,12 @@ import pytest
 from PIL import Image
 
 from partnerai.spine.book import BOOK
+from partnerai.spine.eyes import Eye
 from partnerai.spine.gestures import LONGEST, Curve, enliven, finer, gestures
 from partnerai.spine.head import Face
 from partnerai.spine.mesh import Array, Mesh, Sheet
-from partnerai.spine.relief import Body, Eye, height
+from partnerai.spine.relief import Body, height
+from partnerai.spine.shape import Frame
 from partnerai.spine.weights import Document, _place
 
 
@@ -59,14 +61,21 @@ def test_near_draws_back_to_front_and_keeps_ties_in_order() -> None:
     assert mesh.triangles == [original[i] for i in (2, 3, 0, 1)]
 
 
-def test_zero_turn_leaves_face_and_torso_in_place() -> None:
+def test_only_coarse_edges_are_cut() -> None:
+    mesh = Mesh({"width": 8, "height": 8}, 0, _place([{"name": "root"}]))
+    mesh.grid(4)
+    # Only what crosses the middle, and never more than four times.
+    mesh.split(100, lambda a, b: a[:, 0] * b[:, 0] < 0)
+    assert len(mesh.at) == 9
+    mesh.split(100, lambda a, b: (a[:, 0] > 0) | (b[:, 0] > 0))
+    assert (mesh.at[9:, 0] > 0).all() and len(mesh.at) > 200
+    np.testing.assert_allclose(mesh.at, (mesh.uvs - 0.5) * [8, -8])
+
+
+def test_zero_turn_leaves_the_torso_in_place() -> None:
     points = np.array([[-20.0, 0], [20, 0], [0, -25], [0, 15], [1, -5]])
     face = Face([np.array([-8.0, 0]), np.array([8.0, 0])], points)
-    u, v = face.seat(points)
-    np.testing.assert_allclose(face.place(u, v), points, atol=1e-9)
-    for family in ("face", "iris", "ear", "hair_front", "hair_back", "neck"):
-        still = face.move(family, u, v, 0, 0, np.ones(len(u)))
-        np.testing.assert_allclose(still, np.zeros_like(points), atol=1e-9)
+    np.testing.assert_allclose(face.place(*face.seat(points)), points, atol=1e-9)
     body = Body(np.array([0.0, -25]), np.array([0.0, 5]), [], 1, points)
     depth = body.depth(points, body.rows, body.half)
     move, scale = body.twist(points, depth, 0)
@@ -79,50 +88,67 @@ def test_zero_turn_leaves_face_and_torso_in_place() -> None:
 
 
 class Painted(Sheet):
-    """Stands in for a picture whose opaque pixels are known."""
+    """Stands in for a picture whose opaque pixels are known, one in every unit."""
 
-    def __init__(self, x: Array, v: Array) -> None:
-        self.at = np.stack([x, -v], 1)
+    def __init__(self, x: Array, y: Array) -> None:
+        self.at = np.stack([x, -y], 1)
+        self.known = {(round(a), round(b)) for a, b in self.at}
 
     def points(self) -> Array:
         return self.at
 
+    def share(self, at: Array) -> float:
+        return float(np.mean([(round(a), round(b)) in self.known for a, b in at]))
+
+
+FLAT = Frame(np.zeros(2), 1, np.array([1.0, 0]), np.array([0.0, -1]))
+
 
 def eye() -> tuple[Eye, Array, Array]:
-    """An almond of 60 by 36 with lashes 8 thick above it, a fold 14 higher and lashes below."""
-    rim = np.array([[-120.0, 0], [120, 0], [0, -130]])
-    face = Face([np.array([-60.0, 0]), np.array([60.0, 0])], rim)
-    x, v = (some.ravel().astype(float) for some in np.meshgrid(range(-90, -29), range(-50, 40)))
-    t = (x + 60) / 30
-    top, low = -20 * (1 - t**2), 16 * (1 - t**2)
-    white = (v >= top) & (v <= low)
-    lash = ((v > top - 8) & (v <= top)) | (abs(v - top + 22) < 1.5) | ((v > low) & (v < low + 3))
-    pictures = [Painted(x[some], v[some]) for some in (white, lash)]
-    return Eye(face, *pictures), pictures[0].at, pictures[1].at
+    """An almond of 120 by 72 with lashes 14 thick above it, a crease 24 higher and lashes below."""
+    x, y = (some.ravel().astype(float) for some in np.meshgrid(range(70, 201), range(-90, 60)))
+    t = (x - 135) / 60
+    top, low = -40 * (1 - t**2), 32 * (1 - t**2)
+    white = (np.abs(t) < 1) & (y >= top) & (y <= low)
+    lash = (np.abs(t) < 1.05) & (
+        ((y > top - 14) & (y <= top)) | (abs(y - top + 38) < 2) | ((y > low) & (y < low + 4))
+    )
+    pictures = [Painted(x[some], y[some]) for some in (white, lash)]
+    return Eye(FLAT, *pictures), pictures[0].at, pictures[1].at
 
 
-def test_a_closed_eye_hides_the_white_behind_one_smooth_hanging_line() -> None:
+def test_a_closed_eye_hides_the_white_behind_one_almost_straight_line() -> None:
     lids, white, _ = eye()
     line = lids.shut
-    assert line[len(line) // 2] - max(line[0], line[-1]) > 8
+    assert 0 < line[len(line) // 2] - max(line[0], line[-1]) < 20, "it hangs, but is not hollow"
     assert np.abs(np.diff(line, 2)).max() < 0.1
-    shut = -(white + lids.close(white, 1, False))[:, 1]
-    assert (shut <= np.interp(white[:, 0], lids.spot, line) + 0.5).all()
-    half = -(white + lids.close(white, 0.5, False))[:, 1]
+    shut = -(white + lids.ball(white, 1))[:, 1]
+    assert (shut <= np.interp(white[:, 0], lids.x, line) + 0.5).all()
+    half = -(white + lids.ball(white, 0.5))[:, 1]
     assert np.ptp(half) > 0.35 * np.ptp(white[:, 1])
+    np.testing.assert_allclose(lids.ball(white, 0), 0 * white, atol=1e-9)
 
 
-def test_the_lids_come_down_without_folding_and_the_crease_keeps_its_curve() -> None:
-    lids, _, lash = eye()
-    for much in (0.25, 0.5, 0.75, 1):
-        gone = lash + lids.close(lash, much, True)
-        for x in (-80, -60, -40):
-            column = lash[:, 0] == x
-            assert (np.diff(gone[column, 1][np.argsort(lash[column, 1])]) > -1e-6).all()
-    t = (lash[:, 0] + 60) / 30
-    crease = (np.abs(t) < 0.9) & (-lash[:, 1] < -20 * (1 - t**2) - 15)
-    fell, lashes = (-lids.close(lash[some], 1, True)[:, 1] for some in (crease, ~crease))
-    assert fell.min() > 2 and np.ptp(fell) < 0.1 * np.ptp(lashes)
+def test_the_lashes_part_from_the_crease_as_they_come_down() -> None:
+    lids, _, _ = eye()
+    mesh = Mesh({"width": 131, "height": 150, "x": 135, "y": 15}, 0, _place([{"name": "root"}]))
+    corners = mesh.at.copy()
+    crease = lids.lay(mesh)
+    np.testing.assert_allclose(mesh.at.min(0), corners.min(0), atol=0.5)
+    middle = np.abs(mesh.at[:, 0] - 135) < 10
+    above = middle & (crease > 0.9) & (np.abs(mesh.at[:, 1] - 78) < 4)
+    below = middle & (crease == 0) & (np.abs(mesh.at[:, 1] - 45) < 4)
+    fell = -lids.lashes(mesh.at, crease, 1)[:, 1]
+    assert above.any() and below.any()
+    assert 2 < fell[above].max() < fell[below].min() - 4, "the lid shows between the two"
+    # Neither of the two may fold.
+    for part in (crease > 0, crease == 0):
+        for much in (0.25, 0.5, 0.75, 1):
+            gone = mesh.at + lids.lashes(mesh.at, crease, much)
+            for x in np.unique(mesh.at[middle, 0]):
+                column = part & (mesh.at[:, 0] == x)
+                order = np.argsort(mesh.at[column, 1], kind="stable")
+                assert (np.diff(gone[column, 1][order]) > -1e-6).all()
 
 
 def test_enliven_adds_controls_in_place_and_leaves_the_picture_alone() -> None:

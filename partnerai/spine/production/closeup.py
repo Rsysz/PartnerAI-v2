@@ -9,8 +9,11 @@ edges and with art below what covers it. Four things are wrong with them:
 - The hidden part of the hair behind the neck is pale and flat.
 - Where a layer shows, the painting itself is sharper.
 
+The shine on the hair becomes a layer of its own (`shine.py`).
+
     close/close.json        side of the picture, its square in the painting, and the pieces
     close/<name>.png        each piece, cut out
+    close/shape_*.png       the depth of the head, if it was measured (`depth.py`)
 """
 
 import json
@@ -22,9 +25,10 @@ import cv2
 import numpy as np
 from numpy.typing import NDArray
 
-from ..closeup import CLOSE, Closeup, Piece
-from ..nose import HIGH
-from . import nose
+from ..closeup import CLOSE, SHINE, Closeup, Piece
+from ..head import ease
+from ..shape import AXIS, SIDE
+from . import depth, shine
 from .layers import FACE_PARTS
 from .restore import matte, read, spread
 
@@ -34,11 +38,13 @@ Art = tuple[Field, Field]
 """BGR colour and alpha from 0 to 1, as large as the picture of the head."""
 
 ORDER = (
-    "hair_back", "neck", "topwear", "neckwear", "ear_r", "ear_l", "face", "nose", "mouth",
+    "hair_back", "neck", "topwear", "neckwear", "ear_r", "ear_l", "face", "mouth",
     "eyewhite_r", "eyewhite_l", "iris_r", "iris_l", "lash_r", "lash_l", "brow_r", "brow_l",
-    "hair_front",
+    "hair_front", SHINE,
 )  # fmt: skip
 """From back to front."""
+DRAWN = ("mouth", "lash_r", "lash_l")
+"""Drawn on the skin of the face."""
 CLOTHES = ("topwear", "neckwear")
 """These only say what they cover. The figure has better ones."""
 TAGS = {
@@ -60,6 +66,8 @@ LONGER = 0.13
 """How far the neck goes on behind the face, as a share of the picture."""
 LEAST = 40
 """A layer with fewer solid pixels than this is empty."""
+DUST = 12
+"""Everything fainter lies this close to something solid."""
 STRAND = 1500
 """Pixels of a forgotten lock."""
 WHITE = 5
@@ -68,6 +76,14 @@ FULL = 0.8
 """The rim of a layer takes its colour from where it is more solid than this."""
 THIN = 0.3
 """Of a layer more transparent than this the painting says too little."""
+CHIN = 60, 200, 290
+"""Half width, top and end of a piece of skin that never blushes, in units of `shape.py`."""
+NOSE = 78, 46, 50
+"""Height, half width and half height of the nose."""
+INK = 0.25
+"""A drawn line differs from the skin by at least this share."""
+SAME = 0.03, 0.08
+"""What differs less than this is skin."""
 SHADE = 10
 """Skin this much darker than the rest of the face lies in a painted shadow."""
 
@@ -86,8 +102,15 @@ def layers(folder: Path) -> dict[str, Art]:
         high, wide = whole[top:, left:].shape[:2]
         some = art[:high, :wide]
         whole[top : top + some.shape[0], left : left + some.shape[1]] = some
-        found[part] = whole[..., :3], cast(Field, whole[..., 3] / np.float32(255))
+        found[part] = whole[..., :3], _dusted(cast(Field, whole[..., 3] / np.float32(255)))
     return found
+
+
+def _dusted(alpha: Field) -> Field:
+    """Without the specks far away from everything drawn. Nobody sees them, but they would make
+    each piece as large as the whole picture."""
+    near = cv2.dilate((alpha > THIN).astype(np.uint8), _disc(DUST))
+    return cast(Field, alpha * cv2.morphologyEx(near, cv2.MORPH_OPEN, _disc(DUST + 1)))
 
 
 def clean(picture: Field, raw: Mapping[str, Art]) -> dict[str, Art]:
@@ -118,34 +141,51 @@ def clean(picture: Field, raw: Mapping[str, Art]) -> dict[str, Art]:
         below = below + (art - below) * alpha[name][..., None]
     if "neck" in made and "face" in made:
         made["neck"] = _longer(_as_light(made["neck"], made["face"]), made["neck"][1])
-    if {"face", "mouth", "iris_r", "iris_l"} <= made.keys():
-        made["nose"] = _nose(
-            *made["face"], *(made[part][1] for part in ("iris_r", "iris_l", "mouth"))
-        )
+    for part in {*DRAWN} & made.keys() if "face" in made else ():
+        made[part] = _ink(*made[part], made["face"][0])
+    for side in "rl":
+        if {f"eyewhite_{side}", f"iris_{side}"} <= made.keys():
+            pair = made[f"eyewhite_{side}"], made[f"iris_{side}"]
+            made[f"eyewhite_{side}"], made[f"iris_{side}"] = shine.clear_eye(*pair)
+    if depth.visible(made):
+        x, y, size = depth.square(made)
+        unit = size / SIDE
+        middle = x, y - AXIS * unit
+        made["hair_front"], made[SHINE] = shine.off_the_hair(made["hair_front"], middle, unit)
     return {name: made[name] for name in ORDER if name in made}
 
 
-def _nose(skin: Field, face: Field, right: Field, left: Field, mouth: Field) -> Art:
-    """The side of the nose, drawn at its place. Nothing in the picture of the head shows it."""
-    eyes = [_middle(right), _middle(left)]
-    level = round((eyes[0][1] + eyes[1][1]) / 2)
-    unit = np.count_nonzero(face[level] > 0.5) / 2
-    x, y = nose.find(skin, eyes[0], eyes[1], _middle(mouth)[1])
-    around = skin[
-        round(y - 0.3 * unit) : round(y + 0.2 * unit), round(x - unit / 4) : round(x + unit / 4)
-    ]
-    art, alpha = nose.draw(np.median(around.reshape(-1, 3), axis=0), unit)
-    left_, top = round(x - alpha.shape[1] / 2), round(y + HIGH[0] * unit)
-    whole = np.full(skin.shape, np.median(around.reshape(-1, 3), axis=0), np.float32)
-    solid = np.zeros(face.shape, np.float32)
-    view = slice(top, top + alpha.shape[0]), slice(left_, left_ + alpha.shape[1])
-    whole[view], solid[view] = art, alpha
-    return whole, solid
+def alike(other: Mapping[str, Art], usual: Mapping[str, Art]) -> dict[str, Art]:
+    """Another face with the skin tone and the nose of the usual one. The painter hits neither
+    twice, and she must not change colour with every feeling. Blush and tears stay."""
+    if not depth.visible(usual) or "face" not in other:
+        return dict(other)
+    x, y, side = depth.square(usual)
+    unit = side / SIDE
+    down, across = np.mgrid[: usual["face"][1].shape[0], : usual["face"][1].shape[1]]
+    across, down = (across - x) / unit, (down - y) / unit + AXIS
+    (art, alpha), (same, solid) = other["face"], usual["face"]
+    chin = (np.abs(across) < CHIN[0]) & (down > CHIN[1]) & (down < CHIN[2])
+    chin &= (alpha > 0.97) & (solid > 0.97)
+    if chin.sum() < LEAST:
+        return dict(other)
+    tone = np.median(same[chin], axis=0) / np.maximum(np.median(art[chin], axis=0), 1)
+    made = {
+        name: (np.clip(some * tone, 0, 255).astype(np.float32), its)
+        for name, (some, its) in other.items()
+        if name in ("face", *DRAWN)
+    }
+    art = made["face"][0]
+    far = np.hypot(across / NOSE[1], (down - NOSE[0]) / NOSE[2])
+    around = far > 1
+    share = _soft((far < 1.15) * 1.0, 4 * unit)[..., None]
 
+    def bare(some: Field) -> Field:
+        return _soft(spread(some, around), 12 * unit)
 
-def _middle(alpha: Field) -> tuple[float, float]:
-    ys, xs = np.nonzero(alpha > 0.5)
-    return float(xs.mean()), float(ys.mean())
+    nosed = bare(art) + same - bare(same)
+    art = np.clip(art + (nosed - art) * share, 0, 255).astype(np.float32)
+    return {**other, **made, "face": (art, alpha)}
 
 
 def _seen(
@@ -251,6 +291,17 @@ def _as_light(neck: Art, face: Art) -> Field:
     return np.clip(neck[0] * (tones[1] / np.maximum(tones[0], 1)), 0, 255).astype(np.float32)
 
 
+def _ink(art: Field, alpha: Field, skin: Field) -> Art:
+    """Lashes or a mouth without the skin around them and in their edges. It looks the same on
+    this skin, but a lid that closes no longer takes a pale line along."""
+    away = art - skin
+    much = (np.abs(away) / np.maximum(skin, 1)).max(-1)
+    away = away * ease((much - SAME[0]) / (SAME[1] - SAME[0]))[..., None]
+    share = np.clip((np.abs(away) / np.maximum(skin, 1)).max(-1) / INK, 0, 1)
+    ink = skin + away / np.maximum(share, 1e-3)[..., None]
+    return np.clip(ink, 0, 255).astype(np.float32), (alpha * share).astype(np.float32)
+
+
 def _near(alpha: Mapping[str, Field], names: Sequence[str], far: int) -> Mask:
     """Where one of these layers is, and `far` pixels around it."""
     some = [alpha[name] for name in names if name in alpha]
@@ -301,7 +352,12 @@ def without_scraps(
     cv2.imencode(".png", art)[1].tofile(str(layer))
 
 
-def save(folder: Path, sets: Mapping[str, Mapping[str, Art]], box: Sequence[int]) -> None:
+def save(
+    folder: Path,
+    sets: Mapping[str, Mapping[str, Art]],
+    box: Sequence[int],
+    charts: Mapping[str, depth.Picture] | None = None,
+) -> None:
     """The usual face has the name "". Of the others only the parts that change are used."""
     pieces = []
     side = CLOSE
@@ -318,7 +374,12 @@ def save(folder: Path, sets: Mapping[str, Mapping[str, Art]], box: Sequence[int]
             _, data = cv2.imencode(".png", np.rint(np.clip(art, 0, 255)).astype(np.uint8))
             (folder / f"{name}.png").write_bytes(data.tobytes())
             pieces.append(Piece(name=name, slot=part, left=left, top=top))
-    about = Closeup(side=side, box=(box[0], box[1], box[2], box[3]), pieces=pieces)
+    square = None
+    if charts:
+        square = depth.square(sets[""])
+        for name, picture in charts.items():
+            cv2.imencode(".png", picture)[1].tofile(str(folder / f"{name}.png"))
+    about = Closeup(side=side, box=(box[0], box[1], box[2], box[3]), pieces=pieces, square=square)
     (folder / "close.json").write_text(about.model_dump_json(indent=1), encoding="utf-8")
 
 

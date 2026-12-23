@@ -14,8 +14,9 @@ from PIL import Image
 
 from ..build import read
 from ..closeup import FOLDER
+from ..shape import HAIR, SKIN
 from ..validation import Document
-from . import accessories, closeup, dressing, hands, portrait
+from . import accessories, closeup, depth, dressing, hands, portrait
 from .anatomy import arm_points, shoulders
 from .jobs import CANDIDATES, Garment, choose, load, wear
 from .layers import FACE_PARTS, face_mask, has_art
@@ -149,6 +150,40 @@ def head(work: Work) -> None:
     split(work, "head")
     if work.job.drawing.mole and not work.job.garment:
         _mole(work, work.job.drawing.mole)
+
+
+def measure(work: Work) -> None:
+    """How deep her head is, for the turn and for the light. The faces share it. The next split
+    of the head throws it away together with the layers."""
+    if not (work.where / HEAD).exists():
+        return
+    artist, looks = work.tools.artist, _measures(work.where)
+    if all(path.exists() for some in looks for path in some.values()):
+        return
+    layers = _large(work.where)
+    if not depth.visible(layers):
+        return
+    shown = depth.subjects(layers)
+    for look, some in zip((artist.depth, artist.normals), looks, strict=True):
+        for name, path in some.items():
+            work.go_on()
+            if not path.exists():
+                work.keep(path, look(Image.fromarray(shown[name][..., ::-1])))
+    artist.rest()
+
+
+def _measures(where: Path) -> tuple[dict[str, Path], dict[str, Path]]:
+    """What was seen, first the depth and then the direction of the surface."""
+    depths, normals = (
+        {name: where / f"layers/head/measured/{name}_{kind}.png" for name in (SKIN, HAIR)}
+        for kind in ("depth", "normal")
+    )
+    return depths, normals
+
+
+def _large(where: Path) -> dict[str, closeup.Art]:
+    """The clean layers of a head."""
+    return closeup.clean(closeup.read_picture(where / HEAD), closeup.layers(where / "layers/head"))
 
 
 def _mole(work: Work, side: str, within: str = "") -> None:
@@ -323,14 +358,20 @@ def _close(work: Work, feelings: list[str]) -> None:
     """The large layers of her head and of every face, for the skeleton itself."""
     work.go_on()
     work.fresh(FOLDER.as_posix())
-    folder, sets = work.where / FOLDER, {}
+    folder, usual = work.where / FOLDER, _large(work.where)
     folder.mkdir()
-    for name in ("", *feelings):
-        where = work.where / "alt" / name if name else work.where
-        if (where / HEAD).exists():
-            picture = closeup.read_picture(where / HEAD)
-            sets[name] = closeup.clean(picture, closeup.layers(where / "layers/head"))
-    closeup.save(folder, sets, work.config["seethrough"]["head_box"])
+    names = [name for name in feelings if (work.where / "alt" / name / HEAD).exists()]
+    with ThreadPoolExecutor(AT_ONCE) as pool:
+        found = list(pool.map(lambda name: _large(work.where / "alt" / name), names))
+    others = {name: closeup.alike(one, usual) for name, one in zip(names, found, strict=True)}
+    charts = None
+    if depth.visible(usual):
+        depths, normals = (
+            {name: np.asarray(picture(path))[..., ::-1] for name, path in some.items()}
+            for some in _measures(work.where)
+        )
+        charts = depth.charts(usual, depths, normals)
+    closeup.save(folder, {"": usual} | others, work.config["seethrough"]["head_box"], charts)
 
 
 def put_on(work: Work) -> None:

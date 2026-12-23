@@ -1,13 +1,13 @@
 """C2 · Give flat artwork depth with Spine 4.3 slider constraints.
 
-The face centre projects beyond the sides and the chest beyond the waist. Moving those
-points farther makes the drawing appear to turn. A coat sits a little farther forward
-than the top beneath it so the two shift apart. Subdivide rigid head rectangles and
-sparse meshes first so they can bend.
+Every point of the head goes where its depth takes it (`shape.py`). The body turns like an
+ellipse whose chest lies beyond the waist, and a coat sits a little farther forward than the
+top beneath it so the two shift apart. Subdivide rigid head rectangles and sparse meshes first
+so they can bend.
 
 Everything lives in the skeleton and works in any 4.3 player. Move head_aim to turn
 or nod, body_aim to twist or lean, gaze_aim to look around and lids_aim down to blink
-by lowering the upper lids instead of squashing the eyes.
+by lowering the upper lids instead of squashing the eyes (`eyes.py`).
 """
 
 import math
@@ -19,10 +19,12 @@ import cv2
 import numpy as np
 from numpy.typing import NDArray
 
-from .hair import DRIVE, hang
-from .head import Face, ease
+from .closeup import CHARTS
+from .eyes import Eye
+from .hair import DRIVE, Root, hang
+from .head import Face
 from .mesh import Array, Mask, Mesh, Sheet, Weights, turning, xy
-from .nose import Nose
+from .shape import HAIR, SKIN, Frame, Shape
 from .weights import Document, Placed, _place
 
 Profile = NDArray[np.float32]
@@ -30,35 +32,36 @@ Part = tuple[str, str]
 Motion = Callable[[Array, Array, float], tuple[Array, Array]]
 
 ANGLES = {
-    "head_x": (-35, 35),
-    "head_y": (-24, 28),
+    "head_x": (-24, 24),
+    "head_y": (-14, 14),
     "body_x": (-20, 20),
     "body_y": (-9, 42),
     "gaze_x": (-0.055, 0.055),
     "gaze_y": (-0.03, 0.03),
     "lids": (0, 1),
 }
-"""Degrees, except gaze in half face widths and lids as a fraction closed."""
+"""Degrees, except gaze in half face widths and lids as a fraction closed. Beyond these angles
+the head would show parts that were never painted. Positive is right, and down."""
 AIM = 100  # Distance from the origin at full travel.
 KEYS = 8  # Fewer linear intervals make a turn look jerky.
 CELL = 16  # Head grid in rig units, roughly source pixels.
-SKIN = 12  # The face needs a finer grid to keep the line of the jaw.
+FACE = 12  # The face needs a finer grid to keep the line of the jaw.
 FINE = 45  # Bisect longer body edges.
-TINY = 5  # Eye grid.
+TINY = 3  # Eye grid.
+BENT = 2  # Bisect edges of the head whose depth is this far from a straight line.
 FAR = 8000  # Camera distance. The head grows a little as a bow brings it closer.
 SKULL = 0.8
 """Head offset in front of the neck in half face widths. It drops well below the shoulders."""
 HEAD = (
-    "hair_back", "ear", "face", "nose", "eyewhite", "mouth", "iris", "lash", "brow", "hair_front",
+    "hair_back", "ear", "face", "eyewhite", "mouth", "iris", "lash", "brow", "hair_front", "shine",
     "headwear", "earwear",
 )  # fmt: skip
 TORSO = ("neck", "topwear", "bottomwear", "upperarm")
 """Includes layers such as coat_topwear. Only the shoulder follows the torso on an upper arm."""
 EYES = ("eyewhite", "iris", "lash")
 SKINS = ("mouth", "brow", "ear")
-LEAN = 2.0
-"""Degrees that the head leans back on a full turn, so that the line of the eyes drops towards the
-viewer. A head that turns exactly level looks like a turntable."""
+LEAN = -1.45
+"""Degrees that the head leans on a full turn. Exactly level it would look like a turntable."""
 LOWERED = 0.25
 """How far the lids come down when she looks down. Otherwise she would seem to glare."""
 
@@ -131,91 +134,6 @@ class Body:
         return move, grow
 
 
-class Eye:
-    """Both lids meet on one smooth line close to the lower one. The upper lashes come down to it,
-    the lower ones rise a little, and the iris and the white end up behind the lashes. Units follow
-    the rig and v points down.
-    """
-
-    BAND = 4  # Half the thickness of the lash line.
-    MEET = 0.35
-    """Height of the corners of the closed eye between the ends of both lids."""
-    SAG = 0.92
-    """How far the closed eye hangs towards the lower lid. A straight line would be a squint."""
-    CREASE = 0.35
-    """How far the fold above the lashes comes down, as a share of their longest way. It keeps its
-    own curve, because it lies on the lid and not on its edge."""
-    CORNER = 8  # Beside the white the lids come to rest within this length.
-
-    def __init__(self, face: Face, white: Sheet, lash: Sheet) -> None:
-        self.face = face
-        (x, v), (lx, lv) = (self.seat(sheet.points()) for sheet in (white, lash))
-        self.left = int(np.floor(x.min()))
-        size, cols = int(np.ceil(x.max())) - self.left + 1, (x - self.left).round().astype(int)
-        top, low = np.full(size, np.inf), np.full(size, -np.inf)
-        np.minimum.at(top, cols, v)
-        np.maximum.at(low, cols, v)
-        seen, middle = np.isfinite(top), np.full(size, -np.inf)
-        middle[seen] = (top[seen] + low[seen]) / 2
-        edge, at = np.full(size, -np.inf), (lx - self.left).round().astype(int)
-        keep = (at >= 0) & (at < size)
-        keep[keep] = lv[keep] <= middle[at[keep]] + 2
-        # Lowest upper lash pixel above the eye's midline.
-        np.maximum.at(edge, at[keep], lv[keep])
-        self.spot = np.arange(size) + self.left
-        self.edge = _curve(np.where(np.isfinite(edge), edge, top))
-        self.low = np.maximum(_curve(low), self.edge)
-        x = np.linspace(-1, 1, size)
-        ends = self.edge[[0, -1]] + self.MEET * (self.low - self.edge)[[0, -1]]
-        level = np.interp(x, [-1, 1], ends)
-        belly = np.abs(x) < 0.6
-        sag = float(np.min(((self.low - level) / (1 - x**2 + 1e-9))[belly]))
-        self.shut = np.clip(level + self.SAG * sag * (1 - x**2), self.edge, self.low)
-
-    def seat(self, at: Array) -> tuple[Array, Array]:
-        u, v = self.face.seat(at)
-        return u * self.face.wide, v * self.face.wide
-
-    def close(self, at: Array, much: float, lash: bool) -> Array:
-        """World displacement as the lids close from zero to one."""
-        x, v = self.seat(at)
-        edge, low, shut = (
-            np.interp(x, self.spot, line) for line in (self.edge, self.low, self.shut)
-        )
-        beside = np.maximum(self.spot[0] - x, x - self.spot[-1])
-        still = 1 - ease(beside / self.CORNER)
-        fall, rise = (shut - edge) * still * much, (low - shut) * still * much
-        down: Array
-        if lash:
-            lid = ease((edge - v - 2.5 * self.BAND) / 12)
-            most = float((self.shut - self.edge).max())
-            fold = self.CREASE * most * much * (1 - ease(beside / (3 * self.CORNER)))
-            lower = np.clip((v - edge) / np.maximum(low - edge, 1), 0, 1)
-            down = np.where(
-                v <= edge, fall + (fold - fall) * lid, fall * (1 - lower) - rise * lower
-            )
-        else:
-            roof = edge - self.BAND
-            floor = low + (shut - 0.6 * self.BAND - low) * much
-            seen = np.minimum(v, floor) if much else v
-            down = np.maximum(seen, roof + fall) - v
-            down = np.where(v < roof, fall, down)
-        return down[:, None] * self.face.down
-
-
-def _curve(line: Array) -> Array:
-    """The simple curve that a lid follows. Single lashes stick out of it."""
-    x = np.linspace(-1, 1, len(line))
-    known = np.isfinite(line)
-    if known.sum() < 8:
-        return np.full(len(line), line[known].mean() if known.any() else 0.0)
-    for _ in range(3):
-        fit = np.polyval(np.polyfit(x[known], line[known], 3), x)
-        off = np.abs(line - fit, where=np.isfinite(line), out=np.full(len(line), np.inf))
-        known = off <= max(1.5, 2 * float(np.median(off[np.isfinite(off)])))
-    return np.asarray(fit)
-
-
 def _angles(name: str) -> list[tuple[float, float]]:
     """Time and angle with the setup pose at the middle key."""
     low, high = ANGLES[name]
@@ -257,22 +175,33 @@ def _meshes(
     return meshes, sheets
 
 
-def _divide(meshes: dict[Part, Mesh], face: Face) -> dict[Part, Nose]:
-    """Make everything fine enough to bend, and fold the nose."""
-    noses = {}
+def _divide(
+    meshes: dict[Part, Mesh], face: Face, shape: Shape, eyes: dict[Part, Eye]
+) -> dict[Part, Array]:
+    """Make everything fine enough to bend. Returns where lashes belong to the crease above them."""
+    creases = {}
     for (slot, name), mesh in meshes.items():
-        head = _family(slot, HEAD)
-        if head == "nose":
-            noses[slot, name] = Nose(mesh, face)
-        elif mesh.item.get("type", "region") != "region":
+        head, eye = _family(slot, HEAD), eyes.get((slot, name))
+        if mesh.item.get("type", "region") != "region":
             mesh.split(CELL if head else FINE)
         elif head == "face":
-            mesh.follow(face, SKIN)
+            mesh.follow(face, FACE)
         elif head in ("hair_front", "hair_back"):
-            mesh.drape(face, SKIN)
+            mesh.drape(face, FACE)
+        elif head == "lash" and eye:
+            creases[slot, name] = eye.lay(mesh)
         else:
-            mesh.grid(TINY if head in EYES else SKIN if head in SKINS else CELL if head else FINE)
-    return noses
+            mesh.grid(TINY if head in EYES else FACE if head in SKINS else CELL if head else FINE)
+        if head in ("face", "hair_front"):
+            mesh.split(math.inf, partial(_bent, shape, head))
+    return creases
+
+
+def _bent(shape: Shape, family: str, a: Array, b: Array) -> NDArray[np.bool_]:
+    """Where the middle of an edge lies much deeper or higher than its ends say. There a thin
+    lock would get waves as she turns."""
+    ends, middle = (shape.depth(family, *shape.frame.seat(at)) for at in (np.r_[a, b], (a + b) / 2))
+    return np.asarray(np.abs(ends.reshape(2, -1).mean(0) - middle) > BENT)
 
 
 def has_face(skeleton: Document) -> bool:
@@ -282,8 +211,14 @@ def has_face(skeleton: Document) -> bool:
     return {"head", "chest", "hip", "eye_r", "eye_l"} <= names and {"face", "topwear"} <= slots
 
 
-def relief(skeleton: Document, art: dict[str, Mask], bust: Document | None = None) -> None:
-    """Add depth controls and replace head regions in place, on a rig with a face."""
+def relief(
+    skeleton: Document,
+    art: dict[str, Mask],
+    bust: Document | None = None,
+    charts: dict[str, Mask] | None = None,
+) -> None:
+    """Add depth controls and replace head regions in place, on a rig with a face. `charts` are
+    the measured depths of the head, if she has them."""
     names = [bone["name"] for bone in skeleton["bones"]]
     index = {name: i for i, name in enumerate(names)}
     slots = {slot["name"]: slot for slot in skeleton.get("slots", [])}
@@ -299,9 +234,13 @@ def relief(skeleton: Document, art: dict[str, Mask], bust: Document | None = Non
         [np.array(xy(places[index[f"eye_{side}"]])) for side in "rl"],
         sheets[base("face")].points(),
         np.concatenate(drawn) if drawn else None,
-        sheets[base("hair_front")].points() if "hair_front" in slots else None,
     )
-    noses = _divide(meshes, face)
+    shape = Shape.guess(face)
+    if charts:
+        square = Mesh(skin[CHARTS][SKIN], index[slots[CHARTS]["bone"]], places)
+        shape = Shape.read(face, charts[SKIN], charts[HAIR], Frame.around(square.at))
+    eyes = _eyes(shape.frame, sheets)
+    creases = _divide(meshes, face, shape, eyes)
     hair = hang(skeleton, meshes, places, face)
     outline = np.concatenate(
         [sheets[base(slot)].points() for slot in ("topwear", "bottomwear") if slot in slots]
@@ -311,103 +250,104 @@ def relief(skeleton: Document, art: dict[str, Mask], bust: Document | None = Non
     body = Body(hip, chest, apexes, (bust or {}).get("radius", 0) or 1, outline)
 
     _ears_back(skeleton["slots"])
-    front = sheets[base("hair_front")] if "hair_front" in slots else None
-    edge = _contact(front, sheets, base("hair_back")) if front and "hair_back" in slots else None
     joints = Joints(skeleton["bones"], places, {"head": SKULL * face.wide})
-    eyes = _eyes(face, sheets)
     order = list(slots)
     clips: dict[str, Document] = {
         name: {"bones": {}, "attachments": {"default": {}}} for name in ANGLES
     }
+
+    def carried(root: Root, clip: str, angle: float) -> Array:
+        """The way of a chain of hair."""
+        x, y = shape.frame.seat(root.at[None])
+        more = DRIVE * math.sin(math.radians(angle)) if clip == "head_x" else 0
+        way: Array = shape.move(root.slot, x, y, *_way(clip, angle))[0]
+        return way + more * face.wide * face.axis
+
+    def turned(
+        clip: str, family: str, seat: tuple[Array, Array], held: dict[str, Array], angle: float
+    ) -> Array:
+        """The way of the drawing, without what the hair on it already does."""
+        way = shape.move(family, *seat, *_way(clip, angle))
+        for root, share in held.items():
+            way = way - share[:, None] * carried(hair.roots[root], clip, angle)
+        return way
+
     for (slot, name), mesh in meshes.items():
-        family = _family(slot, HEAD)
+        family = _family(slot, HEAD) or ("neck" if slot == "neck" else None)
+        moves: dict[str, Callable[[float], Array]] = {}
         if family:
-            u, v = face.seat(mesh.at)
+            x, y = shape.frame.seat(mesh.at)
             if family == "earwear":  # it hangs from the ear and keeps its form
-                u, v = (np.full(len(u), some[mesh.at[:, 1].argmax()]) for some in (u, v))
-            # The seam follows the front hair. The back of the head moves the opposite way.
-            seam: Array = np.ones(len(u))
-            if family == "hair_back":
-                seam = np.exp(-edge(mesh.at) / 60).astype(float) if edge else 0 * seam
-            z = face.front(v)
-            moves: dict[str, Callable[[float], Array]] = {
-                "head_x": partial(_head, face, family, u, v, seam, 1, 0),
-                "head_y": partial(_head, face, family, u, v, seam, 0, 1),
-            }
-            if family == "nose":
-                moves["head_x"] = noses[slot, name].move
-        else:
+                x, y = (np.full(len(x), some[mesh.at[:, 1].argmax()]) for some in (x, y))
+            z = shape.depth(family, x, y)
+            held = hair.held.get((slot, name), {})
+            for clip in ("head_x", "head_y"):
+                moves[clip] = partial(turned, clip, family, (x, y), held)
+        if family is None or family == "neck":
             sides = body.sides(sheets[slot, name].points())
             lift = 8.0 * (order.index(slot) > order.index("topwear"))
             z = body.depth(mesh.at, *sides, lift=lift)
             much: float | Array = 1
             if _family(slot, ("upperarm",)):
                 z, much = np.zeros(len(z)), _cap(mesh.at, np.array(xy(places[mesh.bone])))
-            held = joints.held(mesh.weights)
-            moves = {
-                clip: partial(_rest, way, mesh.at, z, joints, held, much)
-                for clip, way in (("body_x", body.twist), ("body_y", body.bend))
-            }
-            if slot == "neck":
-                u, v = face.seat(mesh.at)
-                moves["head_x"] = partial(_head, face, slot, u, v, np.ones(len(u)), 1, 0)
-        eye = None
-        if family in EYES:
-            eye = eyes.get((slot[-1], name.split(family)[0])) or eyes.get((slot[-1], ""))
-        # Sort as in a bow so the chest covers the waist.
-        mesh.near(z if family else z + 0.6 * mesh.at[:, 1])
+            share = joints.held(mesh.weights)
+            for clip, way in (("body_x", body.twist), ("body_y", body.bend)):
+                moves[clip] = partial(_rest, way, mesh.at, z, joints, share, much)
+            z = z + 0.6 * mesh.at[:, 1]  # as in a bow, so the chest covers the waist
+        mesh.near(z)
         skin[slot][name] = mesh.json()
+        closing = _closing(eyes.get((slot, name)), mesh.at, creases.get((slot, name)))
         for clip, move in moves.items():
             steps = [(time, move(angle)) for time, angle in _angles(clip)]
-            if clip == "head_x" and (slot, name) in hair.held:
-                held = hair.held[slot, name][:, None] * face.axis * face.wide
-                steps = [(time, some - held * _drive(time)) for time, some in steps]
-            if clip == "head_y" and eye:
-                lash = family == "lash"
+            if clip == "head_y" and closing:
                 steps = [
-                    (time, some + eye.close(mesh.at, LOWERED * max(0, 2 * time - 1), lash))
-                    for time, some in steps
+                    (time, some + closing(LOWERED * max(0, 2 * time - 1))) for time, some in steps
                 ]
             _key(clips[clip], mesh, slot, name, steps)
-        if eye:
-            steps = [
-                (k / KEYS, eye.close(mesh.at, k / KEYS, family == "lash")) for k in range(KEYS + 1)
-            ]
+        if closing:
+            steps = [(k / KEYS, closing(k / KEYS)) for k in range(KEYS + 1)]
             _key(clips["lids"], mesh, slot, name, steps)
         if family == "iris":
-            for clip, way in (("gaze_x", face.axis), ("gaze_y", face.down)):
+            for clip, along in (("gaze_x", face.axis), ("gaze_y", face.down)):
                 steps = [
-                    (time, np.tile(way * far * face.wide, (len(z), 1)))
+                    (time, np.tile(along * far * face.wide, (len(z), 1)))
                     for time, far in _angles(clip)
                 ]
                 _key(clips[clip], mesh, slot, name, steps)
 
     clips["body_x"]["bones"] = joints.keys("body_x", body.twist)
     clips["body_y"]["bones"] = joints.keys("body_y", body.bend)
-    # A nod also brings the whole head down and forward a little.
-    nod = [
-        {"time": time, "x": 0, "y": round(-0.35 * face.wide * math.sin(math.radians(angle)), 3)}
-        for time, angle in _angles("head_y")
-    ]
-    clips["head_y"]["bones"] = {"head": {"translate": nod}}
     lean = [
         {"time": time, "value": round(LEAN * angle / ANGLES["head_x"][1], 3)}
         for time, angle in _angles("head_x")
     ]
     clips["head_x"]["bones"]["head"] = {"rotate": lean}
-    for bone, degrees in hair.roots.items():
-        x, y = face.axis * face.wide @ turning(degrees)
-        carried = [
-            {"time": time, "x": round(x * _drive(time), 3), "y": round(y * _drive(time), 3)}
-            for time, _ in _angles("head_x")
-        ]
-        clips["head_x"]["bones"][bone] = {"translate": carried}
+    for bone, root in hair.roots.items():
+        for clip in ("head_x", "head_y"):
+            ways = [
+                (time, carried(root, clip, angle) @ turning(root.turned))
+                for time, angle in _angles(clip)
+            ]
+            clips[clip]["bones"][bone] = {
+                "translate": [
+                    {"time": time, "x": round(float(x), 3), "y": round(float(y), 3)}
+                    for time, (x, y) in ways
+                ]
+            }
     _controls(skeleton, names[0], clips)
 
 
-def _drive(time: float) -> float:
-    """How far the roots of the hair go at this time of a turn, in half face widths."""
-    return DRIVE * math.sin(math.radians(ANGLES["head_x"][1] * (2 * time - 1)))
+def _way(clip: str, angle: float) -> tuple[float, float]:
+    """Degrees to the right and upwards."""
+    return (angle, 0.0) if clip == "head_x" else (0.0, -angle)
+
+
+def _closing(eye: Eye | None, at: Array, crease: Array | None) -> Callable[[float], Array] | None:
+    if eye is None:
+        return None
+    if crease is None:
+        return partial(eye.ball, at)
+    return partial(eye.lashes, at, crease)
 
 
 def _ears_back(slots: list[Document]) -> None:
@@ -472,8 +412,9 @@ def _key(
         clip["attachments"]["default"].setdefault(slot, {})[name] = {"deform": keys}
 
 
-def _eyes(face: Face, sheets: dict[Part, Sheet]) -> dict[Part, Eye]:
-    """Index by side and expression. Eyes drawn closed lack whites and need no blink."""
+def _eyes(frame: Frame, sheets: dict[Part, Sheet]) -> dict[Part, Eye]:
+    """The eye that each picture of white, iris and lashes belongs to. Eyes drawn closed lack
+    whites and need no blink."""
     found = {}
     for (slot, name), white in sheets.items():
         if _family(slot, HEAD) != "eyewhite" or white.solid.sum() < 60:
@@ -483,14 +424,13 @@ def _eyes(face: Face, sheets: dict[Part, Sheet]) -> dict[Part, Eye]:
             (f"lash_{side}", f"lash_{side}")
         )
         if lash:
-            found[side, mood] = Eye(face, white, lash)
-    return found
-
-
-def _head(
-    face: Face, family: str, u: Array, v: Array, seam: Array, yaw: float, pitch: float, angle: float
-) -> Array:
-    return face.move(family, u, v, yaw * angle, pitch * angle, seam)
+            found[side, mood] = Eye(frame, white, lash)
+    return {
+        (slot, name): eye
+        for slot, name in sheets
+        if (family := _family(slot, HEAD)) in EYES
+        and (eye := found.get((slot[-1], name.split(family)[0])) or found.get((slot[-1], "")))
+    }
 
 
 def _rest(
@@ -570,30 +510,6 @@ class Joints:
             for name, some in rows.items()
         }
         return {name: some for name, some in moved.items() if some}
-
-
-def _contact(front: Sheet, sheets: dict[Part, Sheet], back: Part) -> Callable[[Array], Profile]:
-    """Distance in world space from back hair to its seam with the front hair."""
-
-    points = sheets[back].points()
-    left, low = points.min(0) - 40
-    wide, high = (np.ptp(points, 0) + 80).astype(int) + 1
-
-    def draw(sheet: Sheet) -> Mask:
-        canvas = np.zeros((high, wide), np.uint8)
-        x, y = (sheet.points() - [left, low]).astype(int).T
-        keep = (x >= 0) & (x < wide) & (y >= 0) & (y < high)
-        canvas[y[keep], x[keep]] = 1
-        return cast(Mask, cv2.morphologyEx(canvas, cv2.MORPH_CLOSE, np.ones((5, 5), np.uint8)))
-
-    far = cv2.distanceTransform(1 - draw(front), cv2.DIST_L2, 5)
-    far = cv2.GaussianBlur(far, (0, 0), 20)  # or the outline of the front hair would show
-
-    def ask(at: Array) -> Profile:
-        x, y = (at - [left, low]).astype(int).T
-        return cast(Profile, far[y.clip(0, high - 1), x.clip(0, wide - 1)])
-
-    return ask
 
 
 def height(skeleton: Document) -> float:

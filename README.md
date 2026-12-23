@@ -45,7 +45,7 @@ npm start
 
 ### 製作並換上角色
 
-還沒有核准過的版本時，畫面上是內建的簡單人偶。製作角色要用到 ComfyUI（`D:\AI\ComfyUI`，裡面要有 See-through）和 rig-c/parts（`D:\AI\rigtools\rig-c_parts`）。放在別處時，在 `data/config.toml` 填 `comfy_folder` 和 `rigc`。
+還沒有核准過的版本時，畫面上是內建的簡單人偶。製作角色要用到 ComfyUI（`D:\AI\ComfyUI`，裡面要有 See-through 和[量深度的三個模型檔](docs/handoff/spine-production.md#步驟)）和 rig-c/parts（`D:\AI\rigtools\rig-c_parts`）。放在別處時，在 `data/config.toml` 填 `comfy_folder` 和 `rigc`。
 
 ```powershell
 npm run build
@@ -57,7 +57,7 @@ npm run character -- publish <版本>
 
 她在桌面上時，把第二行換成對她說「開始做角色」就好，不必先結束她。顯示卡一次只裝得下一邊的模型，所以你跟她說話時，製作會先停下，談完再接著做。這段時間她不看畫面。要你挑圖或核准時，她會說出要執行的指令。沒有開著她的時候，才需要自己執行 `run`。
 
-`run` 會一路做完：畫圖、拆層、畫表情、綁骨和編譯，最後建出一個版本，並畫出所有姿勢。中途按 `Ctrl+C` 會停在那一步，再執行一次就接著做。看過圖片才能 `approve`，或用 `reject <版本> --note 原因` 退回。`publish` 之後，執行中的她會自己換上。版本編號打前六個字以上即可。
+`run` 會一路做完：畫圖、拆層、量頭的深度、畫表情、綁骨和編譯，最後建出一個版本，並畫出所有姿勢。中途按 `Ctrl+C` 會停在那一步，再執行一次就接著做。看過圖片才能 `approve`，或用 `reject <版本> --note 原因` 退回。`publish` 之後，執行中的她會自己換上。版本編號打前六個字以上即可。
 
 換一個人也是同樣的指令。她是誰、長什麼樣子、用什麼模型畫，都寫在 [character/drawing.json](character/drawing.json)，`new --drawing <檔案>` 可以改用另一份。
 

@@ -65,6 +65,10 @@ EYES_SHUT = re.compile(
 )
 CONTROL = "controlnet-openpose-sdxl-1.0.safetensors"
 ENLARGER = "4x-AnimeSharp.pth"
+DEPTHS = "depth_anything_3_mono_large.safetensors"
+NORMALS = "lotus-normal-d-v1-1.safetensors"
+NORMALS_VAE = "sd21-vae-lotus.safetensors"
+"""These look at her finished head and measure it."""
 TILES = {"tile_size": 768, "overlap": 64, "temporal_size": 64, "temporal_overlap": 8}
 """Large pictures go through the decoder in pieces, or the graphics card runs out of memory."""
 
@@ -193,6 +197,55 @@ class Painter:
         made = self._portrait(crop, area, (positive, negative), seed, denoise=1.0, steps=26)
         base.paste(blend(made, inside, crop), (left, top))
         return png(base)
+
+    def depth(self, head: Image.Image) -> bytes:
+        """Bright where something is near."""
+        flow = {
+            "model": _node(
+                "LoadDA3Model", model_name=DEPTHS, weight_dtype="default"
+            ),
+            "look": _node(
+                "DA3Inference", da3_model=["model", 0], image=["base", 0], resolution=1022,
+                resize_method="upper_bound_resize", mode="mono",
+            ),
+            "image": _node(
+                "DA3Render", da3_geometry=["look", 0], output="depth",
+                **{"output.normalization": "min_max", "output.apply_sky_clip": False},
+            ),
+        }  # fmt: skip
+        return self._measured(head, flow)
+
+    def normals(self, head: Image.Image) -> bytes:
+        """Red, green and blue say where each bit of the surface points."""
+        flow = {
+            "model": _node("UNETLoader", unet_name=NORMALS, weight_dtype="default"),
+            "vae": _node("VAELoader", vae_name=NORMALS_VAE),
+            "fit": _node(
+                "ImageScale", image=["base", 0], upscale_method="lanczos", width=1024, height=1024,
+                crop="disabled",
+            ),
+            "encode": _node("VAEEncode", pixels=["fit", 0], vae=["vae", 0]),
+            "words": _node("LotusConditioning"),
+            "guide": _node("BasicGuider", model=["model", 0], conditioning=["words", 0]),
+            "steps": _node(
+                "BasicScheduler", model=["model", 0], scheduler="normal", steps=1, denoise=1.0
+            ),
+            "first": _node("SetFirstSigma", sigmas=["steps", 0], sigma=999.0),
+            "noise": _node("DisableNoise"),
+            "euler": _node("KSamplerSelect", sampler_name="euler"),
+            "look": _node(
+                "SamplerCustomAdvanced", noise=["noise", 0], guider=["guide", 0],
+                sampler=["euler", 0], sigmas=["first", 0], latent_image=["encode", 0],
+            ),
+            "image": _node("VAEDecode", samples=["look", 0], vae=["vae", 0]),
+        }  # fmt: skip
+        return self._measured(head, flow)
+
+    def _measured(self, head: Image.Image, flow: Workflow) -> bytes:
+        self._canvas.upload(png(head), "partnerai_base.png")
+        flow["base"] = _node("LoadImage", image="partnerai_base.png")
+        flow["save"] = _node("PreviewImage", images=["image", 0])
+        return self._canvas.render(flow)
 
     def _portrait(
         self,

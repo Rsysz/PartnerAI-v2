@@ -1,7 +1,7 @@
 """C2 · Meshes and their pictures, in the coordinates of the skeleton."""
 
 import math
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
 import cv2
@@ -16,6 +16,8 @@ Array = NDArray[np.float64]
 Mask = NDArray[np.uint8]
 Triangle = tuple[int, int, int]
 Weights = dict[int, float]
+Coarse = Callable[[Array, Array], NDArray[np.bool_]]
+"""Which edges need another point, given the places of their ends."""
 
 EDGE = 4  # Rig units beyond the outline of the face that still belong to it.
 
@@ -118,32 +120,42 @@ class Mesh:
         self._lay(face, rows, np.c_[edges[0], across, edges[1]])
 
     def _lay(self, face: Face, rows: Array, across: Array) -> None:
-        """A grid with these columns in every row, on the same picture."""
-        columns = across.shape[1]
-        at = face.place(across.ravel(), np.repeat(rows, columns))
+        """A grid with these columns in every row."""
+        at = face.place(across.ravel(), np.repeat(rows, across.shape[1]))
+        self.lay(at.reshape(*across.shape, 2))
+
+    def lay(self, grid: Array, cut: int | None = None) -> None:
+        """Rows and columns of world positions, on the same picture. Below the row `cut` the mesh
+        is parted. The next row lies at the same place and may go another way."""
+        high, wide = grid.shape[:2]
+        at = grid.reshape(-1, 2)
         flat, *_ = np.linalg.lstsq(np.c_[self.at, np.ones(len(self.at))], self.uvs, rcond=None)
         back, *_ = np.linalg.lstsq(np.c_[self.uvs, np.ones(len(self.uvs))], self.at, rcond=None)
         self.uvs = np.clip(np.c_[at, np.ones(len(at))] @ flat, 0, 1)
         self.at = np.c_[self.uvs, np.ones(len(at))] @ back
         self.weights = [self.weights[0]] * len(at)
-        self.triangles = _cells(len(rows) - 1, columns - 1)
+        cells = _cells(high - 1, wide - 1)
+        self.triangles = [t for t in cells if cut is None or min(t) // wide != cut]
 
-    def split(self, longest: float) -> None:
-        """Bisect long edges. Averaging both ends preserves the setup pose."""
+    def split(self, longest: float, coarse: Coarse | None = None) -> None:
+        """Bisect long edges, and those that are too `coarse`. Averaging both ends preserves the
+        setup pose."""
         at, uvs, weights = list(self.at), list(self.uvs), list(self.weights)
         for _ in range(4):
+            edges = sorted({(min(e), max(e)) for t in self.triangles for e in _edges(t)})
+            ends = np.array(at)[np.array(edges)]
+            cut = np.hypot(*(ends[:, 0] - ends[:, 1]).T) > longest
+            if coarse:
+                cut |= coarse(ends[:, 0], ends[:, 1])
             middle: dict[tuple[int, int], int] = {}
-            for t in self.triangles:
-                for a, b in _edges(t):
-                    key = min(a, b), max(a, b)
-                    if key not in middle and np.hypot(*(at[a] - at[b])) > longest:
-                        middle[key] = len(at)
-                        at.append((at[a] + at[b]) / 2)
-                        uvs.append((uvs[a] + uvs[b]) / 2)
-                        left, right = weights[a], weights[b]
-                        weights.append(
-                            {k: (left.get(k, 0) + right.get(k, 0)) / 2 for k in {**left, **right}}
-                        )
+            for a, b in (edges[i] for i in np.flatnonzero(cut)):
+                middle[a, b] = len(at)
+                at.append((at[a] + at[b]) / 2)
+                uvs.append((uvs[a] + uvs[b]) / 2)
+                left, right = weights[a], weights[b]
+                weights.append(
+                    {k: (left.get(k, 0) + right.get(k, 0)) / 2 for k in {**left, **right}}
+                )
             if not middle:
                 break
             made: list[Triangle] = []
@@ -231,6 +243,13 @@ class Sheet:
             np.c_[mesh.uvs * [w, h] - 0.5, np.ones(len(mesh.uvs))], mesh.at, rcond=None
         )
 
+    def share(self, at: Array) -> float:
+        """How many of these world positions are opaque."""
+        x, y = (np.c_[at, np.ones(len(at))] @ self.map).round().astype(int).T
+        high, wide = self.solid.shape
+        inside = (x >= 0) & (x < wide) & (y >= 0) & (y < high)
+        return float(self.solid[y[inside], x[inside]].sum() / max(len(at), 1))
+
     def points(self) -> Array:
         """World positions of opaque pixels."""
         ys, xs = np.nonzero(self.solid)
@@ -238,10 +257,10 @@ class Sheet:
         return pixels @ self.back
 
 
-def pictures(atlas: str, picture: Path) -> dict[str, Mask]:
-    """Alpha channel of each region. The atlas has one page."""
+def pictures(atlas: str, picture: Path, channel: str = "A") -> dict[str, Mask]:
+    """One channel of each region. The atlas has one page."""
     with Image.open(picture) as image:
-        page = np.asarray(image.convert("RGBA").getchannel("A"))
+        page = np.asarray(image.convert("RGBA").getchannel(channel))
     found: dict[str, dict[str, list[str]]] = {}
     name = ""
     for line in atlas.strip().splitlines()[1:]:

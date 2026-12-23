@@ -6,11 +6,13 @@ import numpy as np
 import pytest
 
 from partnerai.spine.hair import hang
-from partnerai.spine.head import FULL, Array, Face
-from partnerai.spine.mesh import Mesh
-from partnerai.spine.nose import WIDE as NOSE
-from partnerai.spine.nose import Nose
+from partnerai.spine.head import Array, Face
+from partnerai.spine.mesh import Mesh, turning
+from partnerai.spine.relief import ANGLES
+from partnerai.spine.shape import AXIS, HIGH, LOW, SIDE, TALL, Frame, Shape
 from partnerai.spine.weights import _place
+
+FULL = ANGLES["head_x"][1]
 
 WIDE = 100
 """Half a face, in rig units."""
@@ -28,99 +30,89 @@ def oval(wide: float, top: float, low: float) -> Array:
 def face() -> Face:
     eyes = [np.array([-50.0, 0]), np.array([50.0, 0])]
     hair = oval(165, 190, -190)
-    window = (np.abs(hair[:, 0]) < 85) & (hair[:, 1] < 25)
-    return Face(eyes, oval(WIDE, 110, -130), hair, hair[~window])
+    return Face(eyes, oval(WIDE, 110, -130), hair)
 
 
-def moved(face: Face, family: str, at: list[tuple[float, float]], yaw: float, pitch: float = 0):
-    """Where points in half face widths go, v down."""
-    u, v = np.array(at, float).T
-    way = face.move(family, u, v, yaw, pitch, np.ones(len(u)))
-    return np.c_[u, v] + way * [1, -1] / face.wide
+def moved(shape: Shape, family: str, at: list[tuple[float, float]], yaw: float, pitch: float = 0):
+    """Where points go, in units of the head with y down."""
+    x, y = np.array(at, float).T
+    return np.c_[x, y] + shape.move(family, x, y, yaw, pitch) * [1, -1] / shape.frame.unit
 
 
-def test_a_turn_moves_the_nose_most_and_both_sides_alike(face: Face) -> None:
-    at = [(0.0, 0.5), (0.9, 0.0), (-0.9, 0.0)]
-    right, left = moved(face, "face", at, FULL), moved(face, "face", at, -FULL)
-    way = right[:, 0] - [u for u, _ in at]
-    assert way[0] > way[1] and way[0] > 0.5, "the middle goes farther than the sides"
-    np.testing.assert_allclose(right[0, 0], -left[0, 0], atol=0.02)
-    np.testing.assert_allclose(right[1, 0], -left[2, 0], atol=0.03)
+@pytest.fixture(scope="module")
+def shape(face: Face) -> Shape:
+    return Shape.guess(face)
+
+
+def test_a_head_that_looks_ahead_is_the_painting(shape: Shape) -> None:
+    x, y = (
+        some.ravel() for some in np.meshgrid(np.arange(-300, 301, 50.0), np.arange(-300, 301, 50.0))
+    )
+    for family in ("face", "iris", "ear", "hair_front", "hair_back", "neck", "shine"):
+        np.testing.assert_allclose(shape.move(family, x, y, 0, 0), np.zeros((len(x), 2)), atol=1e-9)
+
+
+def test_a_turn_moves_the_nose_most_and_both_sides_alike(shape: Shape) -> None:
+    at = [(0.0, 90.0), (180.0, 0.0), (-180.0, 0.0)]
+    right, left = moved(shape, "face", at, FULL), moved(shape, "face", at, -FULL)
+    way = right[:, 0] - [x for x, _ in at]
+    assert way[0] > way[1] and way[0] > 100, "the middle goes farther than the sides"
+    np.testing.assert_allclose(right[0, 0], -left[0, 0], atol=1)
+    np.testing.assert_allclose(right[1, 0], -left[2, 0], atol=1)
 
 
 @pytest.mark.parametrize("yaw", [-FULL, -12, 12, FULL])
 @pytest.mark.parametrize("family", ["face", "hair_front"])
-def test_nothing_folds_over(face: Face, family: str, yaw: float) -> None:
-    for v in (-1.2, -0.4, 0.3, 0.9):
-        row = [(float(u), v) for u in np.linspace(-1.6, 1.6, 65)]
-        assert (np.diff(moved(face, family, row, yaw)[:, 0]) > 0).all()
+def test_nothing_folds_over(shape: Shape, family: str, yaw: float) -> None:
+    for y in (-250, -100, 0, 90, 200):
+        half = shape._half(np.array([float(y)]))[0] * 0.95
+        row = [(float(x), float(y)) for x in np.linspace(-half, half, 65)]
+        assert (np.diff(moved(shape, family, row, yaw)[:, 0]) > 0).all()
 
 
-def test_the_whole_head_goes_round_and_not_only_the_face(face: Face) -> None:
+def test_the_whole_head_goes_round_and_not_only_the_face(shape: Shape) -> None:
     """The silhouette of the hair stood still once, and the face slid about below a cap."""
-    for v in (-0.8, 0.0):
-        left, right = (float(side[0]) for side in face.hair.at(np.array([v])))
-        near, far = moved(face, "hair_front", [(left, v), (right, v)], FULL)[:, 0]
-        assert 0.88 < (far - near) / (right - left) < 1.02, "a skull is as deep as it is wide"
-        assert far < right - 0.1, "it closes in on the far cheek"
-        assert near < left - 0.1, "the back of the head comes into view on the near side"
+    near, far = moved(shape, "hair_front", [(-360, -100), (360, -100)], FULL)[:, 0]
+    assert near > -360 + 10 and far < 360 + 10, "it closes in on the far cheek"
+    assert 0.8 < (far - near) / 720 < 1
 
 
-def test_the_far_eye_lies_on_the_bend_of_the_head(face: Face) -> None:
-    inner, outer = 0.25, 0.85
-    row = [(-outer, 0.0), (-inner, 0.0), (inner, 0.0), (outer, 0.0)]
-    eyes = moved(face, "eyewhite", row, FULL)[:, 0]
-    near, far = eyes[1] - eyes[0], eyes[3] - eyes[2]
-    assert near == pytest.approx(outer - inner, abs=0.03), "the near one keeps its shape"
-    assert 0.45 < far / near < 0.6
-    cheek = moved(face, "face", [(float(face.rows(np.zeros(1))[1][0]), 0)], FULL)[0, 0]
-    assert 0 < cheek - eyes[3] < 0.15, "beside the outline of the cheek and never outside"
-    ridge = moved(face, "face", [(0, 0.1)], FULL)[0, 0]
-    assert eyes[1] < ridge < (eyes[2] + eyes[3]) / 2, "the nose does not cover it"
+def test_an_eye_keeps_to_the_skin_around_it(shape: Shape) -> None:
+    """The mole below it would swim about otherwise."""
+    at = [(140.0, 0.0), (165.0, 40.0), (100.0, -20.0)]
+    for yaw in (-FULL, FULL):
+        far = moved(shape, "iris", at, yaw) - moved(shape, "face", at, yaw)
+        assert np.abs(far).max() < 14
 
 
-def test_a_turned_face_shows_the_corner_of_the_jaw_and_the_chin(face: Face) -> None:
-    corner = 0.5 * face.chin
-    half = float(face.rows(np.array([corner]))[1][0])
-    at = [(-half, corner), (0.0, 0.98 * face.chin)]
-    way = moved(face, "face", at, FULL)[:, 0] - [u for u, _ in at]
-    assert way[1] > way[0] + 0.1, "the chin goes ahead of the corner"
+def test_a_turned_face_shows_the_corner_of_the_jaw_and_the_chin(shape: Shape) -> None:
+    corner = 0.55 * TALL
+    half = float(shape._half(np.array([corner]))[0])
+    at = [(-half, corner), (0.0, 0.98 * TALL)]
+    way = moved(shape, "face", at, FULL)[:, 0] - [x for x, _ in at]
+    assert way[1] > way[0] + 20, "the chin goes ahead of the corner"
 
 
-@pytest.mark.parametrize("yaw", [-FULL, FULL])
-def test_the_far_lock_makes_room_for_the_cheek(face: Face, yaw: float) -> None:
-    side, v = math.copysign(1, yaw), 0.2
-    assert face.locks is not None
-    edge = float(face.rows(np.array([v]))[1][0]) * side
-    lock = max(face.locks) * side
-    assert abs(lock) < abs(edge), "from the front it covers the outline"
-    cheek = moved(face, "face", [(edge, v)], yaw)[0, 0]
-    assert (moved(face, "hair_front", [(lock, v)], yaw)[0, 0] - cheek) * side > 0
-    cheek, near = (
-        moved(face, f, [(u, v)], yaw)[0, 0] for f, u in (("face", -edge), ("hair_front", -lock))
-    )
-    assert (near - cheek) * side > 0, "the near one goes on covering it"
+def test_looking_up_moves_the_face_more_than_the_neck(shape: Shape) -> None:
+    for pitch, sign in ((14, -1), (-14, 1)):
+        nose = moved(shape, "face", [(0, 90)], 0, pitch)[0, 1] - 90
+        neck = moved(shape, "neck", [(0, 330)], 0, pitch)[0, 1] - 330
+        assert nose * sign > 40 and abs(neck) < abs(nose) / 2
 
 
-def test_the_nose_unfolds_towards_the_turn(face: Face) -> None:
-    picture = {"type": "region", "width": 2 * NOSE * WIDE, "height": 60, "x": 0, "y": -50}
-    nose = Nose(Mesh(picture, 0, _place([{"name": "root"}])), face)
-
-    def width(yaw: float, side: int) -> float:
-        row = (nose.side == side) & (nose.v == nose.v.min())
-        return float(np.ptp((nose.u + nose.move(yaw)[:, 0] / WIDE)[row]))
-
-    for yaw in (0, 8):
-        assert width(yaw, -1) < 0.01 and width(yaw, 1) < 0.01, "nothing shows from the front"
-    assert width(-FULL, -1) == pytest.approx(NOSE, abs=0.06) and width(-FULL, 1) < 0.01
-    assert width(FULL, 1) == pytest.approx(NOSE, abs=0.06) and width(FULL, -1) < 0.01
-
-
-def test_looking_up_and_down_moves_the_features_and_not_the_neck(face: Face) -> None:
-    for pitch, sign in ((25, 1), (-20, -1)):
-        nose, collar = moved(face, "face", [(0, 0.5)], 0, pitch), moved(face, "neck", [(0, 1.6)], 0)
-        assert (nose[0, 1] - 0.5) * sign > 0.1
-        np.testing.assert_allclose(collar[0], (0, 1.6), atol=1e-6)
+def test_a_measured_depth_is_read_from_the_picture(face: Face) -> None:
+    """The square stands around the axis of the head, and the skeleton may lean."""
+    turned = turning(8)
+    corners = np.array([[-1, 1], [1, 1], [1, -1], [-1, -1]]) * 90 @ turned.T + [7, 40]
+    frame = Frame.around(corners)
+    x, y = np.array([0.0, 200, -140]), np.array([0.0, 100, -60])
+    np.testing.assert_allclose(frame.seat(frame.place(x, y)), (x, y), atol=1e-9)
+    assert frame.unit == pytest.approx(180 / SIDE)
+    across = np.linspace(0, 255, 90).round().astype(np.uint8)[None].repeat(90, 0)
+    shape = Shape.read(face, across, across.T, frame)
+    for family, along in (("mouth", x), ("headwear", y - AXIS)):
+        there = LOW + (along / SIDE + 0.5) * (HIGH - LOW)
+        np.testing.assert_allclose(shape.depth(family, x, y), there, atol=6)
 
 
 def test_a_draped_mesh_shows_the_same_picture(face: Face) -> None:
@@ -150,4 +142,5 @@ def test_hair_hangs_on_chains_and_the_roots_stay(face: Face) -> None:
         assert math.isclose(sum(weights.values()), 1, abs_tol=5e-3 * len(weights))
         if low < -1.2:
             assert set(weights) == {1}, "the crown belongs to the head"
-    assert max(hair.held["hair_front", "hair_front"]) > 0.99
+    held = hair.held["hair_front", "hair_front"]
+    assert set(held) == set(hair.roots) and sum(held.values()).max() == pytest.approx(1)

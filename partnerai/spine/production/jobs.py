@@ -23,8 +23,8 @@ from .painting import Drawing
 from .stops import Blocked
 
 PERSON = (
-    "paint", "finish", "full", "head_box", "head", "plan", "faces", "touchup", "assemble",
-    "propose", "build", "pack",
+    "paint", "finish", "full", "head_box", "head", "measure", "plan", "faces", "touchup",
+    "assemble", "propose", "build", "pack",
 )  # fmt: skip
 GARMENT = ("paint", "full", "wear")
 ACCESSORIES = ("paint", "head", "wear")

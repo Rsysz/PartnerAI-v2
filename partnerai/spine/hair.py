@@ -5,7 +5,8 @@ back into place, so the tips trail behind and swing on after a turn. The roots s
 or bare skin would open up at the temples.
 
 A turn only bends the drawing of the head, and bones would never notice. So the turn also carries
-the roots sideways, and `relief.py` takes the same way back out of the drawing.
+the roots along, a little farther than the head goes, and `relief.py` takes the same way back out of
+the drawing.
 """
 
 from dataclasses import dataclass, field
@@ -33,7 +34,7 @@ LINK = 0.42
 SHORT = 0.25
 """Hair that hangs down less than this does not swing."""
 DRIVE = 0.5
-"""How far a full turn carries the roots, times its sine."""
+"""How much farther than the head a turn carries the roots, times its sine."""
 
 
 @dataclass(frozen=True)
@@ -62,14 +63,23 @@ class Chain:
         return max(1, min(4, round((self.low - self.top) / LINK)))
 
 
+@dataclass(frozen=True)
+class Root:
+    """The first bone of a chain."""
+
+    slot: str
+    at: Array
+    turned: float
+    """The angle of its parent in the world."""
+
+
 @dataclass
 class Hair:
     """What the turn of the head has to know about the chains."""
 
-    held: dict[tuple[str, str], Array] = field(default_factory=dict)
-    """How much of each vertex hangs on a chain."""
-    roots: dict[str, float] = field(default_factory=dict)
-    """The first bone of every chain, and the angle of its parent in the world."""
+    roots: dict[str, Root] = field(default_factory=dict)
+    held: dict[tuple[str, str], dict[str, Array]] = field(default_factory=dict)
+    """How much of each vertex hangs on each chain."""
 
 
 def hang(
@@ -92,7 +102,8 @@ def hang(
         for chain in (*sides, *fringe):
             first[chain] = len(places)
             name = f"{slot}_{len(first)}"
-            hair.roots[f"{name}_0"] = places[parent].degrees
+            at = face.place(np.array([chain.u]), np.array([chain.top]))[0]
+            hair.roots[f"{name}_0"] = Root(slot, at, places[parent].degrees)
             made += _bones(skeleton, places, face, chain, name, names[parent])
         for part, mesh in some.items():
             before |= {bone for weights in mesh.weights for bone in weights} - {parent}
@@ -106,7 +117,11 @@ def hang(
                 | {bone: float(share[i]) for bone, share in shares.items() if share[i] > 1e-3}
                 for i in range(len(held))
             ]
-            hair.held[part] = held
+            hair.held[part] = {
+                f"{slot}_{i + 1}_0": np.sum([shares[bone + k] for k in range(chain.links)], axis=0)
+                for i, (chain, bone) in enumerate(first.items())
+                if bone in shares
+            }
     gone = {names[bone] for bone in before}
     skeleton["constraints"] = [
         rule

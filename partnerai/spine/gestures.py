@@ -21,6 +21,7 @@ from .book import BOOK, PALMS, REACH, Gesture, Key, Point, Target
 from .fingers import FINGERS, fingers
 from .mesh import pictures
 from .relief import AIM, has_face, height, relief
+from .shape import SKIN
 from .weights import Document, Placed, _place
 
 LATER = 0.045
@@ -512,6 +513,7 @@ def enliven(
     if not has_face(skeleton):
         return []
     art = pictures(atlas, picture)
-    relief(skeleton, art, bust)
+    charts = pictures(atlas, picture, "B") if SKIN in art else None
+    relief(skeleton, art, bust, charts)
     fingers(skeleton, art)
     return gestures(skeleton, height(skeleton))

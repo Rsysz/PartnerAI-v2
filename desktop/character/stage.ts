@@ -4,6 +4,7 @@ import {
   SkeletonJson, TextureAtlas, TextureFilter,
 } from '@esotericsoftware/spine-webgl';
 import type {Bundle} from '../bridge';
+import {Chart} from './chart';
 import {fixture} from './fixture';
 import {Lighting} from './light';
 import {Rig, type Frame} from './rig';
@@ -103,13 +104,13 @@ export class Stage {
       const rig = new Rig(new SkeletonJson(loader).readSkeletonData(skeleton), {...made, frame});
       const {reach, figure} = rig.frame;
       if (!(reach > 0 && figure > 0 && Number.isFinite(reach + figure))) throw new Error('no outline');
-      const {lighting} = this, lit = lighting.fits(rig.skeleton);
+      const {lighting} = this, chart = Chart.of(rig.skeleton.data);
       return {
         rig,
         tall: 480,
         draw(renderer) {
           renderer.begin();
-          if (lit) lighting.draw(renderer, rig.skeleton, renderer.canvas.width / renderer.camera.viewportWidth, figure);
+          if (chart) lighting.draw(renderer, rig.skeleton, chart);
           else renderer.drawSkeleton(rig.skeleton);
           renderer.end();
         },

@@ -10,7 +10,6 @@ from PIL import Image
 
 from partnerai.spine import closeup, texture
 from partnerai.spine.production import closeup as cleaning
-from partnerai.spine.production import nose
 from partnerai.spine.production.layers import face_mask
 from partnerai.spine.weights import Document, _place
 
@@ -100,6 +99,37 @@ def test_the_whole_face_may_be_repainted_although_hair_lies_behind_it(tmp_path: 
             ["hair_front", "head", "front hair"]]  # fmt: skip
     mask = np.asarray(face_mask(tmp_path, plan))
     assert mask[50, 40] == 255 and mask[30, 40] == 0 and mask[50, 10] == 0
+
+
+def test_a_lid_that_closes_takes_no_skin_along() -> None:
+    painting, raw = head()
+    lash = shape("rectangle", (140, 170), (180, 176))
+    colour = flat(LINE)
+    colour[174:] = (180, 196, 228)  # the skin at the edge of the drawn line
+    raw["lash_r"] = colour, lash
+    painting = painting + (colour - painting) * lash[..., None]
+    made = cleaning.clean(painting, raw)
+    (skin, _), (ink, alpha) = made["face"], made["lash_r"]
+    assert alpha[172, 145] > 0.95 and alpha[175, 145] < 0.25
+    seen = skin + (ink - skin) * alpha[..., None]
+    np.testing.assert_allclose(seen[171:174, 142:148], colour[171:174, 142:148], atol=10)
+
+
+def test_every_face_has_the_same_skin_and_nose_and_its_own_blush() -> None:
+    usual, other = flat(SKIN), flat(SKIN) * (0.9, 1, 1.02)
+    usual[208:212, 198:203] = 255  # the light on the tip of the nose
+    other[205:214, 190:200] = 90
+    other[190:230, 270:290] = (150, 150, 240)
+    face, eyes = shape("ellipse", (200, 200), (130, 170), 0, 0, 360), {}
+    for side, x in (("r", 150), ("l", 250)):
+        eyes[f"iris_{side}"] = flat(LINE), shape("rectangle", (x - 9, 171), (x + 9, 189))
+    made = cleaning.alike(
+        {"face": (other.astype(np.float32), face)},
+        {"face": (usual, face), **eyes, "hair_front": (usual, 0 * face)},
+    )["face"][0]
+    np.testing.assert_allclose(made[300, 200], SKIN, atol=2)
+    np.testing.assert_allclose(made[195:225, 185:215], usual[195:225, 185:215], atol=4)
+    assert made[210, 280, 2] - made[210, 280, 1] > 80, "she still blushes"
 
 
 def test_the_neck_goes_on_behind_the_jaw() -> None:
@@ -206,17 +236,3 @@ def test_a_full_side_goes_on_below(tmp_path: Path, monkeypatch: pytest.MonkeyPat
             assert x + w <= a or a + c <= x or y + h <= b or b + d <= y
     with Image.open(tmp_path / "skeleton.png") as page:
         assert f"size: {page.width}, {page.height}" in lines and page.width <= 120
-
-
-def test_the_side_of_the_nose_is_drawn_at_the_tip_and_mirrored() -> None:
-    skin = flat(SKIN)
-    skin[206:209, 201:204] = 255  # the only thing that a painting from the front shows of it
-    x, y = nose.find(skin, (150, 180), (250, 180), 240)
-    assert abs(x - 202) < 2 and abs(y - 207) < 2
-    plain = nose.find(flat(SKIN), (150, 180), (250, 180), 240)
-    assert plain[0] == 200 and 200 < plain[1] < 220, "without a mark between eyes and mouth"
-    colour, alpha = nose.draw(np.array(SKIN, float), 90)
-    np.testing.assert_allclose(alpha, alpha[:, ::-1])
-    assert alpha[:, 0].max() == 0 and alpha[:, alpha.shape[1] // 2].max() == 0, "it ends inside"
-    drawn = alpha > 0.5
-    assert drawn.any() and (colour[drawn] < np.array(SKIN) + 1).all(), "a line darker than skin"
