@@ -4,7 +4,7 @@ from itertools import pairwise
 import pytest
 
 from partnerai.spine.book import BOOK, REACH, Gesture, arc, blinks
-from partnerai.spine.gestures import Arm, Curve, gestures, score
+from partnerai.spine.gestures import Arm, Curve, add_gestures, tracks_of
 from partnerai.spine.weights import Document, Placed, _place
 
 
@@ -45,7 +45,7 @@ def test_spine_curve_matches_at_fifty_moments() -> None:
 def test_sum_preserves_values_and_both_speeds_between_different_keys() -> None:
     a = Curve(arc(0.3, 0.7, 4))
     b = Curve([(0, 0), (0.15, -1), (0.5, 2), (1, 0)])
-    total = a.plus(b)
+    total = a.added_to(b)
     assert [k[0] for k in total.keys] == [0, 0.15, 0.3, 0.5, 0.7, 1]
     for i in range(101):
         t = i / 100
@@ -74,7 +74,7 @@ def test_blinks_repeat_exactly() -> None:
 def test_only_alive_loops_away_from_rest() -> None:
     bones, places = figure()
     for name, gesture in BOOK.items():
-        tracks = score(gesture, bones, 100, places)
+        tracks = tracks_of(gesture, bones, 100, places)
         assert tracks
         for some in tracks.values():
             for curve in some.values():
@@ -93,7 +93,7 @@ def test_no_part_of_a_gesture_ends_before_the_others_or_jumps() -> None:
         for part, keys in gesture.items():
             times = [key[0] for key in keys]
             assert times == sorted(set(times)), (name, part)
-        for bone, some in score(gesture, bones, 100, places).items():
+        for bone, some in tracks_of(gesture, bones, 100, places).items():
             turn = some.get("rotate")
             if turn and "finger" not in bone:
                 for i in range(int(turn.keys[-1][0] * 60)):
@@ -117,7 +117,7 @@ def test_a_low_elbow_brings_the_hand_up_in_front_and_a_high_one_beside_the_body(
     for side, way in (("r", -1), ("l", 1)):
         arm = Arm(side, bones, places, 100)
         for name, (*_, elbow) in REACH.items():
-            _, bend, _ = arm.reach(name)
+            _, bend, _ = arm.turns_to_reach(name)
             outward = bend * way
             assert -270 <= outward <= 90 if elbow == "low" else -90 <= outward <= 270, name
 
@@ -125,12 +125,12 @@ def test_a_low_elbow_brings_the_hand_up_in_front_and_a_high_one_beside_the_body(
 def test_fingers_follow_each_other_and_an_arm_takes_the_short_way() -> None:
     bones, places = figure()
     curl: Gesture = {"fingers_r": [(0, 0), (0.5, 1), (2, 0)]}
-    tracks = score(curl, bones, 100, places)
+    tracks = tracks_of(curl, bones, 100, places)
     halfway = [tracks[f"finger_r{i}"]["scalex"].at(0.3)[0] / share
                for i, share in enumerate((0.2, 0.36, 0.36, 0.36))]  # fmt: skip
     assert halfway == sorted(halfway, reverse=True), "the little finger leads"
     arm: Gesture = {"hand_l": [(0, None), (1, "sky"), (2, "cheek"), (3, None)]}
-    turns = [key[1] for key in score(arm, bones, 100, places)["sleeve_l0"]["rotate"].keys]
+    turns = [key[1] for key in tracks_of(arm, bones, 100, places)["sleeve_l0"]["rotate"].keys]
     assert all(abs(b - a) <= 180 for a, b in pairwise(turns[:-1]))
 
 
@@ -144,9 +144,9 @@ def test_a_sign_without_its_picture_is_left_out() -> None:
         "slots": [{"name": n} for n in hands],
     }
     some = {name: BOOK[name] for name in ("cheer", "peace")}
-    assert gestures(copy.deepcopy(rig), 100, some) == ["cheer"]
+    assert add_gestures(copy.deepcopy(rig), 100, some) == ["cheer"]
     hands["hand_r_shape"]["peace_hand_r"] = {}
-    assert gestures(rig, 100, some) == ["cheer", "peace"]
+    assert add_gestures(rig, 100, some) == ["cheer", "peace"]
     shown = rig["animations"]["peace"]["slots"]["hand_r_shape"]["attachment"]
     assert [key["name"] for key in shown] == ["peace_hand_r", None]
 
@@ -192,7 +192,7 @@ def test_reach_shape_and_draw_order_on_one_arm() -> None:
         "shape_r": [(1, "fist"), (2, "")],
         "front": [(1, "r"), (2, "")],
     }
-    assert gestures(rig, 100, {"pose": pose}) == ["pose"]
+    assert add_gestures(rig, 100, {"pose": pose}) == ["pose"]
     clip = rig["animations"]["pose"]
     assert [k["value"] for k in clip["bones"]["sleeve_r0"]["scalex"]] == [1, 0.94, 1]
     assert clip["bones"]["sleeve_r1"]["rotate"][1]["value"] != 0
@@ -232,7 +232,7 @@ def test_the_back_of_the_hand_shows_unless_the_hand_is_raised() -> None:
         "shrug": {"shape_r": [(1, "palm"), (2, "")], "head": [(0, 0), (3, 0)]},
         "other": {"hand_r": wave, "shape_r": [(0.6, "claw"), (2.4, "")]},
     }
-    assert gestures(rig, 100, book) == list(book)
+    assert add_gestures(rig, 100, book) == list(book)
     assert rig["slots"][0]["color"] == "ffffff00"
     assert rig["slots"][1]["attachment"] == "back_hand_r"
     shown = {}
@@ -287,7 +287,7 @@ def test_a_hand_on_its_way_to_her_body_stays_in_sight_and_beside_her_hip() -> No
         "touch": {"hand_r": [(0, None), (1, "heart"), (2, "belly"), (3, None)]},
         "wave": {"hand_r": [(0, None), (1, "hail"), (3, None)]},
     }
-    assert gestures(rig, 100, book) == ["touch", "wave"]
+    assert add_gestures(rig, 100, book) == ["touch", "wave"]
     assert [slot["name"] for slot in rig["slots"]] == [
         "hair", "thigh_r", "bottomwear", "hand_r", "hand_r_shape", "forearm_r", "upperarm_r",
         "topwear", "face",

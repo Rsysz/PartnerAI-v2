@@ -10,7 +10,7 @@ from partnerai.core.contracts import Recording
 from partnerai.core.hearing import Hearing
 from partnerai.core.models import Models, Priority, Unavailable
 from partnerai.core.speech import (
-    PATIENCE,
+    DESKTOP_MAY_BE_LATE_S,
     SPEAK,
     Line,
     Playback,
@@ -160,7 +160,7 @@ async def test_a_desktop_that_never_answers_does_not_hold_her(stage):
     speech, began = stage.begin(), asyncio.get_running_loop().time()
     speech.write(LONG, final=True)
     assert not await speech.end()
-    assert asyncio.get_running_loop().time() - began < 0.2 * len(LONG) + PATIENCE + 2
+    assert asyncio.get_running_loop().time() - began < 0.2 * len(LONG) + DESKTOP_MAY_BE_LATE_S + 2
 
 
 async def test_stopping_leaves_the_model_free_at_once(stage):

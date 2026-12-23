@@ -16,7 +16,7 @@ from partnerai.adapters.database import Database
 from partnerai.adapters.dialogue import Character
 from partnerai.adapters.shelf import Shelf
 from partnerai.adapters.tictactoe import TicTacToe
-from partnerai.app import BROKEN_SETTINGS, Agent, Config
+from partnerai.app import EXIT_BROKEN_SETTINGS, Agent, Config
 from partnerai.core.approvals import seal
 from partnerai.core.contracts import (
     ApprovalAnswer,
@@ -642,7 +642,7 @@ def test_the_program_starts_and_ends_with_the_desktop(tmp_path):
 def test_broken_settings_are_explained(tmp_path):
     (tmp_path / "config.toml").write_text('chat_modle = "x"', encoding="utf-8")
     code, lines = start(tmp_path)
-    assert code == BROKEN_SETTINGS and "chat_modle" in lines[0]["text"]
+    assert code == EXIT_BROKEN_SETTINGS and "chat_modle" in lines[0]["text"]
 
 
 def test_the_routes_stay_closed_until_they_are_set_up(tmp_path):

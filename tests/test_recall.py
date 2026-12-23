@@ -2,7 +2,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from partnerai.core.recall import PAST, Recall
+from partnerai.core.recall import SPEAKS_OF_THE_PAST, Recall
 from partnerai.core.turns import Said
 
 START = datetime(2026, 9, 1, 12, tzinfo=UTC)
@@ -87,7 +87,7 @@ def test_he_calls_his_family_by_other_names():
      "之前去看的那些鳥好可愛", "那次淋雨真慘", "我跟你說過了吧", "以前妳都會等我"],
 )  # fmt: skip
 def test_he_speaks_of_the_past(sentence):
-    assert PAST.search(sentence)
+    assert SPEAKS_OF_THE_PAST.search(sentence)
 
 
 @pytest.mark.parametrize(
@@ -95,4 +95,4 @@ def test_he_speaks_of_the_past(sentence):
     ["記得帶傘", "睡覺之前要關燈喔", "今天好累", "十點以前回家", "明天記得叫我", "我要去洗澡了"],
 )
 def test_he_does_not_speak_of_the_past(sentence):
-    assert not PAST.search(sentence)
+    assert not SPEAKS_OF_THE_PAST.search(sentence)

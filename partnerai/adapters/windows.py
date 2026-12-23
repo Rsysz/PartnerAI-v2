@@ -16,8 +16,13 @@ PRIVATE = re.compile(
     re.I,
 )
 DESKTOP = ("Progman", "WorkerW", "Shell_TrayWnd", "")
-LOCKED = 1
-FULL_STATES = (2, 3, 4)
+PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+PROCESS_TERMINATE, PROCESS_SET_QUOTA = 0x0001, 0x0100
+LCMAP_TRADITIONAL_CHINESE = 0x04000000
+JOB_EXTENDED_LIMITS, JOB_EXTENDED_LIMITS_BYTES, JOB_LIMIT_FLAGS_AT = 9, 144, 16
+KILL_ON_JOB_CLOSE = 0x2000
+SCREEN_IS_LOCKED = 1
+BUSY_OR_FULL_SCREEN = (2, 3, 4)
 
 
 def words_in(file: Path) -> list[str]:
@@ -51,8 +56,8 @@ class Windows:
         if hidden:
             app = title = ""
         state = self._state()
-        locked = state == LOCKED
-        full = not locked and (state in FULL_STATES or self._covers_monitor(window))
+        locked = state == SCREEN_IS_LOCKED
+        full = not locked and (state in BUSY_OR_FULL_SCREEN or self._covers_monitor(window))
         box = None if hidden or full or locked else self._frame(window)
         return Seen(app, title, self._idle(), full, locked, box)
 
@@ -75,7 +80,7 @@ class Windows:
         return self._program(owner.value).lower(), title.value.strip()[:120]
 
     def _program(self, process_id: int) -> str:
-        process = self._kernel.OpenProcess(0x1000, False, process_id)
+        process = self._kernel.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, process_id)
         if not process:
             return ""
         try:
@@ -166,19 +171,19 @@ WORDS = (
 )  # fmt: skip
 
 
-AFTER = re.compile(r"(?<![皇太王天母影歌封])后")
+MEANS_AFTER = re.compile(r"(?<![皇太王天母影歌封])后")
 
 
 def traditional(text: str) -> str:
     if os.name == "nt" and text:
         out = ctypes.create_unicode_buffer(len(text) * 2 + 2)
         size = ctypes.WinDLL("kernel32").LCMapStringEx(
-            "zh-TW", 0x04000000, text, len(text), out, len(out), None, None, 0
+            "zh-TW", LCMAP_TRADITIONAL_CHINESE, text, len(text), out, len(out), None, None, 0
         )
         text = ctypes.wstring_at(out, size) if size else text
     for simplified, wanted in WORDS:
         text = text.replace(simplified, wanted)
-    return AFTER.sub("後", text)
+    return MEANS_AFTER.sub("後", text)
 
 
 def end_with_us(process_id: int) -> object:
@@ -191,11 +196,11 @@ def end_with_us(process_id: int) -> object:
     kernel.AssignProcessToJobObject.argtypes = [wintypes.HANDLE, wintypes.HANDLE]
     kernel.CloseHandle.argtypes = [wintypes.HANDLE]
     job = kernel.CreateJobObjectW(None, None)
-    info = (ctypes.c_byte * 144)()
-    ctypes.c_uint32.from_buffer(info, 16).value = 0x2000
-    process = kernel.OpenProcess(0x0101, False, process_id)
+    info = (ctypes.c_byte * JOB_EXTENDED_LIMITS_BYTES)()
+    ctypes.c_uint32.from_buffer(info, JOB_LIMIT_FLAGS_AT).value = KILL_ON_JOB_CLOSE
+    process = kernel.OpenProcess(PROCESS_TERMINATE | PROCESS_SET_QUOTA, False, process_id)
     try:
-        ok = kernel.SetInformationJobObject(job, 9, info, len(info))
+        ok = kernel.SetInformationJobObject(job, JOB_EXTENDED_LIMITS, info, len(info))
         if not ok or not kernel.AssignProcessToJobObject(job, process):
             raise OSError(ctypes.get_last_error(), "could not tie the child to this program")
     finally:

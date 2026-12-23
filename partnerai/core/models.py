@@ -9,8 +9,8 @@ from typing import Any, Literal, Protocol, cast
 
 log = logging.getLogger(__name__)
 
-TIDY = timedelta(seconds=15)
-SOON = timedelta(minutes=2)
+UNLOAD_IDLE_EVERY = timedelta(seconds=15)
+NEXT_SENTENCE_MAY_FOLLOW = timedelta(minutes=2)
 
 
 class Priority(IntEnum):
@@ -103,7 +103,7 @@ class Models:
         self._moving = asyncio.Lock()
         self._chores: set[asyncio.Task[None]] = set()
         self._orders = 0
-        self._talked = -SOON.total_seconds()
+        self._talked = -NEXT_SENTENCE_MAY_FOLLOW.total_seconds()
         self._later: asyncio.TimerHandle | None = None
         self._closed = asyncio.Event()
         self.pressure: str | None = None
@@ -161,12 +161,12 @@ class Models:
 
     async def run(self) -> None:
         while True:
-            await asyncio.sleep(TIDY.total_seconds())
+            await asyncio.sleep(UNLOAD_IDLE_EVERY.total_seconds())
             now = asyncio.get_running_loop().time()
             for room in self._rooms:
                 keep = room.engine.keep
                 if self.pressure and room.engine.memory:
-                    keep = min(keep, SOON)
+                    keep = min(keep, NEXT_SENTENCE_MAY_FOLLOW)
                 if self._idle(room) and now - room.used >= keep.total_seconds():
                     self._send_away(room)
 
@@ -234,7 +234,7 @@ class Models:
 
     def _quiet(self) -> bool:
         loop = asyncio.get_running_loop()
-        end = self._talked + SOON.total_seconds()
+        end = self._talked + NEXT_SENTENCE_MAY_FOLLOW.total_seconds()
         if loop.time() >= end:
             return True
         if self._later:

@@ -21,9 +21,9 @@ PERSON = (
 GARMENT = ("paint", "full", "wear")
 ACCESSORIES = ("paint", "head", "wear")
 OTHERS = {"accessories": ACCESSORIES, "face": ACCESSORIES, "hand": ("paint", "wear")}
-TRIES = 3
-CANDIDATES = 4
-HEAD = "head.png"
+NEW_SEEDS_FOR_A_PERSON = 3
+PAINTINGS_TO_CHOOSE_FROM = 4
+HEAD_PICTURE = "head.png"
 BUSY = "已經有人在做了，它會把排好的都做完"
 NAME = re.compile(r"\w[\w ,-]{0,69}")
 
@@ -159,7 +159,7 @@ class Queue:
     def hands(self, person: str, other: str) -> list[str]:
         where, giver = self.where(person), self.where(other)
         self._finished(person)
-        shapes = hands.borrow(where, giver)
+        shapes = hands.borrow_shapes(where, giver)
         job = load(where)
         job.go_to("pack")
         save(where, job)
@@ -178,7 +178,7 @@ class Queue:
             job = load(where)
             if not garment.is_another_try_of(job.garment):
                 raise ValueError(f"「{name}」已經有別的工作")
-            job.costume, job.seed, job.choose = costume, job.seed + CANDIDATES, False
+            job.costume, job.seed, job.choose = costume, job.seed + PAINTINGS_TO_CHOOSE_FROM, False
             (where / "choices.png").unlink(missing_ok=True)
         else:
             where = self._create(name)
@@ -193,8 +193,8 @@ class Queue:
         job = load(where)
         if not job.choose:
             raise ValueError(f"「{name}」沒有等你挑圖")
-        if not 1 <= number <= CANDIDATES:
-            raise ValueError(f"請選 1 到 {CANDIDATES} 的編號")
+        if not 1 <= number <= PAINTINGS_TO_CHOOSE_FROM:
+            raise ValueError(f"請選 1 到 {PAINTINGS_TO_CHOOSE_FROM} 的編號")
         choose(where, job.seed + number - 1, job.garment)
         job.choose = False
         job.go_to(job.steps[1])
@@ -217,7 +217,7 @@ class Queue:
         names = []
         for where in self.jobs():
             job = load(where)
-            if not job.done and job.tries >= TRIES:
+            if not job.done and job.tries >= NEW_SEEDS_FOR_A_PERSON:
                 job.go_to(job.failed)
                 save(where, job)
                 names.append(where.name)
@@ -228,16 +228,20 @@ class Queue:
 
     def waiting(self) -> list[Path]:
         found = [(load(where), where) for where in self.jobs()]
-        ready = [(job, w) for job, w in found if not (job.done or job.choose or job.tries >= TRIES)]
+        ready = [
+            (job, w)
+            for job, w in found
+            if not (job.done or job.choose or job.tries >= NEW_SEEDS_FOR_A_PERSON)
+        ]
         return [where for _, where in sorted(ready, key=lambda pair: pair[0].garment is None)]
 
 
 def choose(where: Path, seed: int, order: Garment | None = None) -> None:
     chosen, config = where / f"paint/{seed}.png", read(where / "config.json")
-    if order and order.part == "face" and (where.parent / order.of / HEAD).exists():
-        shutil.copyfile(chosen, where / HEAD)
+    if order and order.part == "face" and (where.parent / order.of / HEAD_PICTURE).exists():
+        shutil.copyfile(chosen, where / HEAD_PICTURE)
         (where / "painting.png").write_bytes(
-            portrait.small(where.parent / order.of, chosen, config)
+            portrait.figure_with_head(where.parent / order.of, chosen, config)
         )
     else:
         shutil.copyfile(chosen, where / "painting.png")
@@ -270,7 +274,7 @@ def _feel(person: Path, order: Path, feeling: str) -> None:
     face = person / "alt" / feeling
     (face / "split").unlink(missing_ok=True)
     face.mkdir(parents=True, exist_ok=True)
-    for name in ("painting.png", HEAD):
+    for name in ("painting.png", HEAD_PICTURE):
         if (order / name).exists():
             shutil.copyfile(order / name, face / name)
     shutil.rmtree(face / "layers/head", ignore_errors=True)
@@ -283,6 +287,6 @@ def state(job: Job) -> str:
         return "等你挑圖：choices.png"
     if job.done:
         return "做好了，接縫要請你看過" if job.check == "review" else "做好了"
-    if job.tries >= TRIES:
+    if job.tries >= NEW_SEEDS_FOR_A_PERSON:
         return f"卡在 {job.failed}，retry 會從那一步接著做"
     return f"下一步 {job.step}"

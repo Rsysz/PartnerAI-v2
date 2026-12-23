@@ -23,15 +23,15 @@ from .contracts import (
     TaskResult,
 )
 from .exchange import Exchange, Outbox, Seen
-from .presence import FRESH, Initiative
+from .presence import REPORT_STAYS_FRESH, Initiative
 from .records import AskToShare, Records, RecordStore
 from .tasks import Ask, Journal, Key, Requests, Runner, Task, Worker
 
 log = logging.getLogger(__name__)
 
-NEWS = timedelta(hours=1)
-LASTING = timedelta(days=90)
-SPOKEN = timedelta(hours=6)
+NEWS_LIFE = timedelta(hours=1)
+RECORD_LIFE = timedelta(days=90)
+SPOKE_LIFE = timedelta(hours=6)
 
 
 class Mismatch(Exception):
@@ -191,14 +191,14 @@ class Endpoint:
         match body:
             case TaskRequest():
                 skill = self.catalog.get(body.skill_id)
-                return skill.collect_within if skill else NEWS
+                return skill.collect_within if skill else NEWS_LIFE
             case ApprovalRequest():
                 return max(body.expires_at - self._now(), timedelta(0))
             case Presence():
-                return FRESH
+                return REPORT_STAYS_FRESH
             case Spoke():
-                return SPOKEN
+                return SPOKE_LIFE
             case TaskResult() | MemoryEvent() | MemoryCorrection() | MemoryWithdrawal():
-                return LASTING
+                return RECORD_LIFE
             case _:
-                return NEWS
+                return NEWS_LIFE

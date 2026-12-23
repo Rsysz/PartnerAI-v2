@@ -6,7 +6,7 @@ from pathlib import Path
 
 from partnerai.adapters.tictactoe import TicTacToe
 from partnerai.core.contracts import AudioChunk, PlaybackStatus, TaskRequest
-from partnerai.core.speech import SAMPLE, Sound
+from partnerai.core.speech import BYTES_PER_SAMPLE, Sound
 from partnerai.core.tasks import Requests, Runner, Task
 from partnerai.skills import CATALOG
 from partnerai.skills.calendar import CalendarWorker, Denied, Event
@@ -186,7 +186,7 @@ class Mouth(FakeEngine):
             raise self.fails
         self.said.append(text)
         self.styles.append((style, seed))
-        return Sound(bytes(SAMPLE * 200 * len(text.rpartition("]")[2])), 1000)
+        return Sound(bytes(BYTES_PER_SAMPLE * 200 * len(text.rpartition("]")[2])), 1000)
 
 
 class Ears(FakeEngine):
@@ -221,7 +221,7 @@ class Player:
         loop = asyncio.get_running_loop()
         self.waiting += 1
         begin = max(loop.time(), self._free)
-        self._free = begin + len(base64.b64decode(piece.audio)) / SAMPLE / piece.rate
+        self._free = begin + len(base64.b64decode(piece.audio)) / BYTES_PER_SAMPLE / piece.rate
         self._timers += [
             loop.call_at(begin, self._tell, piece, "started"),
             loop.call_at(self._free, self._tell, piece, "finished"),

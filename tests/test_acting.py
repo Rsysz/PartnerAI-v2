@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 
 from partnerai.adapters.acting import Acting, Script
-from partnerai.core.japanese import Rules, clean, problems, unusable
+from partnerai.core.japanese import Rules, is_not_japanese, problems, spoken_words
 from partnerai.core.models import Models, Priority
 from partnerai.core.speech import Scene, Style
 from tests.support import FakeEngine
@@ -26,7 +26,7 @@ RULES = Rules(must=SCRIPT.must, never=SCRIPT.never, instead=SCRIPT.instead)
     ],
 )
 def test_a_good_translation_passes(chinese, japanese):
-    assert problems(chinese, clean(japanese, chinese, RULES), RULES) == []
+    assert problems(chinese, spoken_words(japanese, chinese, RULES), RULES) == []
 
 
 @pytest.mark.parametrize(
@@ -49,14 +49,16 @@ def test_what_he_would_notice_is_found(chinese, japanese, flaw):
 
 
 def test_small_things_are_repaired_without_asking():
-    said = clean("*笑う* 「俺が『灰狸』を倒す。」（強気）", "我會打倒『灰狐』。", RULES)
+    said = spoken_words("*笑う* 「俺が『灰狸』を倒す。」（強気）", "我會打倒『灰狐』。", RULES)
     assert said == "私が『灰狐』を倒す。"
 
 
 def test_chinese_read_with_a_japanese_voice_is_no_voice():
-    assert unusable("你怎麼了？") and unusable("好。") and unusable("")
-    assert unusable("明日動画送信、写真整理完了だ。")
-    assert not any(map(unusable, ("ああ。", "当然だ。", "大丈夫だ。", "五十七秒だ。", "着ろ。")))
+    assert is_not_japanese("你怎麼了？") and is_not_japanese("好。") and is_not_japanese("")
+    assert is_not_japanese("明日動画送信、写真整理完了だ。")
+    assert not any(
+        map(is_not_japanese, ("ああ。", "当然だ。", "大丈夫だ。", "五十七秒だ。", "着ろ。"))
+    )
 
 
 def test_every_line_for_a_click_and_every_example_is_right():
@@ -64,7 +66,7 @@ def test_every_line_for_a_click_and_every_example_is_right():
     pairs += [pair for example in SCRIPT.examples for pair in example]
     assert len(pairs) > 25
     for chinese, japanese in pairs:
-        assert clean(japanese, chinese, RULES) == japanese
+        assert spoken_words(japanese, chinese, RULES) == japanese
         assert problems(chinese, japanese, RULES) == [], chinese
     touched = {"wave", "tilt", "bounce", "stretch", "dance", "jump"}
     assert SCRIPT.quips().keys() == touched

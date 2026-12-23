@@ -4,7 +4,7 @@ import cv2
 import numpy as np
 import pytest
 
-from partnerai.spine.fingers import fingers
+from partnerai.spine.fingers import add_fingers
 from partnerai.spine.weights import Document, _place, influences
 
 SIZE = 160
@@ -48,7 +48,7 @@ def vertices(skeleton: Document, name: str, turned: str = "") -> list[tuple[floa
 
 def test_four_fingers_get_bones_and_the_thumb_comes_first() -> None:
     skeleton = rig("hand_r")
-    fingers(skeleton, {"hand_r": drawn()})
+    add_fingers(skeleton, {"hand_r": drawn()})
     new = [bone for bone in skeleton["bones"] if bone["name"].startswith("finger")]
     assert [bone["name"] for bone in new] == [f"finger_r{i}" for i in range(4)]
     assert {bone["parent"] for bone in new} == {"sleeve_r2"}
@@ -61,7 +61,7 @@ def test_four_fingers_get_bones_and_the_thumb_comes_first() -> None:
 
 def test_bending_one_finger_leaves_the_palm_and_the_others() -> None:
     skeleton = rig("hand_r")
-    fingers(skeleton, {"hand_r": drawn()})
+    add_fingers(skeleton, {"hand_r": drawn()})
     rest, bent = (np.array(vertices(skeleton, "hand_r", turned)) for turned in ("", "finger_r3"))
     moved = np.hypot(*(bent - rest).T)
     assert moved.max() > 25
@@ -76,14 +76,14 @@ def test_a_sleeve_in_front_bends_the_same_and_another_shape_stays_whole() -> Non
     cuffed = drawn()
     cv2.line(cuffed, (62, 150), (98, 150), 255, 6)
     skeleton = rig("hand_r", "coat_hand_r", "fist_hand_r")
-    fingers(skeleton, {"hand_r": drawn(), "coat_hand_r": cuffed, "fist_hand_r": fist})
+    add_fingers(skeleton, {"hand_r": drawn(), "coat_hand_r": cuffed, "fist_hand_r": fist})
     items = skeleton["skins"][0]["attachments"]["hand_r"]
     assert items["coat_hand_r"]["type"] == "mesh" and "type" not in items["fist_hand_r"]
 
 
 def test_a_closed_hand_gets_no_bones() -> None:
     skeleton = rig("hand_r")
-    fingers(skeleton, {"hand_r": drawn(spread=False)})
+    add_fingers(skeleton, {"hand_r": drawn(spread=False)})
     assert len(skeleton["bones"]) == 2
 
 
@@ -100,7 +100,7 @@ def test_the_back_of_the_hand_has_fingers_of_its_own() -> None:
     fist = np.zeros_like(drawn())
     fist[60:140, 60:140] = 255
     art = {"hand_r": drawn(), "back_hand_r": drawn()[:, ::-1], "fist_hand_r": fist}
-    fingers(skeleton, art)
+    add_fingers(skeleton, art)
     names = [bone["name"] for bone in skeleton["bones"][2:]]
     assert names == [f"{kind}_r{i}" for kind in ("finger", "knuckle") for i in range(4)]
     palm, other = (

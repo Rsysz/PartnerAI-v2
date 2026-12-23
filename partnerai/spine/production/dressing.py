@@ -14,19 +14,19 @@ from .painting import Mask, picture
 
 CLOTHES = {"coat": ("topwear", "handwear_r", "handwear_l"), "skirt": ("bottomwear",)}
 PARTS = (*CLOTHES, "accessories")
-HEMS = {"knee": 0.1, "calf": 0.5, "ankle": 0.85}
+HEM_ON_THE_SHIN = {"knee": 0.1, "calf": 0.5, "ankle": 0.85}
 FLARE = 0.25
-GREY = (96, 110, 120)
+SHOWS_EVERY_EDGE = (96, 110, 120)
 
 
-def region(person: Path, part: str) -> Mask:
+def paintable_region(person: Path, part: str) -> Mask:
     if not (person / "layers/clean/layers.json").exists():
         raise ValueError(f"「{person.name}」還沒校正圖層，請先執行 redo {person.name} touchup")
     with Image.open(person / "painting.png") as image:
         w, h = image.size
     config = read(person / "config.json")
     plan = config["assemble"]["plan"]
-    visible = layers.visible(person, (w, h), plan)
+    visible = layers.visible_parts(person, (w, h), plan)
     if part == "accessories":
         head = config["seethrough"]["head_box"]
         return accessories.mask(head, visible("ear_r"), visible("ear_l"))
@@ -78,7 +78,7 @@ def region(person: Path, part: str) -> Mask:
 def lengthened(person: Path, hem: str, tint: str | None) -> Image.Image:
     image = picture(person / "painting.png")
     skirt = _visible_skirt(person, image.size)
-    area = region(person, "skirt")
+    area = paintable_region(person, "skirt")
     colours = np.array(image)
     longer = _down_to(skirt, _hem_row(person, image.width, hem)) & area
     if tint is None:
@@ -90,7 +90,7 @@ def lengthened(person: Path, hem: str, tint: str | None) -> Image.Image:
 
 def _visible_skirt(person: Path, size: tuple[int, int]) -> Mask:
     plan = read(person / "config.json")["assemble"]["plan"]
-    return layers.visible(person, size, plan)("bottomwear")
+    return layers.visible_parts(person, size, plan)("bottomwear")
 
 
 def _hem_row(person: Path, width: int, hem: str) -> float:
@@ -99,7 +99,7 @@ def _hem_row(person: Path, width: int, hem: str) -> float:
         np.mean([pose["points"][f"{side}_{joint}"][1] for side in "rl"]) * width / pose["width"]
         for joint in ("knee", "ankle")
     )
-    return float(knee + HEMS[hem] * (ankle - knee))
+    return float(knee + HEM_ON_THE_SHIN[hem] * (ankle - knee))
 
 
 def _down_to(skirt: Mask, hem: float) -> Mask:
@@ -123,7 +123,7 @@ def choices(paths: Sequence[Path], out: Path, box: tuple[int, int, int, int] | N
     pen = ImageDraw.Draw(sheet)
     for i, path in enumerate(paths):
         with Image.open(path) as image:
-            whole = Image.new("RGB", image.size, GREY)
+            whole = Image.new("RGB", image.size, SHOWS_EVERY_EDGE)
             whole.paste(image, mask=image if image.mode == "RGBA" else None)
             cell = whole.resize((width, 840), Image.Resampling.LANCZOS, box=box)
             sheet.paste(cell, (i * width, 60))

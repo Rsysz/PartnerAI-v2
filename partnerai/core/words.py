@@ -18,7 +18,7 @@ DAY = re.compile(
     r"|(?P<which>[上下這每]個?月)?(?P<only>\d{1,2})\s?[號日]"
 )
 LATER_DAY = re.compile(r"明天|明早|明晚|後天|下週|下星期|下禮拜|禮拜|星期|\d+月|\d+/\d+")
-SOME = re.compile(
+VAGUE_AMOUNT = re.compile(
     r"(?:[買有快慢多少大小好差這那喝吃帶拿加留]|(?<![今明昨每當])[早晚])一點|一點[點也都兒]"
 )
 
@@ -42,11 +42,11 @@ def length(text: str) -> timedelta | None:
 
 
 def _plain(text: str) -> str:
-    return SOME.sub(lambda some: "＿" * len(some[0]), text)
+    return VAGUE_AMOUNT.sub(lambda some: "＿" * len(some[0]), text)
 
 
-def without(text: str) -> str:
-    text = SOME.sub(lambda some: some[0].replace("一點", "\0"), text)
+def without_times(text: str) -> str:
+    text = VAGUE_AMOUNT.sub(lambda some: some[0].replace("一點", "\0"), text)
     for pattern in (LENGTH, SECONDS):
         text = re.sub(rf"(?:再過?|過)?(?:{pattern.pattern})(?:[之以]?後|以內|內)?", "", text)
     for pattern in (DAY, CLOCK):
@@ -55,7 +55,7 @@ def without(text: str) -> str:
     return text.replace("\0", "一點").strip(" 　，,。.、")
 
 
-def soon(text: str, now: datetime) -> datetime | None:
+def within_a_day(text: str, now: datetime) -> datetime | None:
     if LATER_DAY.search(text):
         return None
     clock = CLOCK.search(_plain(text))
@@ -85,7 +85,7 @@ def _clock(match: re.Match[str], day: datetime) -> datetime | None:
     return day.replace(hour=hour % 24, minute=minute, second=0, microsecond=0)
 
 
-def day_in(text: str, today: date) -> date | None:
+def only_day_in(text: str, today: date) -> date | None:
     found = list(DAY.finditer(text))
     exact = {_day(match, today) for match in found if match["day"] or match["only"]}
     if len(exact) == 1 and (day := next(iter(exact))):
@@ -122,9 +122,9 @@ def _day(match: re.Match[str], today: date) -> date | None:
 
 
 def moment(text: str, now: datetime) -> datetime | None:
-    day = day_in(text, now.date())
+    day = only_day_in(text, now.date())
     if day is None:
-        return soon(text, now)
+        return within_a_day(text, now)
     clock = CLOCK.search(DAY.sub(" ", _plain(text)))
     start = datetime.combine(day, time(0), now.tzinfo)
     if clock:
@@ -148,7 +148,7 @@ def when(at: datetime, now: datetime) -> str:
 
 
 def span(text: str, now: datetime) -> tuple[datetime, datetime]:
-    day = day_in(text, now.date())
+    day = only_day_in(text, now.date())
     midnight = datetime.combine(day or now.date(), time(0), now.tzinfo)
     if day is not None:
         return max(midnight, now) if day == now.date() else midnight, midnight + timedelta(days=1)

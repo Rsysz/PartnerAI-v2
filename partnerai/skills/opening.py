@@ -55,7 +55,7 @@ HOST = re.compile(r"(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}", re.
 BARE = re.compile(r"\.(?:com|tw|org|net|io|ai|tv|cc|dev|gov|edu|app|me|jp)$", re.I)
 
 
-def address(name: str) -> str | None:
+def whole_web_address(name: str) -> str | None:
     if not name.isprintable() or re.search(r'[\s\\<>"|]', name):
         return None
     url = name if re.match(r"https?://", name, re.I) else "https://" + name
@@ -82,7 +82,7 @@ class OpenInputs(Fields):
         name = self.name
         if name != name.strip() or not name.isprintable():
             raise ValueError("expected one line")
-        if self.on or address(name):
+        if self.on or whole_web_address(name):
             return self
         if (
             not re.fullmatch(r"\w[\w +()（）'-]*", name)
@@ -178,7 +178,7 @@ def flat(name: str) -> str:
     return re.sub(r"[\s\-_.()（）]", "", name).casefold()
 
 
-def best(want: str, names: Sequence[str]) -> str | None:
+def best_match(want: str, names: Sequence[str]) -> str | None:
     names = [name for name in names if not EXCLUDE.search(name)]
     for known in NICKNAMES.get(want.casefold(), ()):
         if known in names:
@@ -223,13 +223,13 @@ class OpenWorker:
         name = inputs.name
         if inputs.on:
             return Target(kind="web", value=SEARCH[inputs.on][1] + quote(name, safe=""))
-        if url := address(name):
+        if url := whole_web_address(name):
             return Target(kind="web", value=url)
         folder = re.sub(r"的?資料夾$", "", name)
         if folder in FOLDERS:
             return Target(kind="folder", value=folder)
         names = [n for n in await self._pc.apps(name) if not EXCLUDE.search(n)]
-        app = best(name, names)
+        app = best_match(name, names)
         if app and (flat(app) == flat(name) or app in NICKNAMES.get(name.casefold(), ())):
             return Target(kind="app", value=app)
         if site := SITES.get(name.casefold()):

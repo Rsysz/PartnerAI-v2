@@ -13,7 +13,7 @@ from .policy import Proposal
 
 log = logging.getLogger(__name__)
 
-SHORTEST, LONGEST = timedelta(seconds=15), timedelta(minutes=30)
+SHORTEST_WAIT, LONGEST_WAIT = timedelta(seconds=15), timedelta(minutes=30)
 HOURLY_IMAGES = 60
 READ_LIMIT = timedelta(seconds=10)
 RULE_GAPS = {"activity": timedelta(minutes=1), "window": timedelta(minutes=10)}
@@ -79,7 +79,7 @@ class Planner:
         except Unavailable as err:
             log.debug("planning by rule: %s", err)
             source_id, wait = self._rule(sources)
-        wait = min(max(wait, SHORTEST), LONGEST)
+        wait = min(max(wait, SHORTEST_WAIT), LONGEST_WAIT)
         if by_id[source_id].kind != "activity":
             wait = max(wait, self._budget())
         return ObservationPlan(
@@ -174,12 +174,12 @@ NEWS: dict[State, str] = {
 }
 
 
-AWAY = timedelta(minutes=15)
-LONG = timedelta(minutes=90)
-BREAK = timedelta(minutes=5)
+GONE_AFTER = timedelta(minutes=15)
+LONG_STRETCH = timedelta(minutes=90)
+REAL_BREAK = timedelta(minutes=5)
 LATE_HOURS = range(1, 5)
-GAP_IN_SAMPLES = timedelta(minutes=2, seconds=30)
-KEEP = timedelta(minutes=10)
+PC_SLEPT_IF_LONGER = timedelta(minutes=2, seconds=30)
+REMARK_LIFE = timedelta(minutes=10)
 SYSTEM_APPS = frozenset(
     {
         "",
@@ -210,7 +210,7 @@ class ActivityRules:
 
     def notice(self, seen: Seen, at: datetime) -> tuple[str, str] | None:
         self._count(seen, at)
-        if seen.idle >= AWAY:
+        if seen.idle >= GONE_AFTER:
             self._away = max(self._away, seen.idle)
             return None
         if self._away:
@@ -221,7 +221,7 @@ class ActivityRules:
         if fresh := self._new_app(seen, at):
             return fresh
         used, _ = self._used.get(seen.app, (timedelta(0), at))
-        if used >= LONG and seen.app not in self._told:
+        if used >= LONG_STRETCH and seen.app not in self._told:
             self._told.add(seen.app)
             hours, minutes = divmod(int(used.total_seconds() // 60), 60)
             return "long", f"{self._user} 已經連續用 {_named(seen)} {hours} 小時 {minutes} 分了。"
@@ -247,15 +247,18 @@ class ActivityRules:
     def _count(self, seen: Seen, at: datetime) -> None:
         passed = at - self._last if self._last else timedelta(0)
         self._last = at
-        if seen.idle >= AWAY:
+        if seen.idle >= GONE_AFTER:
             self._used, self._told = {}, set()
             return
-        self._used = {a: u for a, u in self._used.items() if at - u[1] <= BREAK}
+        self._used = {a: u for a, u in self._used.items() if at - u[1] <= REAL_BREAK}
         self._told &= set(self._used)
         if seen.app in SYSTEM_APPS:
             return
         used, _ = self._used.get(seen.app, (timedelta(0), at))
-        self._used[seen.app] = (used + (passed if passed <= GAP_IN_SAMPLES else timedelta(0)), at)
+        self._used[seen.app] = (
+            used + (passed if passed <= PC_SLEPT_IF_LONGER else timedelta(0)),
+            at,
+        )
 
 
 def _named(seen: Seen) -> str:
@@ -297,14 +300,14 @@ class Interpreter:
             kind="observation",
             topic=topic,
             once=True,
-            expires_at=look.at + KEEP,
+            expires_at=look.at + REMARK_LIFE,
             about=about,
             source=look.observation_id,
         )
 
 
-MEMOS = 12
-EVENT_GAP = timedelta(seconds=5)
+MEMOS_KEPT = 12
+JOIN_EVENTS_WITHIN = timedelta(seconds=5)
 
 
 class Observer:
@@ -326,7 +329,7 @@ class Observer:
         self._offer = offer
         self._now = now
         self._new_id = new_id
-        self._memos: deque[Memo] = deque(maxlen=MEMOS)
+        self._memos: deque[Memo] = deque(maxlen=MEMOS_KEPT)
         self._wake = asyncio.Event()
         self._changed: set[str] = set()
         self._cycle: asyncio.Task[None] | None = None
@@ -357,7 +360,7 @@ class Observer:
                     await asyncio.gather(cycle, return_exceptions=True)
                 if not cycle.cancelled() and (err := cycle.exception()):
                     log.error("observation failed", exc_info=err)
-                    await asyncio.sleep(SHORTEST.total_seconds())
+                    await asyncio.sleep(SHORTEST_WAIT.total_seconds())
         finally:
             self._cycle = None
 
@@ -389,7 +392,7 @@ class Observer:
             early = sorted(self._changed & granted)
             self._changed.clear()
             if early:
-                await asyncio.sleep(EVENT_GAP.total_seconds())
+                await asyncio.sleep(JOIN_EVENTS_WITHIN.total_seconds())
                 self._changed.clear()
                 self._wake.clear()
                 return ObservationPlan(

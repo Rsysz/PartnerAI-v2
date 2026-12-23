@@ -54,7 +54,7 @@ def head() -> tuple[np.ndarray, dict[str, cleaning.Art]]:
 
 def test_the_skin_has_no_shadows_and_keeps_its_outline() -> None:
     painting, raw = head()
-    made = cleaning.clean(painting, raw)
+    made = cleaning.clean_layers(painting, raw)
     skin = made["face"][0]
     for row in (90, 120, 160, 230):
         np.testing.assert_allclose(skin[row, 200], SKIN, atol=6)
@@ -65,7 +65,7 @@ def test_the_skin_has_no_shadows_and_keeps_its_outline() -> None:
 
 def test_forgotten_hair_belongs_to_the_hair_in_front() -> None:
     painting, raw = head()
-    colour, alpha = cleaning.clean(painting, raw)["hair_front"]
+    colour, alpha = cleaning.clean_layers(painting, raw)["hair_front"]
     assert raw["hair_front"][1][200, 325] == 0 and alpha[200, 325] > 0.95
     np.testing.assert_allclose(colour[200, 325], HAIR, atol=8)
     assert alpha[200, 200] == 0 and alpha[350, 325] == 0
@@ -73,7 +73,7 @@ def test_forgotten_hair_belongs_to_the_hair_in_front() -> None:
 
 def test_hair_behind_the_neck_continues_what_shows_and_gets_dark() -> None:
     painting, raw = head()
-    colour = cleaning.clean(painting, raw)["hair_back"][0]
+    colour = cleaning.clean_layers(painting, raw)["hair_back"][0]
     np.testing.assert_allclose(colour[250, 97], (200, 90, 90), atol=8)
     assert colour[200, 200].sum() < 0.75 * 380
 
@@ -102,7 +102,7 @@ def test_a_lid_that_closes_takes_no_skin_along() -> None:
     colour[174:] = (180, 196, 228)
     raw["lash_r"] = colour, lash
     painting = painting + (colour - painting) * lash[..., None]
-    made = cleaning.clean(painting, raw)
+    made = cleaning.clean_layers(painting, raw)
     (skin, _), (ink, alpha) = made["face"], made["lash_r"]
     assert alpha[172, 145] > 0.95 and alpha[175, 145] < 0.25
     seen = skin + (ink - skin) * alpha[..., None]
@@ -117,7 +117,7 @@ def test_every_face_has_the_same_skin_and_nose_and_its_own_blush() -> None:
     face, eyes = shape("ellipse", (200, 200), (130, 170), 0, 0, 360), {}
     for side, x in (("r", 150), ("l", 250)):
         eyes[f"iris_{side}"] = flat(LINE), shape("rectangle", (x - 9, 171), (x + 9, 189))
-    made = cleaning.alike(
+    made = cleaning.match_usual_face(
         {"face": (other.astype(np.float32), face)},
         {"face": (usual, face), **eyes, "hair_front": (usual, 0 * face)},
     )["face"][0]
@@ -128,7 +128,7 @@ def test_every_face_has_the_same_skin_and_nose_and_its_own_blush() -> None:
 
 def test_the_neck_goes_on_behind_the_jaw() -> None:
     painting, raw = head()
-    alpha = cleaning.clean(painting, raw)["neck"][1]
+    alpha = cleaning.clean_layers(painting, raw)["neck"][1]
     assert raw["neck"][1][240, 200] == 0 and alpha[240, 200] == 1
     assert alpha[240, 150] == 0 and alpha[200, 200] == 0
 
@@ -210,10 +210,10 @@ def test_a_person_without_large_layers_stays_as_she_is(tmp_path: Path) -> None:
 
 
 def test_a_full_side_goes_on_below(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(texture, "WIDE", 120)
+    monkeypatch.setattr(texture, "TEXTURE_SIDE", 120)
     (tmp_path / "skeleton.atlas").write_text(ATLAS, encoding="utf-8")
     Image.new("RGBA", (60, 50), "teal").save(tmp_path / "skeleton.png")
-    atlas = texture.pack(
+    atlas = texture.add_pictures(
         {name: Image.new("RGBA", (36, 30), "red") for name in ("a", "b", "c", "d")}, tmp_path
     )
     lines = atlas.splitlines()

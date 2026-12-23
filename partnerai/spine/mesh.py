@@ -7,7 +7,7 @@ import numpy as np
 from numpy.typing import NDArray
 from PIL import Image
 
-from .head import CHEEK, LINE, Face
+from .head import DRAWN_LINE_SHARE, HAIR_MEASURED_DOWN_TO, Face
 from .weights import Document, Placed
 
 Array = NDArray[np.float64]
@@ -16,7 +16,7 @@ Triangle = tuple[int, int, int]
 Weights = dict[int, float]
 Coarse = Callable[[Array, Array], NDArray[np.bool_]]
 
-EDGE = 4
+FACE_RIM = 4
 
 
 def turning(angle: float) -> Array:
@@ -89,27 +89,29 @@ class Mesh:
         self.uvs, self.weights = np.stack([u, v], 1), [self.weights[0]] * len(u)
         self.triangles = _cells(ny, nx)
 
-    def follow(self, face: Face, cell: float) -> None:
-        wide, edge = face.wide, EDGE / face.wide
+    def follow_face(self, face: Face, cell: float) -> None:
+        wide, edge = face.wide, FACE_RIM / face.wide
         _, v = face.seat(self.at)
         low = face.chin + edge
         rows = np.linspace(v.min(), low, max(2, round((low - v.min()) * wide / cell)) + 1)
-        inner = np.linspace(-1 + LINE, 1 - LINE, max(2, round(2 * wide / cell)) + 1)
+        inner = np.linspace(
+            -1 + DRAWN_LINE_SHARE, 1 - DRAWN_LINE_SHARE, max(2, round(2 * wide / cell)) + 1
+        )
         t = np.r_[-1, -1, inner, 1, 1]
         out = np.r_[-edge, np.zeros(len(t) - 2), edge]
-        mid, half = (some[:, None] for some in face.rows(rows))
-        self._lay(face, rows, mid + t * half + out)
+        mid, half = (some[:, None] for some in face.middle_and_half_width(rows))
+        self._lay_columns(face, rows, mid + t * half + out)
 
-    def drape(self, face: Face, cell: float) -> None:
+    def follow_hair(self, face: Face, cell: float) -> None:
         u, v = face.seat(self.at)
         rows = np.linspace(v.min(), v.max(), max(2, round(np.ptp(v) * face.wide / cell)) + 1)
-        left, right = face.hair.at(np.minimum(rows, CHEEK))
+        left, right = face.hair.at(np.minimum(rows, HAIR_MEASURED_DOWN_TO))
         t = np.linspace(0, 1, max(2, round(float((right - left).max()) * face.wide / cell)) + 1)
         across = left[:, None] + t * (right - left)[:, None]
         edges = np.minimum(u.min(), left), np.maximum(u.max(), right)
-        self._lay(face, rows, np.c_[edges[0], across, edges[1]])
+        self._lay_columns(face, rows, np.c_[edges[0], across, edges[1]])
 
-    def _lay(self, face: Face, rows: Array, across: Array) -> None:
+    def _lay_columns(self, face: Face, rows: Array, across: Array) -> None:
         at = face.place(across.ravel(), np.repeat(rows, across.shape[1]))
         self.lay(at.reshape(*across.shape, 2))
 
@@ -124,7 +126,7 @@ class Mesh:
         cells = _cells(high - 1, wide - 1)
         self.triangles = [t for t in cells if cut is None or min(t) // wide != cut]
 
-    def split(self, longest: float, coarse: Coarse | None = None) -> None:
+    def bisect_long_edges(self, longest: float, coarse: Coarse | None = None) -> None:
         at, uvs, weights = list(self.at), list(self.uvs), list(self.weights)
         for _ in range(4):
             edges = sorted({(min(e), max(e)) for t in self.triangles for e in _edges(t)})
@@ -180,10 +182,10 @@ class Mesh:
             "uvs": [round(float(v), 5) for v in self.uvs.ravel()],
             "triangles": [int(i) for t in self.triangles for i in t],
             "vertices": [v if isinstance(v, int) else round(float(v), 5) for v in rows],
-            "hull": len(np.unique(self.rim())),
+            "hull": len(np.unique(self.boundary_points())),
         }
 
-    def rim(self) -> list[tuple[int, int]]:
+    def boundary_points(self) -> list[tuple[int, int]]:
         seen: dict[tuple[int, int], int] = {}
         for t in self.triangles:
             for a, b in _edges(t):
@@ -191,10 +193,10 @@ class Mesh:
                 seen[key] = seen.get(key, 0) + 1
         return [key for key, count in seen.items() if count == 1]
 
-    def near(self, z: Array) -> None:
+    def draw_near_last(self, z: Array) -> None:
         self.triangles.sort(key=lambda t: z[list(t)].sum())
 
-    def deform(self, move: Array) -> Array:
+    def local_offsets(self, move: Array) -> Array:
         if all(list(some) == [self.bone] for some in self.weights):
             return move @ turning(self.places[self.bone].degrees)
         turned = {
@@ -220,13 +222,13 @@ class Sheet:
             np.c_[mesh.uvs * [w, h] - 0.5, np.ones(len(mesh.uvs))], mesh.at, rcond=None
         )
 
-    def share(self, at: Array) -> float:
+    def opaque_share(self, at: Array) -> float:
         x, y = (np.c_[at, np.ones(len(at))] @ self.map).round().astype(int).T
         high, wide = self.solid.shape
         inside = (x >= 0) & (x < wide) & (y >= 0) & (y < high)
         return float(self.solid[y[inside], x[inside]].sum() / max(len(at), 1))
 
-    def points(self) -> Array:
+    def opaque_points(self) -> Array:
         ys, xs = np.nonzero(self.solid)
         pixels: Array = np.c_[xs, ys, np.ones(len(xs))]
         return pixels @ self.back

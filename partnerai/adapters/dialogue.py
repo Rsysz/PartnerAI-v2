@@ -19,7 +19,7 @@ from ..core.records import Record
 from ..core.turns import Clothes, Draft, Talk
 from ..core.words import WEEK, when
 from ..skills.game import Move, Position
-from .llama import CHAT, DRY, VISION, Message, form
+from .llama import AGAINST_REPETITION, CHAT, VISION, Message, form
 
 EMOTIONS: dict[str, str] = {
     "calm": "平靜",
@@ -73,8 +73,8 @@ OUTFITS = {
 }
 ON_THE_HEAD = ("accessories", "antlers")
 SAMPLING = {"temperature": 0.75, "top_p": 0.92, "top_k": 50, "min_p": 0.05, "repeat_penalty": 1.05}
-TO_THE_LETTER = {**SAMPLING, "repeat_penalty": 1.0}
-FACTUAL = ("早安", "秘書", "查不到", "換裝", "騎車", "和好", "他累了", "晚安")
+SAMPLING_THAT_KEEPS_NUMBERS = {**SAMPLING, "repeat_penalty": 1.0}
+EXAMPLES_THAT_STATE_FACTS = ("早安", "秘書", "查不到", "換裝", "騎車", "和好", "他累了", "晚安")
 STATES: dict[State, str] = {
     "running": "有工作正在跑，還沒結束（編譯、下載、轉檔、進度條）",
     "done": "剛剛的工作跑完了，結果是成功",
@@ -142,7 +142,7 @@ class Character:
         head, _, rest = self.persona.partition("## 例子")
         examples, _, limits = rest.partition("\n## ")
         blocks = [b.strip() for b in re.split(r"(?m)^(?=［)", examples)[1:]]
-        blocks = [b for b in blocks if not b[1:].startswith(FACTUAL)]
+        blocks = [b for b in blocks if not b[1:].startswith(EXAMPLES_THAT_STATE_FACTS)]
         chosen = "\n".join(random.sample(blocks, min(6, len(blocks))))
         return (
             f"{head}## {limits.strip()}\n\n"
@@ -202,7 +202,7 @@ class Dialogue:
         return found if found in names else None
 
     async def dress(self, text: str, outfits: Sequence[str]) -> OutfitChange | None:
-        if order := _order(text, outfits):
+        if order := _bare_order(text, outfits):
             return order
         changes = {
             _verb(name, on) + _piece(name): OutfitChange(name=name, on=on)
@@ -268,7 +268,7 @@ class Dialogue:
                 show(draft)
 
         ability = VISION if talk.image is not None else CHAT
-        manner = TO_THE_LETTER if talk.deed else {**SAMPLING, **DRY}
+        manner = SAMPLING_THAT_KEEPS_NUMBERS if talk.deed else {**SAMPLING, **AGAINST_REPETITION}
         async with self._models.use(ability, talk.priority) as lease:
             answer = await lease.engine.write(
                 messages, schema=schema, on_text=grow, max_tokens=500, **manner
@@ -320,7 +320,7 @@ class Dialogue:
         if talk.image is not None:
             hints.append(PICTURE)
         if talk.deed:
-            hints.append(_deed(talk.deed))
+            hints.append(_what_was_done(talk.deed))
         if talk.clothes:
             hints.append(_clothes(talk.clothes))
         if talk.memories is not None:
@@ -482,7 +482,7 @@ def _piece(name: str) -> str:
     return OUTFITS.get(name, name)
 
 
-def _order(text: str, outfits: Sequence[str]) -> OutfitChange | None:
+def _bare_order(text: str, outfits: Sequence[str]) -> OutfitChange | None:
     said = re.sub(r"[\s，。！!～~]", "", text)
     for name in sorted(outfits, key=lambda name: -len(_piece(name))):
         piece = re.escape(_piece(name))
@@ -525,7 +525,7 @@ def _clothes(clothes: Clothes) -> str:
     )
 
 
-def _deed(deed: Deed) -> str:
+def _what_was_done(deed: Deed) -> str:
     match deed.state:
         case "found":
             return (

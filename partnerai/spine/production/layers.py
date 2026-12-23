@@ -16,7 +16,7 @@ FACE_PARTS = (
 )  # fmt: skip
 
 
-def visible(
+def visible_parts(
     person: Path, size: restore.Size, plan: Sequence[Sequence[str]]
 ) -> Callable[[str], restore.Mask]:
     layers = restore.read_run(person / "layers/clean", size)
@@ -24,7 +24,7 @@ def visible(
     ids = {name: i for i, (name, _, _) in enumerate(plan, 1)}
     for name, _, tag in plan:
         if tag in layers:
-            owner[restore.whole(layers[tag], size) > restore.SOLID] = ids[name]
+            owner[restore.on_whole_canvas(layers[tag], size) > restore.COVERED_ABOVE] = ids[name]
 
     def seen(name: str) -> restore.Mask:
         mask: restore.Mask = owner == ids.get(name, -1)
@@ -33,7 +33,7 @@ def visible(
     return seen
 
 
-def single(where: Path, cfg: Document) -> Document:
+def single_run(where: Path, cfg: Document) -> Document:
     def meta(folder: str) -> Document:
         run: Document = json.loads((where / folder / "layers.json").read_text(encoding="utf-8"))
         return run

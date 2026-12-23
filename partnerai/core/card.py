@@ -7,7 +7,7 @@ from typing import Literal
 from .models import Ability, Models, Priority, Unavailable
 
 Answer = Literal["wait", "go", "give"]
-PATIENCE = 0.3
+GRANT_LIMIT_S = 0.3
 
 
 class Card:
@@ -36,7 +36,7 @@ class Loan:
         if self._holding is None or self._holding.done():
             self._holding = asyncio.create_task(self._hold())
         with suppress(TimeoutError):
-            async with asyncio.timeout(PATIENCE):
+            async with asyncio.timeout(GRANT_LIMIT_S):
                 await self._granted.wait()
         if not self._granted.is_set():
             return "wait"

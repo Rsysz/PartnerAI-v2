@@ -7,9 +7,9 @@ from numpy.typing import NDArray
 
 Array = NDArray[np.float64]
 
-GRID = 0.02
-LINE = 0.06
-CHEEK = 0.3
+ROW = 0.02
+DRAWN_LINE_SHARE = 0.06
+HAIR_MEASURED_DOWN_TO = 0.3
 
 
 def smooth(line: Array, sigma: float) -> Array:
@@ -31,8 +31,8 @@ class Outline:
 
     @classmethod
     def trace(cls, u: Array, v: Array, top: float, low: float) -> "Outline":
-        rows = max(2, math.ceil((low - top) / GRID)) + 1
-        row = ((v - top) / GRID).round().astype(int)
+        rows = max(2, math.ceil((low - top) / ROW)) + 1
+        row = ((v - top) / ROW).round().astype(int)
         keep = (row >= 0) & (row < rows)
         left, right = np.full(rows, np.inf), np.full(rows, -np.inf)
         np.minimum.at(left, row[keep], u[keep])
@@ -45,7 +45,7 @@ class Outline:
         return Outline(self.top, smooth(self.left, sigma), smooth(self.right, sigma))
 
     def at(self, v: Array) -> tuple[Array, Array]:
-        row, along = (v - self.top) / GRID, np.arange(len(self.left))
+        row, along = (v - self.top) / ROW, np.arange(len(self.left))
         return np.interp(row, along, self.left), np.interp(row, along, self.right)
 
 
@@ -79,6 +79,6 @@ class Face:
         some = (u + self.shift)[:, None] * self.axis + v[:, None] * self.down
         return np.asarray(self.middle + self.wide * some)
 
-    def rows(self, v: Array) -> tuple[Array, Array]:
-        at, along = v / GRID, np.arange(len(self.half))
+    def middle_and_half_width(self, v: Array) -> tuple[Array, Array]:
+        at, along = v / ROW, np.arange(len(self.half))
         return np.interp(at, along, self.mid), np.interp(at, along, self.half)

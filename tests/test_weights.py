@@ -71,7 +71,7 @@ def folds(mesh):
 def test_the_mesh_does_not_fold_over_in_a_jump(rig):
     tops = rig["skins"][0]["attachments"]["topwear"]
     assert folds(tops["topwear"])
-    weights.soften(rig)
+    weights.move_with_chest(rig)
     for mesh in tops.values():
         assert not folds(mesh)
 
@@ -80,14 +80,14 @@ def test_the_coat_moves_with_the_top_below_it(rig):
     tops = rig["skins"][0]["attachments"]["topwear"]
     lift = {RIGHT: 60, LEFT: 60, CHEST: 30}
     assert rise(tops["coat_topwear"], lift)[-100, APEX] < 30
-    weights.soften(rig)
+    weights.move_with_chest(rig)
     top, coat = (rise(tops[name], lift) for name in ("topwear", "coat_topwear"))
     assert top[-100, APEX] > 55
     assert coat == pytest.approx(top, abs=1)
 
 
 def test_the_shoulders_follow_the_chest_and_the_hem_follows_the_hip(rig):
-    weights.soften(rig)
+    weights.move_with_chest(rig)
     for mesh in rig["skins"][0]["attachments"]["topwear"].values():
         hip = rise(mesh, {HIP: 40})
         chest = rise(mesh, {CHEST: 40, RIGHT: 40, LEFT: 40})
@@ -102,7 +102,7 @@ def test_the_shoulders_follow_the_chest_and_the_hem_follows_the_hip(rig):
 
 
 def test_the_two_sides_blend_across_the_middle(rig):
-    weights.soften(rig)
+    weights.move_with_chest(rig)
     for mesh in rig["skins"][0]["attachments"]["topwear"].values():
         right = rise(mesh, {RIGHT: 100})
         assert right[0, APEX] == pytest.approx(33.98 / 2)
@@ -114,7 +114,7 @@ def test_the_slot_can_supply_one_apex_per_mesh_on_a_larger_rig(rig):
     tops = rig["skins"][0]["attachments"]["topwear"]
     for mesh, bone in zip(tops.values(), (RIGHT, LEFT), strict=True):
         mesh.update(uvs=[0, 0], vertices=[1, bone, -100, 0, 1])
-    weights.soften(rig)
+    weights.move_with_chest(rig)
     chest = next(i for i, bone in enumerate(rig["bones"]) if bone["name"] == "chest")
     for mesh, bone in zip(tops.values(), (RIGHT, LEFT), strict=True):
         (vertex,) = weights.influences(mesh)
@@ -126,7 +126,7 @@ def test_the_slot_can_supply_one_apex_per_mesh_on_a_larger_rig(rig):
 def test_no_vertex_moves_at_rest(rig):
     attachments = rig["skins"][0]["attachments"]
     untouched = deepcopy(attachments["bottomwear"])
-    assert weights.soften(rig) == ["topwear/topwear", "topwear/coat_topwear"]
+    assert weights.move_with_chest(rig) == ["topwear/topwear", "topwear/coat_topwear"]
     assert attachments["bottomwear"] == untouched
     for mesh in attachments["topwear"].values():
         for point, at in positions(mesh, {}).items():
@@ -141,5 +141,5 @@ def test_a_rig_without_a_chest_is_left_alone(rig, missing):
         if bone.get("parent") == missing:
             bone["parent"] = "other"
     before = deepcopy(rig)
-    assert weights.soften(rig) == []
+    assert weights.move_with_chest(rig) == []
     assert rig == before

@@ -12,7 +12,7 @@ from ..core.catalog import Fields, Skill, Spoken
 from ..core.contracts import Data
 from ..core.tasks import Context, Continue, Refused, Uncertain, Unknown
 
-TRIES = 4
+CHOICES_FOR_ONE_POSITION = 4
 PERMISSION = "game.control"
 
 
@@ -138,10 +138,10 @@ class GameWorker:
 
     async def _move(self, game: Game, position: Position, context: Context, first: int) -> Position:
         trouble = ""
-        for _ in range(TRIES):
+        for _ in range(CHOICES_FOR_ONE_POSITION):
             await context.checkpoint()
             move = await self._choose(position, trouble)
-            trouble = problem(position, move) or ""
+            trouble = why_not_allowed(position, move) or ""
             if trouble:
                 continue
             context.save({"skip": first, "mark": position.mark, "move": move.name})
@@ -173,11 +173,11 @@ def score(results: tuple[Result, ...]) -> str:
     return f"{results.count('win')} 勝 {results.count('loss')} 敗 {results.count('draw')} 和"
 
 
-def problem(position: Position, move: Move) -> str | None:
+def why_not_allowed(position: Position, move: Move) -> str | None:
     action = next((a for a in position.actions if a.name == move.name), None)
     if action is None:
         return f"沒有 {move.name} 這個動作，只能選 {'、'.join(a.name for a in position.actions)}"
-    return mismatch(move.data, action.schema) if action.schema else None
+    return schema_problem(move.data, action.schema) if action.schema else None
 
 
 KINDS: dict[str, type | tuple[type, ...]] = {
@@ -191,7 +191,7 @@ KINDS: dict[str, type | tuple[type, ...]] = {
 }
 
 
-def mismatch(value: Any, schema: Mapping[str, Any], where: str = "data") -> str | None:
+def schema_problem(value: Any, schema: Mapping[str, Any], where: str = "data") -> str | None:
     if "const" in schema and value != schema["const"]:
         return f"{where} 要是 {schema['const']}"
     if "enum" in schema and value not in schema["enum"]:
@@ -205,11 +205,11 @@ def mismatch(value: Any, schema: Mapping[str, Any], where: str = "data") -> str 
             if name not in value:
                 return f"{where} 少了 {name}"
         for name, rule in schema.get("properties", {}).items():
-            if name in value and (wrong := mismatch(value[name], rule, f"{where}.{name}")):
+            if name in value and (wrong := schema_problem(value[name], rule, f"{where}.{name}")):
                 return wrong
     if isinstance(value, list) and isinstance(schema.get("items"), dict):
         for i, item in enumerate(value):
-            if wrong := mismatch(item, schema["items"], f"{where}[{i}]"):
+            if wrong := schema_problem(item, schema["items"], f"{where}[{i}]"):
                 return wrong
     if isinstance(value, int | float) and not isinstance(value, bool):
         low, high = schema.get("minimum", value), schema.get("maximum", value)

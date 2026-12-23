@@ -43,7 +43,7 @@ class Pointer(Record):
     previous: str | None = None
 
 
-def _playable(skeleton: Document) -> tuple[str, ...]:
+def _playable_animations(skeleton: Document) -> tuple[str, ...]:
     sliders = {it.get("animation") for it in skeleton.get("constraints", [])}
     return tuple(sorted(skeleton["animations"].keys() - sliders))
 
@@ -61,7 +61,7 @@ class Library:
             faces = set(get_args(Emotion))
             manifest = Manifest(
                 spine=built.skeleton["skeleton"]["spine"],
-                animations=_playable(built.skeleton),
+                animations=_playable_animations(built.skeleton),
                 expressions=tuple(sorted(built.sets["sets"].keys() & faces)),
                 outfits=tuple(sorted(built.sets["sets"].keys() - faces)),
                 checks=built.checks,

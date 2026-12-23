@@ -9,8 +9,6 @@ __pycache__/
 *.egg-info/
 coverage/
 
-# personal data, the asset library and logs
 data/
 
-# archives of the whole folder
 *.rar

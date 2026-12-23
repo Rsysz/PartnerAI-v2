@@ -3,14 +3,22 @@ import math
 import numpy as np
 import pytest
 
-from partnerai.spine.hair import LOOSE, hang
+from partnerai.spine.hair import LOOSE_FROM, hang_hair
 from partnerai.spine.head import Array, Face
 from partnerai.spine.mesh import Mesh, turning
-from partnerai.spine.relief import ANGLES
-from partnerai.spine.shape import AXIS, HIGH, LOW, SIDE, TALL, Frame, Shape
+from partnerai.spine.relief import FULL_TRAVEL
+from partnerai.spine.shape import (
+    AXIS_BELOW_EYES,
+    DEPTH_OF_BLACK,
+    DEPTH_OF_WHITE,
+    EYES_TO_CHIN,
+    SQUARE_SIDE,
+    Frame,
+    Shape,
+)
 from partnerai.spine.weights import _place
 
-FULL = ANGLES["head_x"][1]
+FULL = FULL_TRAVEL["head_x"][1]
 
 WIDE = 100
 
@@ -36,7 +44,7 @@ def moved(shape: Shape, family: str, at: list[tuple[float, float]], yaw: float, 
 
 @pytest.fixture(scope="module")
 def shape(face: Face) -> Shape:
-    return Shape.guess(face)
+    return Shape.without_measurement(face)
 
 
 def test_a_head_that_looks_ahead_is_the_painting(shape: Shape) -> None:
@@ -60,7 +68,7 @@ def test_a_turn_moves_the_nose_most_and_both_sides_alike(shape: Shape) -> None:
 @pytest.mark.parametrize("family", ["face", "hair_front"])
 def test_nothing_folds_over(shape: Shape, family: str, yaw: float) -> None:
     for y in (-250, -100, 0, 90, 200):
-        half = shape._half(np.array([float(y)]))[0] * 0.95
+        half = shape._half_width(np.array([float(y)]))[0] * 0.95
         row = [(float(x), float(y)) for x in np.linspace(-half, half, 65)]
         assert (np.diff(moved(shape, family, row, yaw)[:, 0]) > 0).all()
 
@@ -79,9 +87,9 @@ def test_an_eye_keeps_to_the_skin_around_it(shape: Shape) -> None:
 
 
 def test_a_turned_face_shows_the_corner_of_the_jaw_and_the_chin(shape: Shape) -> None:
-    corner = 0.55 * TALL
-    half = float(shape._half(np.array([corner]))[0])
-    at = [(-half, corner), (0.0, 0.98 * TALL)]
+    corner = 0.55 * EYES_TO_CHIN
+    half = float(shape._half_width(np.array([corner]))[0])
+    at = [(-half, corner), (0.0, 0.98 * EYES_TO_CHIN)]
     way = moved(shape, "face", at, FULL)[:, 0] - [x for x, _ in at]
     assert way[1] > way[0] + 20, "the chin goes ahead of the corner"
 
@@ -99,11 +107,11 @@ def test_a_measured_depth_is_read_from_the_picture(face: Face) -> None:
     frame = Frame.around(corners)
     x, y = np.array([0.0, 200, -140]), np.array([0.0, 100, -60])
     np.testing.assert_allclose(frame.seat(frame.place(x, y)), (x, y), atol=1e-9)
-    assert frame.unit == pytest.approx(180 / SIDE)
+    assert frame.unit == pytest.approx(180 / SQUARE_SIDE)
     across = np.linspace(0, 255, 90).round().astype(np.uint8)[None].repeat(90, 0)
-    shape = Shape.read(face, across, across.T, frame)
-    for family, along in (("mouth", x), ("headwear", y - AXIS)):
-        there = LOW + (along / SIDE + 0.5) * (HIGH - LOW)
+    shape = Shape.measured(face, across, across.T, frame)
+    for family, along in (("mouth", x), ("headwear", y - AXIS_BELOW_EYES)):
+        there = DEPTH_OF_BLACK + (along / SQUARE_SIDE + 0.5) * (DEPTH_OF_WHITE - DEPTH_OF_BLACK)
         np.testing.assert_allclose(shape.depth(family, x, y), there, atol=6)
 
 
@@ -111,7 +119,7 @@ def test_a_draped_mesh_shows_the_same_picture(face: Face) -> None:
     picture = {"type": "region", "width": 400, "height": 420}
     mesh = Mesh(picture, 0, _place([{"name": "root"}]))
     corners = mesh.at.copy()
-    mesh.drape(face, 16)
+    mesh.follow_hair(face, 16)
     assert mesh.uvs.min() == 0 and mesh.uvs.max() == 1
     np.testing.assert_allclose(mesh.at.min(0), corners.min(0), atol=0.5)
     np.testing.assert_allclose(mesh.at.max(0), corners.max(0), atol=0.5)
@@ -123,8 +131,8 @@ def test_hair_hangs_on_chains_and_the_roots_stay(face: Face) -> None:
     skeleton = {"bones": bones}
     places = _place(bones)
     mesh = Mesh({"type": "region", "width": 330, "height": 380}, 1, places)
-    mesh.drape(face, 16)
-    hair = hang(skeleton, {("hair_front", "hair_front"): mesh}, places, face)
+    mesh.follow_hair(face, 16)
+    hair = hang_hair(skeleton, {("hair_front", "hair_front"): mesh}, places, face)
     chains = {bone["name"].rsplit("_", 1)[0] for bone in bones[2:]}
     assert len(chains) >= 4 and set(hair.roots) == {f"{name}_0" for name in chains}
     rules = skeleton["constraints"]
@@ -137,4 +145,6 @@ def test_hair_hangs_on_chains_and_the_roots_stay(face: Face) -> None:
     held = hair.held["hair_front", "hair_front"]
     assert set(held) == set(hair.roots) and sum(held.values()).max() == pytest.approx(1)
     first = [root for root in held if face.seat(hair.roots[root].at[None])[1][0] < 0]
-    assert first and all(held[root][v > LOOSE].max() < 1e-9 for root in first), "only the fringe"
+    assert first and all(held[root][v > LOOSE_FROM].max() < 1e-9 for root in first), (
+        "only the fringe"
+    )

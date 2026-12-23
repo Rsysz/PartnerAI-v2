@@ -13,7 +13,7 @@ from ..validation import Document
 from . import restore, rigc
 from .jobs import load, save
 from .judging import Score
-from .layers import single
+from .layers import single_run
 from .painting import Box, Mask
 from .stops import Blocked, Stopped
 
@@ -71,7 +71,7 @@ class Tools:
     run: Run
     rigc: Path
     comfy: str
-    correct: Callable[..., None] = restore.correct
+    correct: Callable[..., None] = restore.write_corrected_run
     bun: str = "bun"
 
 
@@ -104,7 +104,7 @@ class Work:
         if self.stop() or self.tools.studio.wanted():
             raise Stopped
 
-    def waits(self) -> None:
+    def wait_for_the_card(self) -> None:
         self.tell(f"{self.place}，等顯示卡空出來")
         if self.stop() or self.changed():
             raise Stopped
@@ -133,7 +133,7 @@ class Work:
         self.write("config.json", document)
 
     def corrected(self) -> None:
-        self.write(MADE, single(self.where, self.config))
+        self.write(MADE, single_run(self.where, self.config))
 
     def fresh(self, folder: str) -> None:
         target = self.where / folder

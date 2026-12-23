@@ -14,8 +14,8 @@ from typing import Any
 from .process import HIDDEN
 from .windows import end_all, end_with_us
 
-START_LIMIT = 180
-RENDER_LIMIT = 600
+START_LIMIT_S = 180
+RENDER_LIMIT_S = 600
 
 
 class Comfy:
@@ -54,7 +54,7 @@ class Comfy:
 
     def render(self, workflow: dict[str, Any]) -> bytes:
         job = json.loads(self._post("/prompt", {"prompt": workflow}))["prompt_id"]
-        end = time.monotonic() + RENDER_LIMIT
+        end = time.monotonic() + RENDER_LIMIT_S
         while time.monotonic() < end:
             try:
                 self._go_on()
@@ -90,7 +90,7 @@ class Comfy:
             stderr=subprocess.DEVNULL,
             creationflags=HIDDEN,
         )  # fmt: skip
-        end = time.monotonic() + START_LIMIT
+        end = time.monotonic() + START_LIMIT_S
         try:
             if os.name == "nt":
                 self._job = end_with_us(self._process.pid)

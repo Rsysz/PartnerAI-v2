@@ -91,7 +91,9 @@ def test_which_entry_is_meant():
 
 
 def test_words_that_are_no_times():
-    assert words.soon("買一點牛奶", NOW) is None and words.soon("晚一點", NOW) is None
-    assert words.soon("今晚一點叫我", NOW) is not None
-    assert words.without("二十分鐘後關火") == "關火"
-    assert words.without("明天早上十點開會") == "開會"
+    assert (
+        words.within_a_day("買一點牛奶", NOW) is None and words.within_a_day("晚一點", NOW) is None
+    )
+    assert words.within_a_day("今晚一點叫我", NOW) is not None
+    assert words.without_times("二十分鐘後關火") == "關火"
+    assert words.without_times("明天早上十點開會") == "開會"

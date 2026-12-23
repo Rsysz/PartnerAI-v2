@@ -10,7 +10,7 @@ from ..core.catalog import Fields, Skill, Spoken
 from ..core.contracts import Data
 from ..core.tasks import Context, Continue, Refused
 
-LONGEST = timedelta(days=31)
+LONGEST_RANGE = timedelta(days=31)
 Detail = Literal["title", "start", "end"]
 
 
@@ -26,7 +26,7 @@ class CalendarInputs(Fields):
 
     @model_validator(mode="after")
     def _range(self) -> "CalendarInputs":
-        if not timedelta(0) < self.end - self.start <= LONGEST:
+        if not timedelta(0) < self.end - self.start <= LONGEST_RANGE:
             raise ValueError("the range must be positive and at most 31 days")
         return self
 

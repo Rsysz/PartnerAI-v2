@@ -15,8 +15,8 @@ from ..closeup import FOLDER
 from ..shape import HAIR, SKIN
 from ..validation import Document
 from . import accessories, closeup, depth, dressing, hands, portrait
-from .anatomy import arm_points, shoulders
-from .jobs import CANDIDATES, HEAD, Garment, choose, load, wear
+from .anatomy import arm_points, shoulder_discs
+from .jobs import HEAD_PICTURE, PAINTINGS_TO_CHOOSE_FROM, Garment, choose, load, wear
 from .layers import FACE_PARTS, face_mask, has_art
 from .painting import POSE, Box, config, picture, png
 from .rigc import plan_from, tail
@@ -25,8 +25,8 @@ from .tidy import only_clothes
 from .work import Work
 
 FACE_STEPS = 18
-BELOW = 8
-AT_ONCE = 4
+WHITE_ROWS_BELOW_SHOES = 8
+CORRECTIONS_AT_ONCE = 4
 
 
 def paint(work: Work) -> None:
@@ -34,13 +34,13 @@ def paint(work: Work) -> None:
     settings = config(job.drawing, job.costume, job.seed)
     if garment := job.garment:
         person = work.where.parent / garment.of
-        draw, box = _over(work, person, garment)
+        draw, box = _how_to_paint_over(work, person, garment)
         if box:
             settings["seethrough"]["head_box"] = box
         shutil.copyfile(person / "pose.json", work.where / "pose.json")
         work.config = settings
         made = _candidates(work, draw)
-        if garment.part == "face" and (person / HEAD).exists():
+        if garment.part == "face" and (person / HEAD_PICTURE).exists():
             box = None
         dressing.choices(made, work.where / "choices.png", box)
         job.choose = True
@@ -52,15 +52,15 @@ def paint(work: Work) -> None:
     made = _candidates(work, lambda seed: artist.person(job.costume, seed))
     scores = work.tools.judge(made)
     work.write("scores.json", {p.name: vars(s) for p, s in zip(made, scores, strict=True)})
-    good = [i for i, score in enumerate(scores) if score.good and _stands(made[i])]
+    good = [i for i, score in enumerate(scores) if score.good and _shoes_are_whole(made[i])]
     if not good:
         why = "；".join(s.why if not s.good else "鞋子被畫面切掉" for s in scores)
         raise RuntimeError(f"沒有一張能用：{why}")
     choose(work.where, job.seed + min(good, key=lambda i: (scores[i].rank, -scores[i].points)))
 
 
-def _stands(painting: Path) -> bool:
-    return bool((np.asarray(picture(painting))[-BELOW:].min(2) > 200).all())
+def _shoes_are_whole(painting: Path) -> bool:
+    return bool((np.asarray(picture(painting))[-WHITE_ROWS_BELOW_SHOES:].min(2) > 200).all())
 
 
 def finish(work: Work) -> None:
@@ -68,17 +68,17 @@ def finish(work: Work) -> None:
     seed = settings["generation"]["seed"]
     whole = artist.finish(picture(work.where / f"paint/{seed}.png"), job.costume, seed)
     work.go_on()
-    head = portrait.find(whole, work.read(POSE.name))
-    whole = portrait.even(whole, head)
-    close = artist.portrait(whole.crop(head.box), portrait.area(head), job.costume, seed)
-    work.keep(work.where / HEAD, png(close))
-    work.keep(work.where / "painting.png", png(portrait.into(whole, close, head.box)))
+    head = portrait.find_head(whole, work.read(POSE.name))
+    whole = portrait.mirror_better_half(whole, head)
+    close = artist.portrait(whole.crop(head.box), portrait.repaint_area(head), job.costume, seed)
+    work.keep(work.where / HEAD_PICTURE, png(close))
+    work.keep(work.where / "painting.png", png(portrait.with_small_copy(whole, close, head.box)))
     settings["seethrough"]["head_box"] = list(head.box)
     work.config = settings
     artist.rest()
 
 
-def _over(
+def _how_to_paint_over(
     work: Work, person: Path, garment: Garment
 ) -> tuple[Callable[[int], bytes], tuple[int, int, int, int] | None]:
     artist, base, words = work.tools.artist, person / "painting.png", work.job.costume
@@ -89,16 +89,16 @@ def _over(
 
         def paint(seed: int) -> bytes:
             made = artist.hand(close, area, words, shape.avoid, seed, strength=shape.strength)
-            return png(hands.join(person, shape, made))
+            return png(hands.join_to_wrist(person, shape, made))
 
         return paint, None
     costume, settings = load(person).costume, read(person / "config.json")
     if garment.part == "face":
         box = tuple(settings["seethrough"]["head_box"])
-        return partial(artist.face, *_canvas(person, settings), costume, words), box
-    mask = dressing.region(person, garment.part)
+        return partial(artist.face, *_face_canvas(person, settings), costume, words), box
+    mask = dressing.paintable_region(person, garment.part)
     if garment.part == "accessories":
-        more, head = accessories.raised(settings["seethrough"]["head_box"])
+        more, head = accessories.room_above(settings["seethrough"]["head_box"])
         size = (mask.shape[1], mask.shape[0])
         if more:
             high = Image.new("RGB", size, "white")
@@ -114,16 +114,16 @@ def _over(
     return partial(artist.garment, base, sketch, mask, garment.part, words, garment.avoid), None
 
 
-def _canvas(person: Path, settings: Document) -> tuple[Path, Image.Image, Box]:
+def _face_canvas(person: Path, settings: Document) -> tuple[Path, Image.Image, Box]:
     skin = face_mask(person / "layers/head", settings["assemble"]["plan"])
-    if (person / HEAD).exists():
-        return person / HEAD, skin, (0, 0, *skin.size)
+    if (person / HEAD_PICTURE).exists():
+        return person / HEAD_PICTURE, skin, (0, 0, *skin.size)
     return person / "painting.png", skin, settings["seethrough"]["head_box"]
 
 
 def _candidates(work: Work, paint: Callable[[int], bytes]) -> list[Path]:
     made = []
-    for seed in range(work.job.seed, work.job.seed + CANDIDATES):
+    for seed in range(work.job.seed, work.job.seed + PAINTINGS_TO_CHOOSE_FROM):
         work.go_on()
         path = work.where / f"paint/{seed}.png"
         if not path.exists():
@@ -138,7 +138,7 @@ def full(work: Work) -> None:
 
 
 def head_box(work: Work) -> None:
-    if (work.where / HEAD).exists():
+    if (work.where / HEAD_PICTURE).exists():
         return
     with Image.open(work.where / "painting.png") as painting:
         w, h = painting.size
@@ -155,21 +155,21 @@ def head(work: Work) -> None:
     split(work, "head")
     order = work.job.garment
     if not order:
-        _mole(work, work.where)
-    elif order.part == "face" and (work.where / HEAD).exists():
-        _mole(work, work.where.parent / order.of)
+        _draw_mole(work, work.where)
+    elif order.part == "face" and (work.where / HEAD_PICTURE).exists():
+        _draw_mole(work, work.where.parent / order.of)
 
 
 def measure(work: Work) -> None:
-    if not (work.where / HEAD).exists():
+    if not (work.where / HEAD_PICTURE).exists():
         return
-    artist, looks = work.tools.artist, _measures(work.where)
+    artist, looks = work.tools.artist, _depth_and_normals(work.where)
     if all(path.exists() for some in looks for path in some.values()):
         return
-    layers = _large(work.where)
-    if not depth.visible(layers):
+    layers = _clean_head_layers(work.where)
+    if not depth.has_open_face(layers):
         return
-    shown = depth.subjects(layers)
+    shown = depth.pictures_to_measure(layers)
     for look, some in zip((artist.depth, artist.normals), looks, strict=True):
         for name, path in some.items():
             work.go_on()
@@ -178,7 +178,7 @@ def measure(work: Work) -> None:
     artist.rest()
 
 
-def _measures(where: Path) -> tuple[dict[str, Path], dict[str, Path]]:
+def _depth_and_normals(where: Path) -> tuple[dict[str, Path], dict[str, Path]]:
     depths, normals = (
         {name: where / f"layers/head/measured/{name}_{kind}.png" for name in (SKIN, HAIR)}
         for kind in ("depth", "normal")
@@ -186,11 +186,13 @@ def _measures(where: Path) -> tuple[dict[str, Path], dict[str, Path]]:
     return depths, normals
 
 
-def _large(where: Path) -> dict[str, closeup.Art]:
-    return closeup.clean(closeup.read_picture(where / HEAD), closeup.layers(where / "layers/head"))
+def _clean_head_layers(where: Path) -> dict[str, closeup.Art]:
+    return closeup.clean_layers(
+        closeup.read_picture(where / HEAD_PICTURE), closeup.layers(where / "layers/head")
+    )
 
 
-def _mole(work: Work, person: Path, within: str = "") -> None:
+def _draw_mole(work: Work, person: Path, within: str = "") -> None:
     side = work.job.drawing.mole
     if not side:
         return
@@ -208,14 +210,14 @@ def _mole(work: Work, person: Path, within: str = "") -> None:
     scale = (box[2] - box[0]) / size
     for file, left, top, k in (
         (folder / "layers/head/parts/face.png", -skin["left"], -skin["top"], 1.0),
-        (folder / HEAD, 0, 0, 1.0),
+        (folder / HEAD_PICTURE, 0, 0, 1.0),
         (folder / "painting.png", box[0], box[1], scale),
     ):
         if file.exists():
             with Image.open(file) as image:
                 image.load()
             spot = (at[0] * k + left, at[1] * k + top)
-            work.keep(file, png(portrait.mole(image, spot, side, size * k)))
+            work.keep(file, png(portrait.draw_mole(image, spot, side, size * k)))
 
 
 def split(work: Work, part: str, within: str = "") -> None:
@@ -227,8 +229,8 @@ def split(work: Work, part: str, within: str = "") -> None:
         "--out", f"{within}inputs",
     )  # fmt: skip
     image = f"{within}inputs/st_input_{part}.png"
-    if part == "head" and (work.where / f"{within}{HEAD}").exists():
-        image = f"{within}{HEAD}"
+    if part == "head" and (work.where / f"{within}{HEAD_PICTURE}").exists():
+        image = f"{within}{HEAD_PICTURE}"
     said = work.rig(
         "comfy", "seethrough", "--image", image, "--out", out,
         "--host", work.tools.comfy, "--resolution", 1280, "--offload", "--lama",
@@ -260,8 +262,8 @@ def faces(work: Work) -> None:
 
 def _faces(work: Work, settings: Document) -> list[Document]:
     layout, feelings = settings["assemble"]["plan"], work.job.drawing.faces
-    base, mask, box = _canvas(work.where, settings)
-    large = base.name == HEAD
+    base, mask, box = _face_canvas(work.where, settings)
+    large = base.name == HEAD_PICTURE
     for n, (name, words) in enumerate(feelings.items()):
         work.go_on()
         path = work.where / f"alt/{name}/painting.png"
@@ -269,8 +271,8 @@ def _faces(work: Work, settings: Document) -> list[Document]:
             seed = settings["generation"]["seed"] + n
             made = work.tools.artist.face(base, mask, box, work.job.costume, words, seed)
             if large:
-                work.keep(path.with_name(HEAD), made)
-                made = portrait.small(work.where, path.with_name(HEAD), settings)
+                work.keep(path.with_name(HEAD_PICTURE), made)
+                made = portrait.figure_with_head(work.where, path.with_name(HEAD_PICTURE), settings)
             work.keep(path, made)
             print(f"　畫好表情 {name}")
     work.tools.artist.rest()
@@ -281,7 +283,7 @@ def _faces(work: Work, settings: Document) -> list[Document]:
         if not finished.exists():
             split(work, "head", folder)
             if large:
-                _mole(work, work.where, folder)
+                _draw_mole(work, work.where, folder)
             finished.touch()
             print(f"　拆好表情 {name}")
         mine = {part: tag for part, run, tag in layout if run == "head" and part in FACE_PARTS}
@@ -301,7 +303,7 @@ def _is_face(alternate: Document) -> bool:
 
 def touchup(work: Work) -> None:
     settings, pose = work.config, work.read("pose.json")
-    plan, joints = settings["assemble"]["plan"], shoulders(pose)
+    plan, joints = settings["assemble"]["plan"], shoulder_discs(pose)
 
     def correct(out: str, source: str, full: str, head: str, **how: Any) -> None:
         work.tools.correct(
@@ -325,45 +327,47 @@ def touchup(work: Work) -> None:
 
     work.fresh("layers/clean")
     correct("layers/clean", "painting.png", "layers/full", "layers/head")
-    if (work.where / HEAD).exists():
+    if (work.where / HEAD_PICTURE).exists():
         _collar(work, pose)
-    with ThreadPoolExecutor(AT_ONCE) as pool:
+    with ThreadPoolExecutor(CORRECTIONS_AT_ONCE) as pool:
         list(pool.map(alternate, settings["assemble"].get("alternates", [])))
-    if (work.where / HEAD).exists():
-        _close(work, [one["name"] for one in settings["assemble"].get("alternates", [])
+    if (work.where / HEAD_PICTURE).exists():
+        _large_head_layers(work, [one["name"] for one in settings["assemble"].get("alternates", [])
                       if _is_face(one)])  # fmt: skip
 
 
 def _collar(work: Work, pose: Document) -> None:
     raw = closeup.layers(work.where / "layers/head")
-    worn = [raw[name] for name in closeup.CLOTHES if name in raw]
+    worn = [raw[name] for name in closeup.CLOTHES_BESIDE_THE_HEAD if name in raw]
     if not worn:
         return
     both = np.maximum(worn[0][1], worn[-1][1])
     run = work.read("layers/clean/layers.json")
     line = round(pose["points"]["neck"][1] * run["width"] / pose["width"])
     for one in run["layers"]:
-        if one["name"] in closeup.CLOTHES:
+        if one["name"] in closeup.CLOTHES_BESIDE_THE_HEAD:
             closeup.without_scraps(
                 work.where / f"layers/clean/parts/{one['name']}.png", (one["left"], one["top"]),
                 both, work.config["seethrough"]["head_box"], line,
             )  # fmt: skip
 
 
-def _close(work: Work, feelings: list[str]) -> None:
+def _large_head_layers(work: Work, feelings: list[str]) -> None:
     work.go_on()
     work.fresh(FOLDER.as_posix())
-    folder, usual = work.where / FOLDER, _large(work.where)
+    folder, usual = work.where / FOLDER, _clean_head_layers(work.where)
     folder.mkdir()
-    names = [name for name in feelings if (work.where / "alt" / name / HEAD).exists()]
-    with ThreadPoolExecutor(AT_ONCE) as pool:
-        found = list(pool.map(lambda name: _large(work.where / "alt" / name), names))
-    others = {name: closeup.alike(one, usual) for name, one in zip(names, found, strict=True)}
+    names = [name for name in feelings if (work.where / "alt" / name / HEAD_PICTURE).exists()]
+    with ThreadPoolExecutor(CORRECTIONS_AT_ONCE) as pool:
+        found = list(pool.map(lambda name: _clean_head_layers(work.where / "alt" / name), names))
+    others = {
+        name: closeup.match_usual_face(one, usual) for name, one in zip(names, found, strict=True)
+    }
     charts = None
-    if depth.visible(usual):
+    if depth.has_open_face(usual):
         depths, normals = (
             {name: np.asarray(picture(path))[..., ::-1] for name, path in some.items()}
-            for some in _measures(work.where)
+            for some in _depth_and_normals(work.where)
         )
         charts = depth.charts(usual, depths, normals)
     closeup.save(folder, {"": usual} | others, work.config["seethrough"]["head_box"], charts)

@@ -7,7 +7,7 @@ Key = tuple[float, float, float, float]
 Target = tuple[str, float, float, float, str]
 Gesture = dict[str, list[Any]]
 
-BREATH = 2.5
+BREATH_S = 2.5
 
 
 def arc(start: float, end: float, high: float) -> list[Point | Key]:
@@ -24,12 +24,12 @@ def sway(first: int, last: int, much: float, late: float = 0.0) -> list[Point]:
 
 
 def breaths(drift: list[Point], much: float, top: float) -> list[Point | Key]:
-    rise = 0.42 * BREATH
+    rise = 0.42 * BREATH_S
     times, middles = zip(*drift, strict=True)
     ways = [
         key
         for i in range(8)
-        for key in ((BREATH * i + top, much), (BREATH * (i + 1) + top - rise, -much))
+        for key in ((BREATH_S * i + top, much), (BREATH_S * (i + 1) + top - rise, -much))
     ]
     keys: list[Point | Key] = [(t, float(interp(t, times, middles)) + way) for t, way in ways]
     done = 1 - top / rise
@@ -63,7 +63,7 @@ BOOK: dict[str, Gesture] = {
         ),
         "head": [(0, 0.5), (4, -0.9), (7.5, 0.7), (11.5, 1.4), (15.5, -0.8), (20, 0.5)],
         "body_x": [(0, 0), (4.6, 0.2), (9.4, -0.22), (14.4, 0.14), (18, -0.08), (20, 0)],
-        "body_y": breaths([(0, 0.15), (20, 0.15)], 0.17, BREATH / 4),
+        "body_y": breaths([(0, 0.15), (20, 0.15)], 0.17, BREATH_S / 4),
         "fingers_r": [(0, 0.16), (3.4, 0.3), (7, 0.14), (11.2, 0.26), (15.6, 0.12), (20, 0.16)],
         "fingers_l": [(0, 0.24), (2.2, 0.14), (6.1, 0.28), (10.4, 0.15), (16.8, 0.3), (20, 0.24)],
     },
@@ -579,4 +579,4 @@ REACH: dict[str, Target] = {
     "beside": ("eye", 0.112, -0.03, 0.84, "high"),
     "aside": ("eye", 0.185, -0.06, 0.84, "high"),
 }
-PALMS = {"crown", "sky", "cheer", "hail", "hurray", "wink", "beside", "aside"}
+SHOWS_THE_PALM = {"crown", "sky", "cheer", "hail", "hurray", "wink", "beside", "aside"}

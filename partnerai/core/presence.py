@@ -3,10 +3,10 @@ from datetime import datetime, timedelta
 
 from .contracts import Place, Presence, Side, Spoke
 
-AWAY = timedelta(minutes=5)
-SETTLE = timedelta(minutes=1)
-FRESH = timedelta(minutes=12)
-REMEMBER = timedelta(days=7)
+AWAY_AFTER = timedelta(minutes=5)
+PLACE_SETTLES_AFTER = timedelta(minutes=1)
+REPORT_STAYS_FRESH = timedelta(minutes=12)
+REMEMBER_TOPICS = timedelta(days=7)
 
 
 class Whereabouts:
@@ -17,13 +17,13 @@ class Whereabouts:
         self.since: datetime | None = None
 
     def saw(self, *, idle: timedelta, full: bool, locked: bool = False) -> bool:
-        place: Place = "away" if locked or idle >= AWAY else "full" if full else "active"
+        place: Place = "away" if locked or idle >= AWAY_AFTER else "full" if full else "active"
         now = self._now()
         if self._moving is None or self._moving[0] != place:
             self._moving = (place, now)
         if place == self.place:
             return False
-        if self.place is not None and now - self._moving[1] < SETTLE:
+        if self.place is not None and now - self._moving[1] < PLACE_SETTLES_AFTER:
             return False
         self.place, self.since = place, self._moving[1]
         return True
@@ -53,7 +53,7 @@ class Initiative:
             return
         key = (message.topic, message.side)
         self._spoken[key] = max(message.at, self._spoken.get(key, message.at))
-        limit = self._now() - REMEMBER
+        limit = self._now() - REMEMBER_TOPICS
         self._spoken = {k: at for k, at in self._spoken.items() if at > limit}
 
     def known(self) -> list[Spoke | Presence]:
@@ -70,4 +70,4 @@ class Initiative:
     @property
     def place(self) -> Place | None:
         seen = self._presence
-        return seen.place if seen and self._now() - seen.seen_at < FRESH else None
+        return seen.place if seen and self._now() - seen.seen_at < REPORT_STAYS_FRESH else None

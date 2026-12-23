@@ -6,7 +6,13 @@ import numpy as np
 import pytest
 from PIL import Image, ImageDraw
 
-from partnerai.spine.production.anatomy import arm_joints, body, bust_points, limbs, rims
+from partnerai.spine.production.anatomy import (
+    arm_joints,
+    bust_points,
+    joint_outlines,
+    set_up_body,
+    set_up_limbs,
+)
 
 POSE = Path(__file__).resolve().parents[1] / "partnerai/spine/production/pose.json"
 
@@ -56,7 +62,7 @@ def test_boots_stay_in_front_of_the_shins_and_ears_turn_with_the_face(tmp_path: 
         "limbs": {"leg_r": {"segments": leg}},
         "turn": {"depths": {"face": 0.32, "ear_r": 0.88, "hair_front": 1}},
     }
-    limbs(cfg, drawn(tmp_path / "rig"))
+    set_up_limbs(cfg, drawn(tmp_path / "rig"))
     assert cfg["limbs"]["leg_r"]["layout"] == {"parts": ["foot_r"], "after": {"part": "shin_r"}}
     assert [s.get("cap_shape") for s in leg] == [None, "disc", "disc"]
     assert cfg["turn"]["depths"] == {"face": 0.32, "ear_r": 0.32, "hair_front": 1}
@@ -75,7 +81,7 @@ def test_knees_keep_the_side_they_were_painted_on(tmp_path: Path, off: int) -> N
         for side, x in (("r", 25.5), ("l", 37.5))
     ]
     cfg: dict[str, Any] = {"bones": bones, "motion": {}}
-    body(cfg, tmp_path, pose)
+    set_up_body(cfg, tmp_path, pose)
     assert [c["bendPositive"] for c in cfg["constraints"]] == [off < 0] * 2
 
 
@@ -116,7 +122,7 @@ def test_a_bent_elbow_shows_an_outline(tmp_path: Path) -> None:
     ]
     caps = tmp_path / "caps"
     rig = drawn(tmp_path / "rig", ("handwear_r", 0, 0, image), ("legwear", 0, 0, image))
-    rims(
+    joint_outlines(
         {"bones": bones, "limbs": {"arm_r": {"segments": arm}, "leg_r": {"segments": leg}}},
         rig,
         caps,

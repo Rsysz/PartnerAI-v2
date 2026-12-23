@@ -8,7 +8,7 @@ import cv2
 import numpy as np
 from numpy.typing import NDArray
 
-from .anatomy import centre
+from .anatomy import limb_centre
 
 Pixels = NDArray[np.uint8]
 Mask = NDArray[np.bool_]
@@ -20,21 +20,21 @@ Layer = tuple[View, Field, Field]
 Part = tuple[int, int, Pixels]
 Discs = Mapping[str, Sequence[Sequence[float]]]
 
-SOLID = 128
-EDGE = 3
-STRAND = 14
-SEAM = 7
-WIDE = 34
-UNDER = 26
-FINE = ("hair", "eye", "iris", "lash", "mouth", "brow")
-HEAD = (*FINE, "face", "ear")
-NECK = 9
-CRUMB = 60
-INSET = 16
-CHIN = 3
-FAINT = 14
-LIFT = {("bottomwear", "topwear"): 44}
-APART = {("legwear", "shoes")}
+COVERED_ABOVE = 128
+WHITE_RIM = 3
+GAP_NEAR_SILHOUETTE = 14
+SEAM_ERROR = 7
+WIDEST_STRIP = 34
+UNDERLAP = 26
+FINE_LINES = ("hair", "eye", "iris", "lash", "mouth", "brow")
+HEAD_PARTS = (*FINE_LINES, "face", "ear")
+THINNEST_ATTACHMENT = 9
+LARGEST_CRUMB = 60
+HIDDEN_INSET = 16
+JAW_LINE_WIDTH = 3
+SAME_COLOUR_WITHIN = 14
+HEM_RISES_BY = {("bottomwear", "topwear"): 44}
+NEVER_UNDERLAP = {("legwear", "shoes")}
 
 
 def read(path: Path) -> Pixels | None:
@@ -56,7 +56,12 @@ def read_run(folder: Path, size: Size, box: Sequence[float] | None = None) -> di
     for layer in meta["layers"]:
         path = folder / "parts" / f"{layer['name']}.png"
         raw = read(path) if path.exists() else None
-        if raw is None or raw.ndim != 3 or raw.shape[2] != 4 or not (raw[..., 3] > SOLID).any():
+        if (
+            raw is None
+            or raw.ndim != 3
+            or raw.shape[2] != 4
+            or not (raw[..., 3] > COVERED_ABOVE).any()
+        ):
             continue
         art = raw.astype(np.float32)
         art[..., :3] *= art[..., 3:] / 255
@@ -81,7 +86,7 @@ def read_run(folder: Path, size: Size, box: Sequence[float] | None = None) -> di
     return found
 
 
-def whole(layer: Layer, size: Size) -> Pixels:
+def on_whole_canvas(layer: Layer, size: Size) -> Pixels:
     out = np.zeros((size[1], size[0]), np.uint8)
     out[layer[0]] = np.clip(np.round(layer[2]), 0, 255)
     return out
@@ -157,7 +162,7 @@ def _box(mask: Mask, pad: int) -> View:
     )
 
 
-def _far(mask: Mask) -> Field:
+def _distance_to(mask: Mask) -> Field:
     if not mask.any():
         return np.full(mask.shape, 1e6, np.float32)
     return cast(Field, cv2.distanceTransform((~mask).astype(np.uint8), cv2.DIST_L2, 5))
@@ -171,7 +176,7 @@ def _close(mask: Mask) -> Mask:
     return cv2.morphologyEx(mask.astype(np.uint8), cv2.MORPH_CLOSE, np.ones((5, 5), np.uint8)) > 0
 
 
-def _touching(mask: Mask, base: Mask) -> Mask:
+def _connected_to(mask: Mask, base: Mask) -> Mask:
     _, label = cv2.connectedComponents(mask.astype(np.uint8), connectivity=4)
     cross = cv2.getStructuringElement(cv2.MORPH_CROSS, (3, 3))
     joined = np.unique(label[mask & (cv2.dilate(base.astype(np.uint8), cross) > 0)])
@@ -187,7 +192,7 @@ def _nearest(mask: Mask, owner: Labels) -> tuple[Labels, Field]:
     return names[label], cast(Field, far)
 
 
-def matte(painting: Pixels, held: Mask, hairy: Mask) -> tuple[Field, Field, Mask]:
+def cut_out(painting: Pixels, held: Mask, hairy: Mask) -> tuple[Field, Field, Mask]:
     ink = (255 - painting.astype(np.int16)).max(-1)
     count, label, stats, _ = cv2.connectedComponentsWithStats(
         (ink <= 10).astype(np.uint8), connectivity=4
@@ -209,11 +214,11 @@ def matte(painting: Pixels, held: Mask, hairy: Mask) -> tuple[Field, Field, Mask
     alpha, colour = figure.astype(np.float32), painting.astype(np.float32)
     dark = (255 - colour).max(-1)
     full = 255 - cv2.erode(
-        painting, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * EDGE + 1,) * 2)
+        painting, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * WHITE_RIM + 1,) * 2)
     ).astype(np.float32)
     share = ((255 - colour) * full).sum(-1) / np.maximum((full * full).sum(-1), 1)
     solid = np.zeros_like(figure)
-    for depth in range(1, EDGE + 1):
+    for depth in range(1, WHITE_RIM + 1):
         ring = figure & (deep == depth)
         inner = cv2.dilate(
             np.where(figure & (deep > depth), dark, 0).astype(np.float32), np.ones((3, 3), np.uint8)
@@ -223,8 +228,10 @@ def matte(painting: Pixels, held: Mask, hairy: Mask) -> tuple[Field, Field, Mask
         solid |= (ring & ~soft) | (soft & (alpha > 0.9))
     pale = max(10, 0.25 * float(np.median(ink[hairy & figure]))) if (hairy & figure).any() else 10
     tint = np.abs(255 - colour - share[..., None] * full).max(-1)
-    gap = figure & ~held & (ink <= pale) & (tint < 30) & (_far(ground) <= STRAND)
-    gap |= _touching(figure & ~held & (ink <= 10), gap)
+    gap = (
+        figure & ~held & (ink <= pale) & (tint < 30) & (_distance_to(ground) <= GAP_NEAR_SILHOUETTE)
+    )
+    gap |= _connected_to(figure & ~held & (ink <= 10), gap)
     gap = _grow(gap, 5) & figure & (share < 0.75) & (tint < 30)
     alpha[gap] = np.minimum(alpha, np.clip(share, 0.02, 1))[gap]
     alpha[alpha > 0.97] = 1
@@ -245,7 +252,7 @@ class Owners:
     ) -> None:
         self.order, self.map = order, np.full(figure.shape, -1, np.int16)
         for i, name in enumerate(order):
-            self.map[(cover[name] > SOLID) & figure] = i
+            self.map[(cover[name] > COVERED_ABOVE) & figure] = i
         self.lab = cv2.cvtColor(painting, cv2.COLOR_BGR2LAB).astype(np.float32)
         self.middle = {
             i: np.median(self.lab[self.map == i], axis=0)
@@ -254,14 +261,14 @@ class Owners:
         }
         for i, name in enumerate(order):
             if name in spare:
-                missed = figure & (self.map < 0) & (spare[name] > SOLID)
-                self.map[_touching(missed, self.map == i)] = i
+                missed = figure & (self.map < 0) & (spare[name] > COVERED_ABOVE)
+                self.map[_connected_to(missed, self.map == i)] = i
         for _ in range(3):
-            self.merge(figure & (self.map < 0), lambda stat: True)
-        self.crumbs(CRUMB)
+            self.give_to_best_neighbour(figure & (self.map < 0), lambda stat: True)
+        self.merge_crumbs(LARGEST_CRUMB)
         self.map[figure & (self.map < 0)] = 0
 
-    def merge(
+    def give_to_best_neighbour(
         self, mask: Mask, chosen: Callable[[NDArray[np.int32]], bool | np.bool_], skip: int = -1
     ) -> None:
         count, label, stats, _ = cv2.connectedComponentsWithStats(
@@ -285,9 +292,9 @@ class Owners:
             if best >= 0:
                 self.map[view][mine] = best
 
-    def crumbs(self, limit: int) -> None:
+    def merge_crumbs(self, limit: int) -> None:
         for i in self.middle:
-            mask, thin = self.map == i, 0 if self.order[i].startswith(FINE) else 2.5
+            mask, thin = self.map == i, 0 if self.order[i].startswith(FINE_LINES) else 2.5
             count, _, stats, _ = cv2.connectedComponentsWithStats(
                 mask.astype("uint8"), connectivity=8
             )
@@ -297,7 +304,7 @@ class Owners:
                 def small(stat: NDArray[np.int32], top: int = top, thin: float = thin) -> np.bool_:
                     return cast(np.bool_, stat[4] < min(top, max(limit, thin * max(stat[2:4]))))
 
-                self.merge(mask, small, skip=i)
+                self.give_to_best_neighbour(mask, small, skip=i)
 
 
 def _overlap(view: View, box: View) -> View:
@@ -316,18 +323,18 @@ def _relative(area: View, origin: View) -> View:
 
 class Tone:
     def __init__(
-        self, seen: Mask, extent: Mask, colour: Field, outside: Field, rim: int = SEAM - 1
+        self, seen: Mask, extent: Mask, colour: Field, outside: Field, rim: int = SEAM_ERROR - 1
     ) -> None:
-        self.box = _box(extent, max(UNDER, *LIFT.values()) + 4)
+        self.box = _box(extent, max(UNDERLAP, *HEM_RISES_BY.values()) + 4)
         mine, art, edge = seen[self.box], colour[self.box], outside[self.box]
-        for near, line, least in ((rim, EDGE + 2, 60), (2, EDGE, 30), (0, 0, 0)):
-            inner = mine & (edge > line) & (_far(~mine) > near)
+        for near, line, least in ((rim, WHITE_RIM + 2, 60), (2, WHITE_RIM, 30), (0, 0, 0)):
+            inner = mine & (edge > line) & (_distance_to(~mine) > near)
             if inner.sum() >= least:
                 break
         self.clean, self.field = inner, spread(art, inner)
         smooth = cv2.GaussianBlur(self.field, (0, 0), 6)
         rough = np.where(inner, np.abs(self.field - smooth).max(-1), 0)[..., None]
-        self.rough = np.clip(spread(rough, inner)[..., 0] * 2.5, FAINT, 70)
+        self.rough = np.clip(spread(rough, inner)[..., 0] * 2.5, SAME_COLOUR_WITHIN, 70)
 
     def _shared(self, view: View) -> tuple[View, View] | None:
         area = _overlap(view, self.box)
@@ -336,31 +343,31 @@ class Tone:
             return None
         return _relative(area, view), _relative(area, self.box)
 
-    def on(self, view: View, default: Field) -> Field:
+    def colour_on(self, view: View, default: Field) -> Field:
         out, shared = default.copy(), self._shared(view)
         if shared:
             out[shared[0]] = self.field[shared[1]]
         return out
 
-    def seen_in(self, view: View) -> Mask:
+    def samples_in(self, view: View) -> Mask:
         out, shared = np.zeros([s.stop - s.start for s in view], bool), self._shared(view)
         if shared:
             out[shared[0]] = self.clean[shared[1]]
         return out
 
-    def gap(self, view: View, colour: Field) -> Field:
+    def difference(self, view: View, colour: Field) -> Field:
         out, shared = np.full(colour.shape[:2], 1e3, np.float32), self._shared(view)
         if shared:
             out[shared[0]] = np.abs(colour[shared[0]] - self.field[shared[1]]).max(-1)
         return out
 
-    def off(self, view: View, colour: Field) -> Field:
-        out, shared = self.gap(view, colour), self._shared(view)
+    def out_of_place(self, view: View, colour: Field) -> Field:
+        out, shared = self.difference(view, colour), self._shared(view)
         if shared:
             out[shared[0]] /= self.rough[shared[1]]
         return out
 
-    def seen_near(self, view: View, colour: Field, asked: Mask) -> Mask:
+    def belongs_to_pattern(self, view: View, colour: Field, asked: Mask) -> Mask:
         ys, xs = np.nonzero(asked)
         found = np.zeros(len(ys), bool)
         top, left = view[0].start - self.box[0].start, view[1].start - self.box[1].start
@@ -372,13 +379,15 @@ class Tone:
                 inside[inside] = self.clean[y[inside], x[inside]]
                 sample = self.field[y[inside], x[inside]]
                 target = colour[ys[inside], xs[inside]]
-                found[inside] = np.abs(sample - target).max(-1) < FAINT * 0.8
+                found[inside] = np.abs(sample - target).max(-1) < SAME_COLOUR_WITHIN * 0.8
         out = np.zeros_like(asked)
         out[ys, xs] = found
         return out
 
 
-def recut(owner: Labels, far: dict[int, Tone], near: dict[int, Tone], colour: Field) -> None:
+def return_taken_strips(
+    owner: Labels, far: dict[int, Tone], near: dict[int, Tone], colour: Field
+) -> None:
     for i, tone in far.items():
         view = _box(owner == i, 2)
         here, art, seen = owner[view], colour[view], owner[view] == i
@@ -386,15 +395,15 @@ def recut(owner: Labels, far: dict[int, Tone], near: dict[int, Tone], colour: Fi
         if not others.any():
             continue
         who, gap = _nearest(others, here)
-        difference = tone.gap(view, art)
-        odd, taken = seen & (gap <= WIDE) & (difference > 45), np.zeros_like(seen)
+        difference = tone.difference(view, art)
+        odd, taken = seen & (gap <= WIDEST_STRIP) & (difference > 45), np.zeros_like(seen)
         for j in np.unique(who[odd]):
             if j in near:
-                taken |= odd & (who == j) & (near[j].gap(view, art) < 0.5 * difference)
+                taken |= odd & (who == j) & (near[j].difference(view, art) < 0.5 * difference)
         thick = (
             cv2.morphologyEx(taken.astype(np.uint8), cv2.MORPH_OPEN, np.ones((9, 9), np.uint8)) > 0
         )
-        taken = _touching(taken & (_grow(thick, 5) | (gap <= 10)), others)
+        taken = _connected_to(taken & (_grow(thick, 5) | (gap <= 10)), others)
         line = cv2.morphologyEx(art.mean(-1), cv2.MORPH_GRADIENT, np.ones((7, 7), np.uint8))
         outer, inner = taken & _grow(others), taken & _grow(seen & ~taken)
         count, label = cv2.connectedComponents(taken.astype(np.uint8), connectivity=8)
@@ -410,14 +419,14 @@ def recut(owner: Labels, far: dict[int, Tone], near: dict[int, Tone], colour: Fi
                 give |= mine
         if give.any():
             sure = np.full(seen.shape, 3, np.int32)
-            sure[seen] = np.where(_far(give) > 10, 2, 0)[seen]
-            sure[others | (give & (_far(seen & ~give) > 6))] = 1
+            sure[seen] = np.where(_distance_to(give) > 10, 2, 0)[seen]
+            sure[others | (give & (_distance_to(seen & ~give) > 6))] = 1
             cv2.watershed(np.ascontiguousarray(art.astype(np.uint8)), sure)
             give = seen & (_nearest(sure > 0, sure.astype(np.int16))[0] == 1)
             here[give] = who[give]
 
 
-def edges(
+def give_outlines_to_front(
     owner: Labels, order: Sequence[str], tones: dict[int, Tone], colour: Field, outside: Field
 ) -> None:
     for back in (True, True, True, True, False):
@@ -425,7 +434,7 @@ def edges(
             seen = owner == i
             if not seen.any():
                 continue
-            view = _box(seen, SEAM + 2)
+            view = _box(seen, SEAM_ERROR + 2)
             here, art = owner[view], colour[view]
             others = (here >= 0) & (here < i) if back else here > i
             if order[i].startswith("hair"):
@@ -433,39 +442,47 @@ def edges(
             if not others.any():
                 continue
             who, far = _nearest(others, here)
-            off, free = tone.off(view, art), outside[view] > EDGE + 2
+            off, free = tone.out_of_place(view, art), outside[view] > WHITE_RIM + 2
             if back:
-                free |= _far(seen[view] & free & (off < 1)) > EDGE + 3
-            rim = seen[view] & (far <= SEAM) & (off > (1.4 if back else 1)) & free
-            wrong, like = rim & ~tone.seen_near(view, art, rim), np.zeros_like(rim)
+                free |= _distance_to(seen[view] & free & (off < 1)) > WHITE_RIM + 3
+            rim = seen[view] & (far <= SEAM_ERROR) & (off > (1.4 if back else 1)) & free
+            wrong, like = rim & ~tone.belongs_to_pattern(view, art, rim), np.zeros_like(rim)
             for j in np.unique(who[wrong]):
                 if j not in tones:
                     continue
                 if back:
-                    like |= (who == j) & (tones[j].off(view, art) < 1)
+                    like |= (who == j) & (tones[j].out_of_place(view, art) < 1)
                 else:
                     light, own, front = (
                         picture.mean(-1)
-                        for picture in (art, tone.on(view, art), tones[j].on(view, art))
+                        for picture in (
+                            art,
+                            tone.colour_on(view, art),
+                            tones[j].colour_on(view, art),
+                        )
                     )
                     line = (light < own - 12) & (light < front + 12)
-                    like |= (who == j) & (line | (tones[j].gap(view, art) < tone.gap(view, art)))
-            wrong = _touching(wrong & like, others)
+                    like |= (who == j) & (
+                        line | (tones[j].difference(view, art) < tone.difference(view, art))
+                    )
+            wrong = _connected_to(wrong & like, others)
             if not back:
-                wide = others & ~np.isin(here, [j for j in tones if order[j].startswith(FINE)])
+                wide = others & ~np.isin(
+                    here, [j for j in tones if order[j].startswith(FINE_LINES)]
+                )
                 wrong |= _grow(wrong | wide) & rim
                 wrong |= _close(wide | wrong) & ~_close(wide) & seen[view]
             if wrong.sum() < 0.8 * seen.sum():
                 here[wrong] = who[wrong]
 
 
-def smooth(owner: Labels, order: Sequence[str], alpha: Field) -> None:
+def smooth_seams(owner: Labels, order: Sequence[str], alpha: Field) -> None:
     masks = {i: (owner == i).astype(np.uint8) for i in range(len(order))}
     hair = [i for i, name in enumerate(order) if name.startswith("hair")]
     wide = [
         i
         for i, name in enumerate(order)
-        if not name.startswith(FINE)
+        if not name.startswith(FINE_LINES)
         and cv2.morphologyEx(masks[i], cv2.MORPH_OPEN, np.ones((5, 5), np.uint8)).sum()
         > 0.5 * masks[i].sum()
     ]
@@ -493,11 +510,13 @@ def smooth(owner: Labels, order: Sequence[str], alpha: Field) -> None:
             owner[thin & (beside & ~rooted)[label]] = hair[-1]
 
 
-def _skin(owner: Labels, order: Sequence[str], drawn: Mapping[int, Mask]) -> None:
+def _keep_chin_and_neck_lines(
+    owner: Labels, order: Sequence[str], drawn: Mapping[int, Mask]
+) -> None:
     place = {name: i for i, name in enumerate(order)}
     face, neck, hair = (place.get(name) for name in ("face", "neck", "hair_back"))
     if face is not None:
-        stray = (owner == face) & (_far(drawn[face]) > CHIN)
+        stray = (owner == face) & (_distance_to(drawn[face]) > JAW_LINE_WIDTH)
         for j in range(face - 1, -1, -1):
             mine = stray & drawn[j]
             owner[mine], stray = j, stray & ~mine
@@ -505,8 +524,8 @@ def _skin(owner: Labels, order: Sequence[str], drawn: Mapping[int, Mask]) -> Non
         owner[(owner == neck) & ~drawn[neck] & drawn[hair]] = hair
 
 
-def _soften(art: Field, seen: Mask, behind: Mask, base: Field) -> None:
-    deep = _far(behind)
+def _split_blended_edge(art: Field, seen: Mask, behind: Mask, base: Field) -> None:
+    deep = _distance_to(behind)
     rim = seen & (deep <= 2.3)
     if not rim.any():
         return
@@ -532,7 +551,7 @@ def _soften(art: Field, seen: Mask, behind: Mask, base: Field) -> None:
     ]
 
 
-def _shade(art: Field, below: Field, bare: Mask) -> None:
+def _darken_only(art: Field, below: Field, bare: Mask) -> None:
     part, mine = art[..., :3], bare & (art[..., 3] > 250)
     lift = (
         np.maximum(1 - part / np.maximum(below, 1), (part - below) / np.maximum(255 - below, 1))
@@ -542,7 +561,7 @@ def _shade(art: Field, below: Field, bare: Mask) -> None:
     art[mine] = np.dstack([((part - below * (1 - lift)) / lift).clip(0, 255), 255 * lift])[mine]
 
 
-def _attached(hidden: Mask, seen: Mask, close: Mask) -> Mask:
+def _broadly_joined(hidden: Mask, seen: Mask, close: Mask) -> Mask:
     count, label, stats, _ = cv2.connectedComponentsWithStats(
         hidden.astype(np.uint8), connectivity=8
     )
@@ -550,11 +569,11 @@ def _attached(hidden: Mask, seen: Mask, close: Mask) -> Mask:
     joint = np.bincount(joined, minlength=count)
     firm = joint >= 0.5 * stats[:, 4] ** 0.5
     firm[0] = False
-    return _touching(hidden & (firm[label] | (close & (joint > 0)[label])), seen)
+    return _connected_to(hidden & (firm[label] | (close & (joint > 0)[label])), seen)
 
 
 def _without_spurs(hidden: Mask, seen: Mask) -> Mask:
-    neck = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (NECK, NECK))
+    neck = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (THINNEST_ATTACHMENT, THINNEST_ATTACHMENT))
     _, label = cv2.connectedComponents(
         cv2.morphologyEx((seen | hidden).astype(np.uint8), cv2.MORPH_ERODE, neck), connectivity=8
     )
@@ -563,19 +582,22 @@ def _without_spurs(hidden: Mask, seen: Mask) -> Mask:
     return hidden & ((cv2.dilate(broad, neck) > 0) | _grow(seen))
 
 
-def behind(tone: Tone, layer: Layer, view: View, colour: Field) -> tuple[Field, Field]:
+def hidden_colour(tone: Tone, layer: Layer, view: View, colour: Field) -> tuple[Field, Field]:
     art, solid = colour.copy(), np.zeros(colour.shape[:2], np.float32)
     here = _overlap(view, layer[0])
     inside, source = _relative(here, view), _relative(here, layer[0])
     art[inside], solid[inside] = layer[1][source], layer[2][source]
-    known = tone.seen_in(view) & (solid > 250)
+    known = tone.samples_in(view) & (solid > 250)
     if known.sum() <= 30:
-        return tone.on(view, colour), solid
-    usual, near = np.median((colour - art)[known], axis=0), np.exp(-_far(known) / 12)[..., None]
+        return tone.colour_on(view, colour), solid
+    usual, near = (
+        np.median((colour - art)[known], axis=0),
+        np.exp(-_distance_to(known) / 12)[..., None],
+    )
     return art + usual + (spread(colour - art, known) - usual) * near, solid
 
 
-def _hidden(
+def _extend_under_neighbours(
     i: int,
     order: Sequence[str],
     above: list[int],
@@ -590,35 +612,38 @@ def _hidden(
         cv2.morphologyEx((hint & front).astype(np.uint8), cv2.MORPH_OPEN, np.ones((9, 9), np.uint8))
         > 0
     )
-    shape = _far(_grow(drawn_under, 11) & hint)
-    head = order[i].startswith(HEAD)
+    shape = _distance_to(_grow(drawn_under, 11) & hint)
+    head = order[i].startswith(HEAD_PARTS)
     ends, gap = _nearest(seen, (shape <= 5).astype(np.int16)) if seen.any() else (seen, shape)
-    firm = front & ~np.isin(here, [j for j in above if head or order[j].startswith(HEAD)])
-    deep = np.where(firm, min(UNDER, 0.25 * max(int(seen.sum()), int(hint.sum())) ** 0.5), 3)
+    firm = front & ~np.isin(here, [j for j in above if head or order[j].startswith(HEAD_PARTS)])
+    deep = np.where(firm, min(UNDERLAP, 0.25 * max(int(seen.sum()), int(hint.sum())) ** 0.5), 3)
     width = cv2.boxFilter(
-        (seen & _grow(firm)).astype(np.float32), -1, (2 * UNDER + 1,) * 2, normalize=False
+        (seen & _grow(firm)).astype(np.float32), -1, (2 * UNDERLAP + 1,) * 2, normalize=False
     )
     under = (gap <= np.minimum(deep, np.maximum(3, 0.6 * width))) & (gap <= shape) & (ends < 1)
     if head:
-        under &= gap <= _far(~(seen | front))
+        under &= gap <= _distance_to(~(seen | front))
     if order[i].startswith("lash"):
         under &= hint
     for j in above:
-        tall = LIFT.get((order[i], order[j]), 0)
+        tall = HEM_RISES_BY.get((order[i], order[j]), 0)
         if tall:
             edge = seen & np.roll(here == j, 1, 0)
             meet = np.where(edge.any(0), edge.argmax(0), len(edge)).astype(np.float32)[None]
             level, rows = (
-                cv2.erode(meet, np.ones((1, 2 * UNDER + 1), np.uint8)),
+                cv2.erode(meet, np.ones((1, 2 * UNDERLAP + 1), np.uint8)),
                 np.arange(len(edge))[:, None],
             )
             strip = edge.any(0) & (rows >= level - tall)
-            wide = [np.roll(strip & (rows < meet - abs(k)), k, 1) for k in range(-SEAM, SEAM + 1)]
+            wide = [
+                np.roll(strip & (rows < meet - abs(k)), k, 1)
+                for k in range(-SEAM_ERROR, SEAM_ERROR + 1)
+            ]
             under[here == j] = np.any(wide, axis=0)[here == j]
     hidden = front & (hint | under)
-    beside = _far(seen & (rim <= EDGE)) if head else gap
-    hidden &= (rim > np.clip((beside - UNDER) * 0.5, 0, INSET)) & (alpha > 0.98)
-    joined = _attached(hidden, seen, gap <= deep)
+    beside = _distance_to(seen & (rim <= WHITE_RIM)) if head else gap
+    hidden &= (rim > np.clip((beside - UNDERLAP) * 0.5, 0, HIDDEN_INSET)) & (alpha > 0.98)
+    joined = _broadly_joined(hidden, seen, gap <= deep)
     return (joined if head else _without_spurs(joined, seen)), gap
 
 
@@ -634,83 +659,89 @@ def restore(
     spare, discs, size = spare or {}, discs or {}, painting.shape[1::-1]
     order = [name for name in order if name in layers]
     cover, extra = (
-        {name: whole(layer, size) for name, layer in some.items()} for some in (layers, spare)
+        {name: on_whole_canvas(layer, size) for name, layer in some.items()}
+        for some in (layers, spare)
     )
     held, hairy = np.zeros(painting.shape[:2], bool), np.zeros(painting.shape[:2], bool)
     for source in (cover, extra):
         for name, opacity in source.items():
             target = hairy if name.startswith("hair") else held
-            target |= opacity > SOLID
-    alpha, colour, figure = matte(painting, held, hairy)
+            target |= opacity > COVERED_ABOVE
+    alpha, colour, figure = cut_out(painting, held, hairy)
     outside = cast(Field, cv2.distanceTransform(figure.astype(np.uint8), cv2.DIST_L2, 5))
     owners = Owners(order, cover, extra, painting, figure)
     owner = owners.map
     ys, xs = np.ogrid[: owner.shape[0], : owner.shape[1]]
     drawn = {}
     for i, name in enumerate(order):
-        drawn[i] = cover[name] > SOLID
+        drawn[i] = cover[name] > COVERED_ABOVE
         for x, y, r in discs.get(name, ()):
             far = (xs - x) ** 2 + (ys - y) ** 2
             if drawn[i][far <= (r / 2) ** 2].mean() < 0.5:
                 drawn[i] |= far <= r * r
 
-    def tones(rim: int = SEAM - 1) -> dict[int, Tone]:
+    def tones(rim: int = SEAM_ERROR - 1) -> dict[int, Tone]:
         return {
             i: Tone(owner == i, (owner == i) | drawn[i], colour, outside, rim)
             for i in range(len(order))
             if (owner == i).any()
         }
 
-    recut(owner, tones(WIDE), tones(), colour)
-    edges(owner, order, tones(), colour, outside)
-    owners.crumbs(12)
-    smooth(owner, order, alpha)
-    _skin(owner, order, drawn)
+    return_taken_strips(owner, tones(WIDEST_STRIP), tones(), colour)
+    give_outlines_to_front(owner, order, tones(), colour, outside)
+    owners.merge_crumbs(12)
+    smooth_seams(owner, order, alpha)
+    _keep_chin_and_neck_lines(owner, order, drawn)
     for i in range(len(order)):
-        if (owner == i).sum() < CRUMB:
-            owners.merge(owner == i, lambda stat: True, skip=i)
+        if (owner == i).sum() < LARGEST_CRUMB:
+            owners.give_to_best_neighbour(owner == i, lambda stat: True, skip=i)
     if bare is not None:
         new = np.isin(owner, [order.index(name) for name in worn if name in order])
         if new.any():
             owner[bare & figure & ~new] = _nearest(new, owner)[0][bare & figure & ~new]
-    fields = tones(EDGE)
+    fields = tones(WHITE_RIM)
     parts: dict[str, Part] = {}
     for i, tone in fields.items():
-        view = _box((owner == i) | drawn[i], max(UNDER, *LIFT.values()) + 6)
+        view = _box((owner == i) | drawn[i], max(UNDERLAP, *HEM_RISES_BY.values()) + 6)
         here, rim = owner[view], outside[view]
-        above = [j for j, other in enumerate(order) if j > i and (order[i], other) not in APART]
+        above = [
+            j for j, other in enumerate(order) if j > i and (order[i], other) not in NEVER_UNDERLAP
+        ]
         seen, front, hint = here == i, np.isin(here, above), drawn[i][view]
-        told, solid = behind(tone, layers[order[i]], view, colour[view])
-        hidden, gap = _hidden(i, order, above, here, seen, front, hint, rim, alpha[view])
+        told, solid = hidden_colour(tone, layers[order[i]], view, colour[view])
+        hidden, gap = _extend_under_neighbours(
+            i, order, above, here, seen, front, hint, rim, alpha[view]
+        )
         art = np.zeros((*seen.shape, 4), np.float32)
-        mine = np.clip((gap - 2) / 14, 0, 1) * (solid > SOLID)
+        mine = np.clip((gap - 2) / 14, 0, 1) * (solid > COVERED_ABOVE)
         art[..., :3] = np.where(
             seen[..., None],
             colour[view],
-            tone.on(view, colour[view]) * (1 - mine[..., None]) + told * mine[..., None],
+            tone.colour_on(view, colour[view]) * (1 - mine[..., None]) + told * mine[..., None],
         )
-        outline = (gap > 3) & (solid > SOLID) & (_far(~(seen | hidden)) <= 2)
+        outline = (gap > 3) & (solid > COVERED_ABOVE) & (_distance_to(~(seen | hidden)) <= 2)
         art[..., 3] = np.where(seen, alpha[view] * 255, hidden * np.where(outline, solid, 255.0))
         if order[i].startswith(("lash", "brow")) and "face" in order[:i]:
             below, eye = (
-                flat(parts, order[since:i], owner.shape) for since in (0, order.index("face") + 1)
+                composite(parts, order[since:i], owner.shape)
+                for since in (0, order.index("face") + 1)
             )
-            _shade(art, below[0][view], eye[1][view] == 0)
+            _darken_only(art, below[0][view], eye[1][view] == 0)
         for j in np.unique(here[(here >= 0) & (here < i) & (gap <= 3)]):
-            if (order[j], order[i]) not in APART:
-                _soften(art, seen, here == j, fields[j].on(view, colour[view]))
+            if (order[j], order[i]) not in NEVER_UNDERLAP:
+                _split_blended_edge(art, seen, here == j, fields[j].colour_on(view, colour[view]))
         pixels = np.clip(np.round(art), 0, 255).astype(np.uint8)
         pixels[pixels[..., 3] == 0] = 0
         parts[order[i]] = view[1].start, view[0].start, pixels
-    settle(parts, order, owner, painting, _far(~figure) > EDGE + 1)
+    settle_translucent_edges(parts, order, owner, painting, _distance_to(~figure) > WHITE_RIM + 1)
     return parts, owner
 
 
-def settle(
+def settle_translucent_edges(
     parts: dict[str, Part], order: Sequence[str], owner: Labels, painting: Pixels, inner: Mask
 ) -> None:
     want = painting.astype(np.float32)
-    wrong = inner & (np.abs(flat(parts, order, owner.shape)[0] - want).max(-1) > 10)
+    wrong = inner & (np.abs(composite(parts, order, owner.shape)[0] - want).max(-1) > 10)
 
     def pick(i: int) -> tuple[Pixels, Mask, tuple[NDArray[np.intp], NDArray[np.intp]]]:
         left, top, art = parts[order[i]]
@@ -734,8 +765,8 @@ def settle(
                 shown
                 & fits
                 & (under[spot][:, 3] == 255)
-                & (shift > -FAINT).all(-1)
-                & (shift < 2 * FAINT).all(-1)
+                & (shift > -SAME_COLOUR_WITHIN).all(-1)
+                & (shift < 2 * SAME_COLOUR_WITHIN).all(-1)
             )
             changes.append((under, spot, good))
             fits &= ~shown | good
@@ -751,7 +782,7 @@ def settle(
         ]
 
 
-def fit(part: Part, own: Mask, joints: NDArray[np.float64]) -> Part:
+def align_sleeve(part: Part, own: Mask, joints: NDArray[np.float64]) -> Part:
     left, top, art = part
     (upper, before), (lower, after) = (
         (step / np.hypot(*step), np.hypot(*step)) for step in np.diff(joints, axis=0)
@@ -759,7 +790,8 @@ def fit(part: Part, own: Mask, joints: NDArray[np.float64]) -> Part:
     sheet = np.zeros((*own.shape, 4), np.float32)
     sheet[top : top + art.shape[0], left : left + art.shape[1]] = art
     arm, sleeve = [
-        centre(solid, joints[1], upper + lower) for solid in (own, sheet[..., 3] > SOLID)
+        limb_centre(solid, joints[1], upper + lower)
+        for solid in (own, sheet[..., 3] > COVERED_ABOVE)
     ]
     if arm is None or sleeve is None:
         return part
@@ -780,7 +812,7 @@ def fit(part: Part, own: Mask, joints: NDArray[np.float64]) -> Part:
     return cols.start, rows.start, np.clip(np.round(shifted), 0, 255).astype(np.uint8)
 
 
-def correct(
+def write_corrected_run(
     source: Path,
     out: Path,
     plan: Sequence[Sequence[str]],
@@ -810,7 +842,11 @@ def correct(
     bare = None
     if base:
         mine = read_run(base, size)
-        own = {part: whole(mine[tag], size) > SOLID for part, _, tag in plan if tag in mine}
+        own = {
+            part: on_whole_canvas(mine[tag], size) > COVERED_ABOVE
+            for part, _, tag in plan
+            if tag in mine
+        }
         bare = np.any([own[part] for part in own if part in worn], axis=0) & ~np.any(
             [own[part] for part in own if part not in worn], axis=0
         )
@@ -826,14 +862,14 @@ def correct(
             if part in worn and part in parts and part in own
         }
     for part, joints in sleeves.items():
-        parts[part] = fit(parts[part], own[part], np.array(joints) * size[0])
+        parts[part] = align_sleeve(parts[part], own[part], np.array(joints) * size[0])
     save_run(out, parts, tags, size, source.read_bytes(), square)
     if sleeves:
-        reference = np.round(flat(parts, tags, painting.shape[:2])[0]).astype(np.uint8)
+        reference = np.round(composite(parts, tags, painting.shape[:2])[0]).astype(np.uint8)
         cv2.imencode(".png", reference)[1].tofile(str(out / "painting.png"))
 
 
-def flat(parts: Mapping[str, Part], order: Iterable[str], shape: Size) -> tuple[Field, Field]:
+def composite(parts: Mapping[str, Part], order: Iterable[str], shape: Size) -> tuple[Field, Field]:
     out, seen = np.full((*shape, 3), 255, np.float32), np.zeros(shape, np.float32)
     for name in order:
         if name in parts:

@@ -71,16 +71,16 @@ def two(pair, library):
 
 @pytest.mark.parametrize("name", motion.GESTURES)
 def test_gestures_are_fitted_to_the_limits(name):
-    clip, scale = motion.fit(name, motion.FURTHEST)
-    assert motion.check(clip) == []
+    clip, scale = motion.largest_within_limits(name, motion.FURTHEST_DEGREES)
+    assert motion.looks_broken(clip) == []
     assert 0.3 < scale <= 1
-    assert clip == motion.generate(name, motion.FURTHEST, scale)
+    assert clip == motion.generate(name, motion.FURTHEST_DEGREES, scale)
 
 
 def test_a_gesture_needs_its_bones():
-    assert motion.fit("nod", {"head"})[0]["bones"].keys() == {"head"}
+    assert motion.largest_within_limits("nod", {"head"})[0]["bones"].keys() == {"head"}
     with pytest.raises(ValueError, match="沒有這個動作需要的骨頭"):
-        motion.fit("wave", {"root"})
+        motion.largest_within_limits("wave", {"root"})
 
 
 @pytest.mark.parametrize(
@@ -94,7 +94,7 @@ def test_a_gesture_needs_its_bones():
 )
 def test_what_would_look_broken_is_named(curves, problem):
     clip = {"bones": {bone: {"rotate": [{"value": v} for v in c]} for bone, c in curves.items()}}
-    assert any(problem in found for found in motion.check(clip))
+    assert any(problem in found for found in motion.looks_broken(clip))
 
 
 def places(skeleton, name, moved=()):
@@ -117,7 +117,7 @@ def part(skeleton, slot, name):
 def test_the_coat_follows_the_chest_and_no_vertex_moves(project):
     skeleton = read(rig_folder(project) / "skeleton.json")
     before = {name: places(skeleton, name) for name in ("topwear", "coat_topwear")}
-    assert {"topwear/topwear", "topwear/coat_topwear"} <= set(weights.soften(skeleton))
+    assert {"topwear/topwear", "topwear/coat_topwear"} <= set(weights.move_with_chest(skeleton))
     assert len(before["coat_topwear"]) > 300
     for name, vertices in before.items():
         for old, new in zip(vertices, places(skeleton, name), strict=True):
@@ -133,7 +133,7 @@ def test_the_coat_moves_as_far_as_the_body_below_it(project):
         return {at: top - at[1] for at, (_, top) in zip(rest, lifted, strict=True)}
 
     assert max(rise("coat_topwear").values()) == 0
-    weights.soften(skeleton)
+    weights.move_with_chest(skeleton)
     body, coat = rise("topwear"), rise("coat_topwear")
     assert max(body.values()) > 30
     apart = []
@@ -343,7 +343,7 @@ def test_the_feet_stay_at_the_same_place(tmp_path):
         larger = Image.new("RGBA", (160, 260))
         larger.paste(before, (20, 60))
     larger.save(tmp_path / "after.png")
-    assert review._changed(tmp_path / "before.png", tmp_path / "after.png") == 0
+    assert review._changed_share(tmp_path / "before.png", tmp_path / "after.png") == 0
 
 
 def test_commands_from_the_rig_to_the_character_in_use(tmp_path, capsys, monkeypatch):

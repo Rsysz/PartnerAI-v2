@@ -21,8 +21,8 @@ ME = {
     "GIT_AUTHOR_EMAIL": "partnerai@localhost",
     "GIT_COMMITTER_EMAIL": "partnerai@localhost",
 }
-GATHER = 3
-LONGEST_REST = 600
+GATHER_NEWS_S = 3
+LONGEST_REST_S = 600
 
 
 class RelayError(OSError):
@@ -156,14 +156,14 @@ class Relay:
                     rest, told = self._every, ""
                 except (OSError, Mismatch) as err:
                     log.warning("relay: %s", err)
-                    rest = min(rest * 2, LONGEST_REST)
+                    rest = min(rest * 2, LONGEST_REST_S)
                     if told != str(err) and not isinstance(err, TimeoutError):
                         told = str(err)
                         self._notice(f"中繼站：{err}")
                 try:
                     async with asyncio.timeout(rest):
                         await news.wait()
-                    await asyncio.sleep(GATHER)
+                    await asyncio.sleep(GATHER_NEWS_S)
                 except TimeoutError:
                     pass
 

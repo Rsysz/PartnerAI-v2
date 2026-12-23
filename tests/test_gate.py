@@ -25,10 +25,10 @@ def pc(monkeypatch):
 
 
 def test_the_signal_repeats_the_address_of_the_network_card():
-    packet = gate.signal("02-00-5E-10-20-30")
+    packet = gate.wake_packet("02-00-5E-10-20-30")
     assert packet == b"\xff" * 6 + bytes.fromhex("02005e102030") * 16
     with pytest.raises(ValueError, match="網卡位址不對"):
-        gate.signal("02:00")
+        gate.wake_packet("02:00")
 
 
 def test_the_signal_goes_to_the_network_at_home(monkeypatch):
@@ -41,7 +41,7 @@ def test_the_signal_goes_to_the_network_at_home(monkeypatch):
 
     monkeypatch.setattr(gate.socket, "socket", Line)
     gate.send(SETTINGS)
-    packet = gate.signal(SETTINGS["pc_mac"])
+    packet = gate.wake_packet(SETTINGS["pc_mac"])
     assert sent == [(packet, ("127.0.0.1", 9)), (packet, ("127.0.0.1", 7))]
 
 
@@ -79,7 +79,7 @@ def test_a_deep_sleeper_gets_more_signals_until_the_time_is_over(pc):
 def test_nobody_waits_longer_than_three_minutes(pc):
     began = gate.time.time()
     gate.wake(SETTINGS, 9999)
-    assert gate.time.time() - began == gate.LONGEST
+    assert gate.time.time() - began == gate.LONGEST_WAIT_S
 
 
 def test_a_pc_that_is_ready_gets_no_signal(pc):

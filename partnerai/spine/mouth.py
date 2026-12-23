@@ -6,19 +6,19 @@ from numpy.typing import NDArray
 from PIL import Image
 
 from .mesh import Array, Mesh, Sheet, Triangle, _cells, turning
-from .relief import AIM
-from .texture import pack
+from .relief import AIM_DISTANCE
+from .texture import add_pictures
 from .weights import Document, _place
 
 INSIDE = "mouth_in"
-TEETH = 0.16
-SHOW = 0.55
-PAINTED_OPEN = 0.3
-HIGH = 0.42
-CALM = 0.75
+TEETH_SHARE = 0.16
+TEETH_APPEAR_AT = 0.55
+OPEN_IF_HIGHER_THAN = 0.3
+LARGEST_OPENING = 0.42
+OPEN_LINE_CALMS_BY = 0.75
 
 
-def _inside() -> Image.Image:
+def _inside_picture() -> Image.Image:
     x, y = np.meshgrid(np.linspace(-1, 1, 192), np.linspace(0, 1, 128))
     light = (y * (1 - 0.6 * x**2))[..., None]
     colour = [84, 32, 40] + light * [80, 36, 38]
@@ -30,7 +30,7 @@ def _inside() -> Image.Image:
     return Image.fromarray(colour.astype(np.uint8)).convert("RGBA")
 
 
-def _cut(page: Image.Image, atlas: str, name: str) -> Image.Image:
+def _colour_and_ink(page: Image.Image, atlas: str, name: str) -> Image.Image:
     lines = atlas.splitlines()
     fields = {}
     for line in lines[lines.index(name) + 1 :]:
@@ -49,7 +49,7 @@ def _cut(page: Image.Image, atlas: str, name: str) -> Image.Image:
     return whole
 
 
-def _line(ink: Array, columns: NDArray[np.intp]) -> Array:
+def _lip_line(ink: Array, columns: NDArray[np.intp]) -> Array:
     rows = np.arange(ink.shape[0])[:, None] + 0.5
     dark = ink[:, columns] == ink[:, columns].max(0)
     line = (rows * dark).sum(0) / dark.sum(0)
@@ -78,13 +78,13 @@ class Mouth:
         inner = columns[
             (columns > self.left + self.wide / 4) & (columns < self.right - self.wide / 4)
         ]
-        self.open = np.median(stroke[:, inner].sum(0)) > PAINTED_OPEN * self.wide
+        self.open = np.median(stroke[:, inner].sum(0)) > OPEN_IF_HIGHER_THAN * self.wide
         self.top = float(np.median(top[columns]))
         if not self.open:
             ink = (256.0 - grey) * alpha * stroke
-            self.line = _line(ink, columns)
+            self.line = _lip_line(ink, columns)
 
-    def turns(self, clips: Document, name: str) -> dict[str, list[tuple[float, Array]]]:
+    def follow_head_turns(self, clips: Document, name: str) -> dict[str, list[tuple[float, Array]]]:
         mesh = self.mesh
         bones = [b for some in mesh.weights for b in some]
         spins = np.array([turning(mesh.places[b].degrees) for b in bones])
@@ -107,7 +107,7 @@ class Mouth:
         return turns
 
     def build(self, skin: Document, clips: Document, name: str) -> None:
-        turns = self.turns(clips, name)
+        turns = self.follow_head_turns(clips, name)
 
         def attach(
             slot: str, mesh: Mesh, at: Array, steps: list[tuple[float, Array]], rounder: Array
@@ -120,7 +120,9 @@ class Mouth:
                 for time, move in moves:
                     row: Document = {"time": time}
                     if move.any():
-                        row["vertices"] = mesh.deform(move @ self.axes).round(5).ravel().tolist()
+                        row["vertices"] = (
+                            mesh.local_offsets(move @ self.axes).round(5).ravel().tolist()
+                        )
                     keys.append(row)
                 tracks[name] = {"deform": keys}
 
@@ -145,7 +147,7 @@ class Mouth:
         line = np.interp(x, np.linspace(self.left + 0.5, self.right - 0.5, 17), self.line)
         edge = np.unique(np.r_[0, x, self.size[0]])
         seam = np.interp(edge, x, line)
-        wide, rounder = self.part(edge, seam)
+        wide, rounder = self.lip_paths(edge, seam)
         lips = np.c_[np.tile(edge, 4), np.r_[0 * seam, seam, seam, 0 * seam + self.size[1]]]
         mesh = self.strip(lips, lips / self.size, _cells(1, len(edge) - 1))
         offset = 2 * len(edge)
@@ -154,15 +156,15 @@ class Mouth:
         attach("mouth", mesh, lips, [(0, np.zeros_like(lips)), (1, spread)], rounded)
 
         at = np.tile(np.c_[x, line], (3, 1))
-        uv = np.c_[np.tile(0.5 + 0.49 * t, 3), np.repeat([0.01, TEETH, 0.99], len(x))]
+        uv = np.c_[np.tile(0.5 + 0.49 * t, 3), np.repeat([0.01, TEETH_SHARE, 0.99], len(x))]
         cells = _cells(2, len(x) - 1)
         mesh = self.strip(at, uv, cells)
         columns = (edge >= self.left) & (edge <= self.right)
         top, low = wide[:, columns]
-        hidden = SHOW * np.vstack([top, top, low])
-        shown = np.vstack([top, top + TEETH * (low - top), low])
+        hidden = TEETH_APPEAR_AT * np.vstack([top, top, low])
+        shown = np.vstack([top, top + TEETH_SHARE * (low - top), low])
         a, b = rounder[:, columns]
-        steps = [(0, np.zeros_like(at)), (SHOW, hidden), (1, shown)]
+        steps = [(0, np.zeros_like(at)), (TEETH_APPEAR_AT, hidden), (1, shown)]
         attach(INSIDE, mesh, at, steps, np.vstack([a, a, b]))
 
     def strip(self, at: Array, uv: Array, cells: list[Triangle]) -> Mesh:
@@ -172,12 +174,12 @@ class Mouth:
         mesh.weights = [{mesh.bone: 1.0}] * len(at)
         return mesh
 
-    def part(self, x: Array, line: Array) -> tuple[Array, Array]:
+    def lip_paths(self, x: Array, line: Array) -> tuple[Array, Array]:
         t = np.clip(2 * (x - self.middle) / self.wide, -1, 1)
         arch = 1 - t**2
-        inward, height = -0.12 * self.wide * t, HIGH * self.wide
+        inward, height = -0.12 * self.wide * t, LARGEST_OPENING * self.wide
         upper, lower = -0.12 * height * arch**0.4, height * arch**0.6
-        flat = CALM * (np.polyval(np.polyfit(t, line, 2), t) - line) * (arch > 0)
+        flat = OPEN_LINE_CALMS_BY * (np.polyval(np.polyfit(t, line, 2), t) - line) * (arch > 0)
         wide = np.array([np.c_[inward, upper + flat], np.c_[inward, lower + flat]])
         inward, height = -0.3 * self.wide * t, 0.36 * self.wide
         mid = self.line[8] - line + 0.44 * height
@@ -186,7 +188,7 @@ class Mouth:
         return wide, oval - wide
 
 
-def mouth(skeleton: Document, atlas: str, picture: Path, sets: Document) -> None:
+def add_mouth(skeleton: Document, atlas: str, picture: Path, sets: Document) -> None:
     slots = skeleton.get("slots", [])
     slot = next((s for s in slots if s["name"] == "mouth"), None)
     if not slot:
@@ -201,7 +203,7 @@ def mouth(skeleton: Document, atlas: str, picture: Path, sets: Document) -> None
     with Image.open(picture) as page:
         for name, item in skin["mouth"].items():
             mesh = Mesh(item, index, places)
-            made = Mouth(mesh, _cut(page, atlas, item.get("path", name)))
+            made = Mouth(mesh, _colour_and_ink(page, atlas, item.get("path", name)))
             made.build(skin, clips, name)
 
     bones.append({"name": "mouth_aim", "parent": bones[0]["name"]})
@@ -210,7 +212,7 @@ def mouth(skeleton: Document, atlas: str, picture: Path, sets: Document) -> None
         {
             "type": "slider", "name": f"mouth_{axis}", "animation": f"mouth_{axis}",
             "bone": "mouth_aim", "local": True, "additive": True, "property": axis,
-            "scale": scale / AIM, "mix": mix,
+            "scale": scale / AIM_DISTANCE, "mix": mix,
         }
         for axis, scale, mix in (("y", -1, 1), ("x", 1, 0))
     ] + skeleton.get("constraints", [])  # fmt: skip
@@ -219,7 +221,7 @@ def mouth(skeleton: Document, atlas: str, picture: Path, sets: Document) -> None
         return
     for item in skin[INSIDE].values():
         item["path"] = INSIDE
-    pack({INSIDE: _inside()}, picture.parent)
+    add_pictures({INSIDE: _inside_picture()}, picture.parent)
     behind = {"name": INSIDE, "bone": slot["bone"]}
     if slot.get("attachment") in skin[INSIDE]:
         behind["attachment"] = slot["attachment"]

@@ -11,13 +11,15 @@ from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
-from ..core.speech import HEAR, SAMPLE, SPEAK, Sound
+from ..core.speech import BYTES_PER_SAMPLE, HEAR, SPEAK, Sound
 from .process import HIDDEN, run
 from .windows import end_all, end_with_us
 
 log = logging.getLogger(__name__)
 
 TRIES = 3
+LONGEST_LINE = 32 * 1024 * 1024
+SAVES_GPU_MEMORY = {"GGML_VK_DISABLE_COOPMAT2": "1"}
 
 Message = dict[str, Any]
 
@@ -58,7 +60,7 @@ def _problem(message: Message) -> OSError:
 
 
 def _chunks(sound: Sound) -> Iterator[Message]:
-    size = 5 * sound.rate * SAMPLE
+    size = 5 * sound.rate * BYTES_PER_SAMPLE
     for seq, start in enumerate(range(0, len(sound.pcm), size)):
         pcm = base64.b64encode(sound.pcm[start : start + size]).decode("ascii")
         yield {"type": "chunk", "seq": seq, "pcm": pcm}
@@ -138,14 +140,14 @@ class _Worker:
         env = os.environ.copy()
         if self._voice:
             options = ("--add-voice", f"her={self._voice}")
-            env["GGML_VK_DISABLE_COOPMAT2"] = "1"
+            env |= SAVES_GPU_MEMORY
         self._process = await asyncio.create_subprocess_exec(
             str(self._program), "worker", str(model), *options,
             env=env,
             stdin=asyncio.subprocess.PIPE,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.DEVNULL,
-            limit=32 * 1024 * 1024,
+            limit=LONGEST_LINE,
             creationflags=HIDDEN,
         )  # fmt: skip
         if os.name == "nt":
@@ -241,7 +243,7 @@ class _Worker:
             raise OSError("invalid speech reply") from None
         finally:
             del self._waiting[key]
-            seconds = sound.seconds if sound else len(answer.pcm) / SAMPLE / self._rate
+            seconds = sound.seconds if sound else len(answer.pcm) / BYTES_PER_SAMPLE / self._rate
             log.info("%s model: %.2f s, %.2f s of sound", self.name, clock() - began, seconds)
 
 
@@ -269,7 +271,7 @@ class Voice(_Worker):
             request["instructions"] = style
         for again in range(TRIES):
             _, pcm = await self._request({**request, "seed": seed + again})
-            if len(pcm) % SAMPLE:
+            if len(pcm) % BYTES_PER_SAMPLE:
                 break
             if _whole(sound := Sound(pcm, self._rate)):
                 return sound

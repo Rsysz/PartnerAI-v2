@@ -4,7 +4,7 @@ from typing import Literal
 from PIL import Image
 from pydantic import BaseModel, ConfigDict
 
-from .texture import bleed, hang, pack
+from .texture import add_pictures, attachment_on, colour_under_rim
 from .weights import Document, _place
 
 EXTRAS = Path("extras/extras.json")
@@ -40,16 +40,16 @@ def files(project: Path) -> list[Path]:
 
 def add(project: Path, skeleton: Document, sets: Document, stage: Path) -> str:
     if not (project / EXTRAS).is_file():
-        return pack({}, stage)
+        return add_pictures({}, stage)
     extras = _read(project)
     pictures = {}
     for piece in extras.pieces:
         with Image.open(project / EXTRAS.with_name(f"{piece.name}.png")) as image:
-            pictures[piece.name] = bleed(image.convert("RGBA"))
+            pictures[piece.name] = colour_under_rim(image.convert("RGBA"))
         _attach(piece, extras.canvas, pictures[piece.name].size, skeleton, sets)
     for name, some in extras.costumes.items():
         sets["sets"][name] = {"pieces": some}
-    return pack(pictures, stage)
+    return add_pictures(pictures, stage)
 
 
 def _read(project: Path) -> Extras:
@@ -74,5 +74,5 @@ def _attach(
     if slot not in names:
         slots.insert(names.index(over) + 1, {"name": slot, "bone": bone})
     skin = next(some for some in skeleton["skins"] if some["name"] == "default")["attachments"]
-    item = hang(bones[bone], canvas, piece.at, piece.turn, size)
+    item = attachment_on(bones[bone], canvas, piece.at, piece.turn, size)
     skin.setdefault(slot, {})[label] = {"path": piece.name, **item}

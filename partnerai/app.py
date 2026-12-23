@@ -71,7 +71,7 @@ from .core.endpoint import Endpoint
 from .core.hearing import Hearing
 from .core.models import Engine, Models, Status, Unavailable
 from .core.observing import DesktopView, Interpreter, Observer, Planner, Reader
-from .core.policy import REPEAT, Habit, Policy, Proposal, Situation
+from .core.policy import SAME_TOPIC_AGAIN_AFTER, Habit, Policy, Proposal, Situation
 from .core.presence import Whereabouts
 from .core.records import Record
 from .core.speech import Voice
@@ -92,26 +92,26 @@ from .skills.watching import Programs, WatchWorker
 log = logging.getLogger(__name__)
 
 HOME = Path(__file__).resolve().parent.parent
-AI = Path(r"D:\AI")
-LLM = AI / "llm"
+AI_FOLDER = Path(r"D:\AI")
+LLM_FOLDER = AI_FOLDER / "llm"
 
-LOOK = 1.0
-FULL_LOOKS = 5
-EARLIER = 50
-REPORT = timedelta(minutes=10)
-AWAY_LIFE = timedelta(minutes=10)
+LOOK_EVERY_S = 1.0
+FULL_SCREEN_LOOKS_BEFORE_YIELDING = 5
+EARLIER_LINES_SHOWN = 50
+REPORT_PRESENCE_EVERY = timedelta(minutes=10)
+APPROVAL_LIFE_ON_THE_PHONE = timedelta(minutes=10)
 REMARK_LIFE = timedelta(seconds=30)
-ROWS = 6
-BROKEN_SETTINGS = 2
+TASK_ROWS = 6
+EXIT_BROKEN_SETTINGS = 2
 
 
 class Config(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
-    llama_server: Path = LLM / "bin/llama-server.exe"
-    chat_model: Path = LLM / "models/Qwen3.5-9B-Uncensored-HauhauCS-Aggressive-Q6_K.gguf"
-    vision_projector: Path | None = LLM / "models/mmproj-Qwen3.5-9B-F16.gguf"
-    speech: Path = AI / "speech/bin/speech.exe"
+    llama_server: Path = LLM_FOLDER / "bin/llama-server.exe"
+    chat_model: Path = LLM_FOLDER / "models/Qwen3.5-9B-Uncensored-HauhauCS-Aggressive-Q6_K.gguf"
+    vision_projector: Path | None = LLM_FOLDER / "models/mmproj-Qwen3.5-9B-F16.gguf"
+    speech: Path = AI_FOLDER / "speech/bin/speech.exe"
     voice_model: str = "irodori-tts-v5-mf"
     hearing_model: str = "qwen3-asr-0.6b"
     gpu_memory: int = 10500
@@ -122,8 +122,8 @@ class Config(BaseModel):
     their_box: str = "box-muse"
     gate: Annotated[str | None, Field(pattern=r"^[\w.-]+:\d+$")] = None
     comfy: str = "http://127.0.0.1:8188"
-    comfy_folder: Path = AI / "ComfyUI"
-    rigc: Path = AI / "rigtools/rig-c_parts"
+    comfy_folder: Path = AI_FOLDER / "ComfyUI"
+    rigc: Path = AI_FOLDER / "rigtools/rig-c_parts"
 
     @classmethod
     def read(cls, folder: Path) -> "Config":
@@ -309,7 +309,9 @@ class Agent:
             self._habit,
             deliver=self._turns.deliver,
             phone=phone,
-            already=lambda p: self.end.initiative.already(p.topic, REPEAT, over_there=p.once),
+            already=lambda p: self.end.initiative.already(
+                p.topic, SAME_TOPIC_AGAIN_AFTER, over_there=p.once
+            ),
             spoke=lambda topic: self.end.exchange.post(self.end.initiative.spoke(topic)),
             now=now,
         )
@@ -336,7 +338,7 @@ class Agent:
         ]
         try:
             await self.end.start()
-            said = self._database.said.recent(EARLIER)
+            said = self._database.said.recent(EARLIER_LINES_SHOWN)
             self._line.send(Ready(said=[ChatLine(role=s.role, text=s.text, at=s.at) for s in said]))
             self._show_tasks()
             async with asyncio.TaskGroup() as group:
@@ -420,7 +422,7 @@ class Agent:
 
     def _device(self) -> Device:
         if self._at.place == "away" and self._linked:
-            return Device(AWAY_LIFE, show=self.end.exchange.post)
+            return Device(APPROVAL_LIFE_ON_THE_PHONE, show=self.end.exchange.post)
         return self._here
 
     async def _share(self, record: Record) -> bool:
@@ -479,8 +481,8 @@ class Agent:
             return not (task.requester == "pc" and skill and skill.spoken and skill.spoken.quick)
 
         running = [t for t in self._database.tasks.open() if visible(t)]
-        ended = [t for t in self._database.tasks.latest(ROWS) if t.final and visible(t)]
-        rows = [*running, *ended[: max(0, ROWS - len(running))]]
+        ended = [t for t in self._database.tasks.latest(TASK_ROWS) if t.final and visible(t)]
+        rows = [*running, *ended[: max(0, TASK_ROWS - len(running))]]
         self._line.send(Tasks(tasks=[_view(task) for task in rows]))
 
     def _remark(self, key: Key, topic: str, text: str) -> None:
@@ -527,17 +529,19 @@ class Agent:
             self._at.place = self._whereabouts.place
             if moved:
                 self._policy.poke()
-            if moved or (self._at.place != "away" and self._now() - reported >= REPORT):
+            if moved or (
+                self._at.place != "away" and self._now() - reported >= REPORT_PRESENCE_EVERY
+            ):
                 reported = self._now()
                 if presence := self._whereabouts.report():
                     self.end.exchange.post(presence)
-            full = min(full + 1, FULL_LOOKS) if seen.full else 0
-            if full in (0, FULL_LOOKS):
+            full = min(full + 1, FULL_SCREEN_LOOKS_BEFORE_YIELDING) if seen.full else 0
+            if full in (0, FULL_SCREEN_LOOKS_BEFORE_YIELDING):
                 self._models.step_back("full_screen" if full else None)
             if seen.app != app:
                 app = seen.app
                 self._observer.changed("activity")
-            await asyncio.sleep(LOOK)
+            await asyncio.sleep(LOOK_EVERY_S)
 
     def _game_tool(self) -> Tool[GameAct, Outcome]:
         async def act(move: GameAct) -> Outcome:
@@ -670,7 +674,7 @@ def main() -> int:
         text = f"設定檔 config.toml 看不懂，修好再說一句話就會重新啟動：{complaint(err)}"
         sink.write(dump(Notice(text=text[:300], level="problem")).encode() + b"\n")
         sink.flush()
-        return BROKEN_SETTINGS
+        return EXIT_BROKEN_SETTINGS
 
     async def run() -> None:
         await serve(config, folder, Desktop(sys.stdin.buffer, sink))

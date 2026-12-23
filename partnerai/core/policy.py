@@ -10,20 +10,20 @@ from .contracts import Emotion, Place, TurnSource
 
 log = logging.getLogger(__name__)
 
-GAP = timedelta(minutes=20)
-RECENT = timedelta(minutes=5)
-REMARK_GAP = timedelta(seconds=45)
-HERE = timedelta(seconds=60)
-REPEAT = timedelta(hours=6)
-LATE = timedelta(minutes=1)
-RETRY = timedelta(seconds=30)
+BETWEEN_OBSERVATIONS = timedelta(minutes=20)
+JUST_TALKED = timedelta(minutes=5)
+BETWEEN_REMARKS = timedelta(seconds=45)
+LOOKING_AT_THE_SCREEN = timedelta(seconds=60)
+SAME_TOPIC_AGAIN_AFTER = timedelta(hours=6)
+RANG_LATE_AFTER = timedelta(minutes=1)
+RETRY_DECLINED_AFTER = timedelta(seconds=30)
 SILENCE = "lull"
-RUSH = {"lull", "outside"}
-ORDER = ("late", "outside", "long", "back", "new")
+TOPICS_WITH_THEIR_OWN_TIMING = {"lull", "outside"}
+MOST_IMPORTANT_FIRST = ("late", "outside", "long", "back", "new")
 
 
 def _habit(topic: str) -> str:
-    return topic if topic in (*ORDER, SILENCE) else "seen"
+    return topic if topic in (*MOST_IMPORTANT_FIRST, SILENCE) else "seen"
 
 
 @dataclass(frozen=True)
@@ -46,11 +46,11 @@ class KeyValue(Protocol):
     def save(self, name: str, value: dict[str, Any]) -> None: ...
 
 
-REPLY = timedelta(minutes=5)
-PATIENCE = 4
-LONGEST_REST = 14
+COUNTS_AS_REPLY_WITHIN = timedelta(minutes=5)
+IGNORED_BEFORE_A_REST = 4
+LONGEST_REST_DAYS = 14
 PACE, QUICKEST, SLOWEST = timedelta(minutes=20), timedelta(minutes=8), timedelta(hours=3)
-HUSH = timedelta(hours=2)
+HUSH_LASTS = timedelta(hours=2)
 QUIET = re.compile(
     r"(你|妳)?安靜一?[點下]|別吵|不要吵|好吵|吵死|閉嘴|不要一直(講|說|找我|吵)|(你|妳)?(話)?少(講|說)一?點|話好多|讓我(專心|靜一靜)"
 )
@@ -90,7 +90,7 @@ class Habit:
             self.every, self._hushed = max(QUICKEST, self.every / 2), 0.0
         elif QUIET.search(text):
             self.every = min(SLOWEST, self.every * 2)
-            self._hushed = (self._now() + HUSH).timestamp()
+            self._hushed = (self._now() + HUSH_LASTS).timestamp()
             self._open = None
         else:
             return
@@ -103,9 +103,9 @@ class Habit:
     def tired(self, topic: str) -> bool:
         self._settle()
         missed, at = self._rows.get(topic, (0, 0.0))
-        if missed < PATIENCE:
+        if missed < IGNORED_BEFORE_A_REST:
             return False
-        rest = timedelta(days=min(LONGEST_REST, 1 << (missed - PATIENCE)))
+        rest = timedelta(days=min(LONGEST_REST_DAYS, 1 << (missed - IGNORED_BEFORE_A_REST)))
         return self._now().timestamp() - at < rest.total_seconds()
 
     def silence(self) -> timedelta | None:
@@ -115,7 +115,7 @@ class Habit:
         return min(SLOWEST, self.every * 1.5**missed)
 
     def _settle(self) -> None:
-        if self._open and self._now() - self._open[1] > REPLY:
+        if self._open and self._now() - self._open[1] > COUNTS_AS_REPLY_WITHIN:
             topic, at = self._open
             missed = self._rows.get(topic, (0, 0.0))[0]
             self._rows[topic] = (missed + 1, at.timestamp())
@@ -252,7 +252,7 @@ class Policy:
         if at.focus_until and now < at.focus_until:
             return "wait"
         if proposal.kind == "remark":
-            calm = self._remarked is None or now - self._remarked >= REMARK_GAP
+            calm = self._remarked is None or now - self._remarked >= BETWEEN_REMARKS
             return "now" if calm else "wait"
         return self._judge_observation(proposal, now)
 
@@ -262,16 +262,16 @@ class Policy:
             return "drop"
         if proposal.topic != SILENCE and self._already(proposal):
             return "drop"
-        if at.idle > HERE or (at.talked_at and now - at.talked_at <= RECENT):
+        if at.idle > LOOKING_AT_THE_SCREEN or (at.talked_at and now - at.talked_at <= JUST_TALKED):
             return "wait"
-        rested = self._said is None or now - self._said >= GAP
-        return "now" if rested or proposal.topic in RUSH else "wait"
+        rested = self._said is None or now - self._said >= BETWEEN_OBSERVATIONS
+        return "now" if rested or proposal.topic in TOPICS_WITH_THEIR_OWN_TIMING else "wait"
 
     async def _hand_over(self, waiting: _Waiting) -> None:
         if await self._deliver(self._punctual(waiting.proposal)):
             self._delivered(waiting)
         elif waiting.proposal.kind != "reminder":
-            waiting.not_before = self._now() + RETRY
+            waiting.not_before = self._now() + RETRY_DECLINED_AFTER
 
     def _spoken(self, task: asyncio.Task[None]) -> None:
         self._speaking = None
@@ -283,7 +283,9 @@ class Policy:
         topic = waiting.proposal.topic
         return (
             kinds.index(waiting.proposal.kind),
-            ORDER.index(topic) if topic in ORDER else len(ORDER),
+            MOST_IMPORTANT_FIRST.index(topic)
+            if topic in MOST_IMPORTANT_FIRST
+            else len(MOST_IMPORTANT_FIRST),
             waiting.since,
         )
 
@@ -313,7 +315,7 @@ class Policy:
 
     def _punctual(self, proposal: Proposal) -> Proposal:
         due = proposal.due
-        if proposal.kind != "reminder" or not due or self._now() - due <= LATE:
+        if proposal.kind != "reminder" or not due or self._now() - due <= RANG_LATE_AFTER:
             return proposal
         note = f"（應該在 {due:%H:%M} 叫你，剛剛沒辦法說）"
         return replace(proposal, text=f"{proposal.text}{note}")
@@ -325,7 +327,7 @@ class Policy:
             or any(w.proposal.kind == "observation" for w in self._queue)
             or not at.speak_first
             or at.place != "active"
-            or at.idle > HERE
+            or at.idle > LOOKING_AT_THE_SCREEN
         ):
             return
         quiet_since = max((t for t in (self._said, at.talked_at) if t), default=None)

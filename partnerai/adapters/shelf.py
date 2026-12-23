@@ -2,7 +2,7 @@ import hashlib
 import wave
 from pathlib import Path
 
-from ..core.speech import SAMPLE, Sound
+from ..core.speech import BYTES_PER_SAMPLE, Sound
 from ..core.touch import Quip
 
 
@@ -24,7 +24,7 @@ class Shelf:
         unfinished = file.with_suffix(".part")
         with wave.open(str(unfinished), "wb") as out:
             out.setnchannels(1)
-            out.setsampwidth(SAMPLE)
+            out.setsampwidth(BYTES_PER_SAMPLE)
             out.setframerate(sound.rate)
             out.writeframes(sound.pcm)
         unfinished.replace(file)

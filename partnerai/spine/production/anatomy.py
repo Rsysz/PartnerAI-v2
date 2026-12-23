@@ -19,10 +19,15 @@ Vector = NDArray[np.float64]
 BUST_PHYSICS = {
     "x": 0.5, "y": 1, "inertia": 0.2, "strength": 160, "damping": 0.88, "mass": 1.5, "mix": 1,
 }  # fmt: skip
-SWAY = 6.6667
-JOINT = {"cap_shape": "disc", "edge": "feather"}
-RIM = 8
-RANGE = {"elbow_r": [-135, 15], "elbow_l": [-15, 135], "wrist_r": [-35, 35], "wrist_l": [-35, 35]}
+SWAY_S = 6.6667
+HIDES_THE_CUT = {"cap_shape": "disc", "edge": "feather"}
+RIM_PIXELS = 8
+TESTED_ANGLES = {
+    "elbow_r": [-135, 15],
+    "elbow_l": [-15, 135],
+    "wrist_r": [-35, 35],
+    "wrist_l": [-35, 35],
+}
 
 
 def layout(rig: Path) -> tuple[dict[str, Part], list[int], float]:
@@ -34,7 +39,7 @@ def layout(rig: Path) -> tuple[dict[str, Part], list[int], float]:
     return found, parts["rig_size"], 1 / parts["scale_rig_per_source"]
 
 
-def runs(row: NDArray[np.bool_], least: int = 4) -> list[tuple[int, int]]:
+def opaque_stretches(row: NDArray[np.bool_], least: int = 4) -> list[tuple[int, int]]:
     xs = np.flatnonzero(row)
     if not len(xs):
         return []
@@ -63,14 +68,14 @@ def keypoints(rig: Path, joints: Joints) -> Document:
     }
 
 
-def centre(solid: NDArray[np.bool_], at: Vector, along: Vector) -> tuple[Vector, float] | None:
+def limb_centre(solid: NDArray[np.bool_], at: Vector, along: Vector) -> tuple[Vector, float] | None:
     across = np.array([-along[1], along[0]]) / np.hypot(*along)
     steps = np.arange(-solid.shape[1], solid.shape[1] + 1)
     xs, ys = (np.round(at[i] + across[i] * steps).astype(int) for i in (0, 1))
     inside = (xs >= 0) & (xs < solid.shape[1]) & (ys >= 0) & (ys < solid.shape[0])
     on = np.zeros(len(steps), bool)
     on[inside] = solid[ys[inside], xs[inside]]
-    near = [(a, b) for a, b in runs(on) if steps[a] - 15 <= 0 <= steps[b] + 15]
+    near = [(a, b) for a, b in opaque_stretches(on) if steps[a] - 15 <= 0 <= steps[b] + 15]
     if not near:
         return None
     a, b = max(near, key=lambda run: run[1] - run[0])
@@ -92,11 +97,11 @@ def arm_joints(rig: Path, pose: Document) -> Joints:
         )
         long = np.hypot(*(wrist - elbow))
         lower = (wrist - elbow) / long
-        bend = centre(solid, elbow, (elbow - shoulder) / np.hypot(*(elbow - shoulder)) + lower)
+        bend = limb_centre(solid, elbow, (elbow - shoulder) / np.hypot(*(elbow - shoulder)) + lower)
         thin = [
             spot
             for step in range(-round(0.2 * long), 1)
-            if (spot := centre(solid, wrist + lower * step, lower))
+            if (spot := limb_centre(solid, wrist + lower * step, lower))
         ]
         if not bend or not thin:
             continue
@@ -119,14 +124,14 @@ def arm_points(pose: Document) -> dict[str, list[list[float]]]:
     }
 
 
-def shoulders(pose: Document) -> dict[str, list[tuple[float, ...]]]:
+def shoulder_discs(pose: Document) -> dict[str, list[tuple[float, ...]]]:
     return {
         part: [(*shoulder, math.dist(shoulder, elbow) * 0.22)]
         for part, (shoulder, elbow, _) in arm_points(pose).items()
     }
 
 
-def limbs(cfg: Document, rig: Path) -> None:
+def set_up_limbs(cfg: Document, rig: Path) -> None:
     found, _, _ = layout(rig)
     depths = cfg.get("turn", {}).get("depths", {})
     depths.update(
@@ -169,13 +174,13 @@ def limbs(cfg: Document, rig: Path) -> None:
         if foot.get("joint") == "ankle":
             limb["layout"] = {"parts": [foot["part"]], "after": {"part": shin["part"]}}
         for segment in limb["segments"][1:]:
-            segment.update(JOINT)
-            swing = RANGE.get(f"{segment['joint']}_{segment['part'][-1]}")
+            segment.update(HIDES_THE_CUT)
+            swing = TESTED_ANGLES.get(f"{segment['joint']}_{segment['part'][-1]}")
             if swing:
                 segment["range"] = swing
 
 
-def rims(cfg: Document, rig: Path, out: Path) -> None:
+def joint_outlines(cfg: Document, rig: Path, out: Path) -> None:
     found, _, _ = layout(rig)
     places = {
         f"{b['chain']}{i}": pair
@@ -190,13 +195,13 @@ def rims(cfg: Document, rig: Path, out: Path) -> None:
             if segment["joint"] == "ankle" or segment["from"] not in found:
                 continue
             (at, end), start = places[segment["bone"]], places[before["bone"]][0]
-            ring = _rim(found[segment["from"]], start, at, end)
+            ring = _joint_outline(found[segment["from"]], start, at, end)
             if ring is not None:
                 Image.fromarray(ring).save(out / f"{segment['part']}.png")
                 segment["cap"] = f"{out.name}/{segment['part']}.png"
 
 
-def _rim(part: Part, start: list[float], at: list[float], end: list[float]) -> Art | None:
+def _joint_outline(part: Part, start: list[float], at: list[float], end: list[float]) -> Art | None:
     x0, y0, art = part
     axis = sum(
         (np.subtract(b, a) / np.hypot(*np.subtract(b, a)) for a, b in ((start, at), (at, end))),
@@ -230,9 +235,11 @@ def _rim(part: Part, start: list[float], at: list[float], end: list[float]) -> A
     deep = cv2.distanceTransform(solid, cv2.DIST_L2, 5)[1:-1, 1:-1]
     along, side = seat(*np.indices(deep.shape))
     edge = []
-    for close in (np.abs(side - low) < 2.5 * RIM, np.abs(side - high) < 2.5 * RIM):
-        near = close & (np.abs(along) < 2 * RIM)
-        layers = [art[near & (deep > step + 0.5) & (deep <= step + 1.5)] for step in range(RIM)]
+    for close in (np.abs(side - low) < 2.5 * RIM_PIXELS, np.abs(side - high) < 2.5 * RIM_PIXELS):
+        near = close & (np.abs(along) < 2 * RIM_PIXELS)
+        layers = [
+            art[near & (deep > step + 0.5) & (deep <= step + 1.5)] for step in range(RIM_PIXELS)
+        ]
         edge.append(
             None
             if any(len(some) < 3 for some in layers)
@@ -244,12 +251,12 @@ def _rim(part: Part, start: list[float], at: list[float], end: list[float]) -> A
     depth = radius - np.hypot(along, side)
     turn = np.clip(side / radius / 2 + 0.5, 0, 1)[..., None]
     first, second = (
-        np.stack([np.interp(depth, np.arange(RIM) + 0.5, some[:, c]) for c in range(4)], -1)
+        np.stack([np.interp(depth, np.arange(RIM_PIXELS) + 0.5, some[:, c]) for c in range(4)], -1)
         for some in (edge[0], edge[1])
     )
     drawn = first * (1 - turn) + second * turn
-    fade = np.clip(2 - 2 * depth / RIM, 0, 1)[..., None]
-    mask = (depth >= 0) & (depth < RIM) & (along <= 0) & (own[..., 3] > 0)
+    fade = np.clip(2 - 2 * depth / RIM_PIXELS, 0, 1)[..., None]
+    mask = (depth >= 0) & (depth < RIM_PIXELS) & (along <= 0) & (own[..., 3] > 0)
     rgb = own[..., :3] * (1 - fade) + drawn[..., :3] * fade
     alpha = np.minimum(np.minimum(own, drawn)[..., 3:], 254)
     ring = np.where(mask[..., None], np.concatenate([rgb, alpha], -1), 0)
@@ -275,7 +282,7 @@ def leg_joints(rig: Path, waist: float, pose: Document) -> Joints:
     )
 
     def middle(y: int) -> list[float] | None:
-        pieces = runs(solid[y])
+        pieces = opaque_stretches(solid[y])
         return [(a + b) / 2 + x0 for a, b in pieces] if len(pieces) == 2 else None
 
     at = {y: middle(y) for y in (hip, round(knee_y), ankle)}
@@ -303,7 +310,7 @@ def bust_points(rig: Path, pose: Document) -> Document | None:
         return None
 
     def width(y: int) -> int:
-        pieces = runs(solid[y])
+        pieces = opaque_stretches(solid[y])
         return pieces[-1][1] - pieces[0][0] if pieces else 0
 
     shoulder, hip = (
@@ -319,7 +326,7 @@ def bust_points(rig: Path, pose: Document) -> Document | None:
     waist = min(w for y in rows if y >= best and (w := width(y)) > 0.5 * width(best))
     ratio = width(best) / max(1, waist)
     size = max(0.0, min(1.0, (ratio - 1.05) / 0.55))
-    pieces = runs(solid[best])
+    pieces = opaque_stretches(solid[best])
     left, right = pieces[0][0], pieces[-1][1]
     mid, half = (left + right) / 2, (right - left) / 2
     return {
@@ -339,7 +346,7 @@ def bust_points(rig: Path, pose: Document) -> Document | None:
     }
 
 
-def body(cfg: Document, where: Path, pose: Document, bust: Document | None = None) -> None:
+def set_up_body(cfg: Document, where: Path, pose: Document, bust: Document | None = None) -> None:
     bones = {b.get("name") or b.get("chain"): b for b in cfg["bones"]}
     cfg.setdefault("constraints", [])
     names = {c["name"] for c in cfg["constraints"]}
@@ -364,7 +371,9 @@ def body(cfg: Document, where: Path, pose: Document, bust: Document | None = Non
                     }
                 )
         height = bones["leg_r"]["tip"][1] - bones["leg_r"]["points"][0][1]
-        (where / "sway.json").write_text(json.dumps(_sway(height), indent=1), encoding="utf-8")
+        (where / "sway.json").write_text(
+            json.dumps(_weight_shift(height), indent=1), encoding="utf-8"
+        )
         cfg["motion"]["animations_from"] = "sway.json"
     physics = (bust or {}).get("physics") or BUST_PHYSICS
     for side in ("r", "l"):
@@ -390,10 +399,10 @@ def body(cfg: Document, where: Path, pose: Document, bust: Document | None = Non
             )
 
 
-def _sway(height: float) -> Document:
+def _weight_shift(height: float) -> Document:
     shift, sink = round(height * 0.003, 2), round(height * 0.003, 2)
-    quarter = SWAY / 4
-    times = (0, quarter, 2 * quarter, 3 * quarter, SWAY)
+    quarter = SWAY_S / 4
+    times = (0, quarter, 2 * quarter, 3 * quarter, SWAY_S)
     tracks = [
         {
             "bone": "hip",
@@ -407,5 +416,5 @@ def _sway(height: float) -> Document:
     ]
     return {
         "spec": "rigc-motion/1",
-        "animations": {"sway": {"duration": SWAY, "loop": True, "tracks": tracks}},
+        "animations": {"sway": {"duration": SWAY_S, "loop": True, "tracks": tracks}},
     }

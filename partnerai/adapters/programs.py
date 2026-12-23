@@ -22,9 +22,14 @@ TERMINALS = SHELLS | {
 PARTIAL = {".crdownload", ".part", ".opdownload"}
 SCRIPT = re.compile(r"\.(?:pyw?|[cm]?[jt]s|ps1|sh|bat|cmd|rb|pl|jar)$", re.I)
 ARGUMENT = re.compile(r"[A-Za-z][\w-]{0,19}|[\w-]+(?:\.[\w-]+)+")
-ACCESS = 0x00100000 | 0x1000
+SYNCHRONIZE = 0x00100000
+PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+TH32CS_SNAPPROCESS = 2
+PROCESS_COMMAND_LINE_INFORMATION = 60
+ERROR_INVALID_PARAMETER = 87
+WAIT_OBJECT_0, WAIT_TIMEOUT = 0, 258
 CONTINUOUS, SYSTEM_REQUIRED = 0x80000000, 1
-EPOCH = 116444736000000000
+UNIX_EPOCH_AS_FILETIME = 116444736000000000
 
 
 def short_name(exe: str, arguments: Iterable[str]) -> str:
@@ -89,7 +94,7 @@ def _downloaded(program: Program) -> WatchOutput:
     return program.ended()
 
 
-class _Entry(ctypes.Structure):
+class _ProcessEntry32W(ctypes.Structure):
     _fields_ = [
         ("size", wintypes.DWORD),
         ("usage", wintypes.DWORD),
@@ -180,7 +185,8 @@ class WindowsPrograms:
                     if not handle or self._done(handle):
                         continue
                     started, _ = self._times(handle)
-                    if started > now:
+                    pid_was_reused = started > now
+                    if pid_was_reused:
                         continue
                     name = processes[pid].name
                     if tree is not None and now - started >= 5_000_000_000:
@@ -205,12 +211,12 @@ class WindowsPrograms:
         return pid.value
 
     def _snapshot(self) -> dict[int, Process]:
-        raw = self._kernel.CreateToolhelp32Snapshot(2, 0)
+        raw = self._kernel.CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0)
         if raw == wintypes.HANDLE(-1).value:
             raise ctypes.WinError(ctypes.get_last_error())
         snapshot = wintypes.HANDLE(raw)
         try:
-            entry = _Entry(ctypes.sizeof(_Entry))
+            entry = _ProcessEntry32W(ctypes.sizeof(_ProcessEntry32W))
             found = {}
             more = self._kernel.Process32FirstW(snapshot, ctypes.byref(entry))
             while more:
@@ -224,11 +230,11 @@ class WindowsPrograms:
     def _name(self, handle: wintypes.HANDLE, exe: str) -> str:
         size = wintypes.ULONG()
         query = self._nt.NtQueryInformationProcess
-        query(handle, 60, None, 0, ctypes.byref(size))
+        query(handle, PROCESS_COMMAND_LINE_INFORMATION, None, 0, ctypes.byref(size))
         if not size.value:
             return exe[:50]
         block = ctypes.create_string_buffer(size.value)
-        if query(handle, 60, block, size, None):
+        if query(handle, PROCESS_COMMAND_LINE_INFORMATION, block, size, None):
             return exe[:50]
         line = _UnicodeString.from_buffer(block)
         count = ctypes.c_int()
@@ -242,10 +248,13 @@ class WindowsPrograms:
 
     @contextlib.contextmanager
     def _open(self, pid: int) -> Iterator[wintypes.HANDLE | None]:
-        handle = wintypes.HANDLE(self._kernel.OpenProcess(ACCESS, False, pid))
+        handle = wintypes.HANDLE(
+            self._kernel.OpenProcess(SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
+        )
         if not handle:
             error = ctypes.get_last_error()
-            if error != 87:
+            already_gone = error == ERROR_INVALID_PARAMETER
+            if not already_gone:
                 raise ctypes.WinError(error)
             yield None
             return
@@ -260,13 +269,15 @@ class WindowsPrograms:
             handle, ctypes.byref(start), ctypes.byref(end), ctypes.byref(kernel), ctypes.byref(user)
         ):
             raise ctypes.WinError(ctypes.get_last_error())
-        return (start.value - EPOCH) * 100, (end.value - EPOCH) * 100
+        return (start.value - UNIX_EPOCH_AS_FILETIME) * 100, (
+            end.value - UNIX_EPOCH_AS_FILETIME
+        ) * 100
 
     def _done(self, handle: wintypes.HANDLE) -> bool:
         result: int = self._kernel.WaitForSingleObject(handle, 0)
-        if result not in (0, 258):
+        if result not in (WAIT_OBJECT_0, WAIT_TIMEOUT):
             raise ctypes.WinError(ctypes.get_last_error())
-        return result == 0
+        return result == WAIT_OBJECT_0
 
     async def wait(self, program: Program) -> WatchOutput:
         if isinstance(program.key, str):

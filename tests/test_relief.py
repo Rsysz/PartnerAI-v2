@@ -6,12 +6,18 @@ import numpy as np
 import pytest
 from PIL import Image
 
-from partnerai.spine.book import BOOK, BREATH
+from partnerai.spine.book import BOOK, BREATH_S
 from partnerai.spine.eyes import Eye
-from partnerai.spine.gestures import LONGEST, Curve, enliven, finer, gestures
+from partnerai.spine.gestures import (
+    LONGEST_CURVE_S,
+    Curve,
+    add_gestures,
+    enliven,
+    split_long_curves,
+)
 from partnerai.spine.head import Face
 from partnerai.spine.mesh import Array, Mesh, Sheet
-from partnerai.spine.relief import Body, height
+from partnerai.spine.relief import Body, standing_height
 from partnerai.spine.shape import Frame
 from partnerai.spine.weights import Document, _place
 
@@ -30,9 +36,9 @@ def test_split_preserves_the_outline_uvs_and_weights() -> None:
         ],
     }  # fmt: skip
     mesh = Mesh(square, 0, places)
-    mesh.split(3)
+    mesh.bisect_long_edges(3)
     assert len(mesh.at) == 25 and len(mesh.triangles) == 32
-    rim = mesh.rim()
+    rim = mesh.boundary_points()
     assert len(rim) == 16
     for a, b in rim:
         assert np.linalg.norm(mesh.at[a] - mesh.at[b]) == 2
@@ -53,18 +59,18 @@ def test_near_draws_back_to_front_and_keeps_ties_in_order() -> None:
     mesh = Mesh({"width": 4, "height": 2}, 0, _place([{"name": "root"}]))
     mesh.grid(2)
     original = mesh.triangles.copy()
-    mesh.near(np.array([3.0, 1, 0, 3, 1, 0]))
+    mesh.draw_near_last(np.array([3.0, 1, 0, 3, 1, 0]))
     assert mesh.triangles == [original[i] for i in (2, 3, 0, 1)]
-    mesh.near(np.zeros(6))
+    mesh.draw_near_last(np.zeros(6))
     assert mesh.triangles == [original[i] for i in (2, 3, 0, 1)]
 
 
 def test_only_coarse_edges_are_cut() -> None:
     mesh = Mesh({"width": 8, "height": 8}, 0, _place([{"name": "root"}]))
     mesh.grid(4)
-    mesh.split(100, lambda a, b: a[:, 0] * b[:, 0] < 0)
+    mesh.bisect_long_edges(100, lambda a, b: a[:, 0] * b[:, 0] < 0)
     assert len(mesh.at) == 9
-    mesh.split(100, lambda a, b: (a[:, 0] > 0) | (b[:, 0] > 0))
+    mesh.bisect_long_edges(100, lambda a, b: (a[:, 0] > 0) | (b[:, 0] > 0))
     assert (mesh.at[9:, 0] > 0).all() and len(mesh.at) > 200
     np.testing.assert_allclose(mesh.at, (mesh.uvs - 0.5) * [8, -8])
 
@@ -88,10 +94,10 @@ class Painted(Sheet):
         self.at = np.stack([x, -y], 1)
         self.known = {(round(a), round(b)) for a, b in self.at}
 
-    def points(self) -> Array:
+    def opaque_points(self) -> Array:
         return self.at
 
-    def share(self, at: Array) -> float:
+    def opaque_share(self, at: Array) -> float:
         return float(np.mean([(round(a), round(b)) in self.known for a, b in at]))
 
 
@@ -115,28 +121,28 @@ def test_a_closed_eye_hides_the_white_behind_one_almost_straight_line() -> None:
     line = lids.shut
     assert 0 < line[len(line) // 2] - max(line[0], line[-1]) < 20, "it hangs, but is not hollow"
     assert np.abs(np.diff(line, 2)).max() < 0.1
-    shut = -(white + lids.ball(white, 1))[:, 1]
+    shut = -(white + lids.close_eyeball(white, 1))[:, 1]
     assert (shut <= np.interp(white[:, 0], lids.x, line) + 0.5).all()
-    half = -(white + lids.ball(white, 0.5))[:, 1]
+    half = -(white + lids.close_eyeball(white, 0.5))[:, 1]
     assert np.ptp(half) > 0.35 * np.ptp(white[:, 1])
-    np.testing.assert_allclose(lids.ball(white, 0), 0 * white, atol=1e-9)
+    np.testing.assert_allclose(lids.close_eyeball(white, 0), 0 * white, atol=1e-9)
 
 
 def test_the_lashes_part_from_the_crease_as_they_come_down() -> None:
     lids, _, _ = eye()
     mesh = Mesh({"width": 131, "height": 150, "x": 135, "y": 15}, 0, _place([{"name": "root"}]))
     corners = mesh.at.copy()
-    crease = lids.lay(mesh)
+    crease = lids.lay_lash_mesh(mesh)
     np.testing.assert_allclose(mesh.at.min(0), corners.min(0), atol=0.5)
     middle = np.abs(mesh.at[:, 0] - 135) < 10
     above = middle & (crease > 0.9) & (np.abs(mesh.at[:, 1] - 78) < 4)
     below = middle & (crease == 0) & (np.abs(mesh.at[:, 1] - 45) < 4)
-    fell = -lids.lashes(mesh.at, crease, 1)[:, 1]
+    fell = -lids.close_lashes(mesh.at, crease, 1)[:, 1]
     assert above.any() and below.any()
     assert 2 < fell[above].max() < fell[below].min() - 4, "the lid shows between the two"
     for part in (crease > 0, crease == 0):
         for much in (0.25, 0.5, 0.75, 1):
-            gone = mesh.at + lids.lashes(mesh.at, crease, much)
+            gone = mesh.at + lids.close_lashes(mesh.at, crease, much)
             for x in np.unique(mesh.at[middle, 0]):
                 column = part & (mesh.at[:, 0] == x)
                 order = np.argsort(mesh.at[column, 1], kind="stable")
@@ -177,7 +183,7 @@ def test_enliven_adds_controls_in_place_and_leaves_the_picture_alone() -> None:
             name for name in BOOK if name not in ("bow", "peace", "idea", "praise", "okay")
         ]
         assert list(Path(folder).iterdir()) == [picture] and picture.read_bytes() == before
-    assert height(rig) == pytest.approx(96)
+    assert standing_height(rig) == pytest.approx(96)
     assert rig["animations"]["bow"] == {"bones": {}}
     assert [bone["name"] for bone in rig["bones"][-2:]] == ["head_aim", "body_aim"]
     assert rig["constraints"][-1] == {"type": "ik"}
@@ -198,12 +204,12 @@ def test_long_curves_become_short_ones_of_the_same_shape() -> None:
     clips: Document = {
         "dance": {"bones": {"hip": {"rotate": whole.json(), "scalex": [{}, {"time": 1}]}}}
     }
-    finer(clips)
+    split_long_curves(clips)
     keys = clips["dance"]["bones"]["hip"]["rotate"]
     assert clips["dance"]["bones"]["hip"]["scalex"] == [{}, {"time": 1}]
     assert keys[-2:] == [{"time": 2, "value": 10}, {"time": 4, "value": 10}]
     for key, after in pairwise(keys[:-1]):
-        assert 0 < after["time"] - key["time"] < LONGEST + 1e-4
+        assert 0 < after["time"] - key["time"] < LONGEST_CURVE_S + 1e-4
         x1, y1, x2, y2 = key["curve"]
         start, end = (np.array([k["time"], k["value"]]) for k in (key, after))
         for u in (0, 0.3, 0.7):
@@ -231,12 +237,12 @@ def test_the_rig_breathes_at_the_pace_of_the_book() -> None:
         "skins": [{"name": "default", "attachments": {}}],
         "animations": {"idle": {"bones": {"chest_ctl": chest, "eye_r": {"scaley": [{}]}}}},
     }
-    gestures(skeleton, 100, {"alive": {"lids": [(0, 0), (20, 0)]}})
+    add_gestures(skeleton, 100, {"alive": {"lids": [(0, 0), (20, 0)]}})
     assert skeleton["animations"]["idle"]["bones"].keys() == {"chest_ctl"}
     keys = chest["translatey"]
-    assert [key["time"] for key in keys] == pytest.approx([0, BREATH / 4, BREATH])
+    assert [key["time"] for key in keys] == pytest.approx([0, BREATH_S / 4, BREATH_S])
     assert keys[0]["curve"] == pytest.approx(
-        [0.3 / 3.6 * BREATH, 0, 0.6 / 3.6 * BREATH, 9], abs=1e-4
+        [0.3 / 3.6 * BREATH_S, 0, 0.6 / 3.6 * BREATH_S, 9], abs=1e-4
     )
 
 
@@ -249,7 +255,7 @@ def test_the_hip_turns_back_without_a_corner() -> None:
         "skins": [{"name": "default", "attachments": {}}],
         "animations": {"sway": {"bones": {"hip": hip}}},
     }
-    gestures(skeleton, 100, {})
+    add_gestures(skeleton, 100, {})
     keys = hip["translatex"]
     assert [key["value"] for key in keys] == pytest.approx([0, 1.35, 0, -1.35, 0])
     out = [(key["curve"][1] - key["value"]) / (key["curve"][0] - key.get("time", 0))

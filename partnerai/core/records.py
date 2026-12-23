@@ -6,7 +6,7 @@ from datetime import datetime
 from typing import Literal, Protocol
 
 from .contracts import (
-    CORRECTABLE,
+    CORRECTABLE_ON_BOTH_SIDES,
     SHARED_BY_RULE,
     CrossSide,
     MemoryCorrection,
@@ -84,7 +84,7 @@ class Records:
 
     async def correct(self, record_id: str, text: str, due: datetime | None = None) -> Record:
         record = self._live(record_id)
-        if record.kind not in CORRECTABLE:
+        if record.kind not in CORRECTABLE_ON_BOTH_SIDES:
             raise ValueError(f"a {record.kind} is never changed, only withdrawn")
         record = replace(record, text=text, due=due, changed_at=self._now(), changed_by=self._side)
         self._store.put(record)
@@ -121,11 +121,11 @@ class Records:
             )
             record = replace(base, text="", due=None, withdrawn=True)
         elif isinstance(message, MemoryCorrection):
-            if message.kind not in CORRECTABLE or known is None:
+            if message.kind not in CORRECTABLE_ON_BOTH_SIDES or known is None:
                 return False
             record = replace(known, text=message.text, due=message.due, withdrawn=False)
         else:
-            if known and not known.withdrawn and message.kind not in CORRECTABLE:
+            if known and not known.withdrawn and message.kind not in CORRECTABLE_ON_BOTH_SIDES:
                 return False
             record = Record(
                 record_id=message.record_id,

@@ -9,7 +9,7 @@ from .contracts import CrossSide, Envelope, Presence, Side, TaskProgress, TaskRe
 
 log = logging.getLogger(__name__)
 
-MARGIN = timedelta(days=1)
+REMEMBER_IDS_LONGER_BY = timedelta(days=1)
 
 
 class Outbox(Protocol):
@@ -99,7 +99,7 @@ class Exchange:
             return True
         if envelope.expires_at > self._now():
             self._deliver(envelope.body, envelope.sender)
-        self._seen.add(envelope.message_id, envelope.expires_at + MARGIN)
+        self._seen.add(envelope.message_id, envelope.expires_at + REMEMBER_IDS_LONGER_BY)
         return True
 
     def tidy(self) -> None:

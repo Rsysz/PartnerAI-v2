@@ -14,7 +14,13 @@ from partnerai.spine.extras import EXTRAS, Extras
 from partnerai.spine.production import accessories, dressing, portrait
 from partnerai.spine.production.jobs import BUSY, Queue, load
 from partnerai.spine.production.judging import Score
-from partnerai.spine.production.painting import AGE_LOCK, Drawing, Painter, picture, png
+from partnerai.spine.production.painting import (
+    AGE_LOCK_ON_EVERY_PICTURE,
+    Drawing,
+    Painter,
+    picture,
+    png,
+)
 from partnerai.spine.production.pipeline import make, run
 from partnerai.spine.production.restore import save_run
 from partnerai.spine.production.work import Tools, Work
@@ -28,7 +34,7 @@ DRAWING = Drawing(checkpoint="paper", who="a woman", body="standing")
 @pytest.fixture(autouse=True)
 def small_heads(monkeypatch):
     head = portrait.Head(middle=60, eyes=20, line=40, box=HEAD)
-    monkeypatch.setattr(portrait, "find", lambda figure, pose: head)
+    monkeypatch.setattr(portrait, "find_head", lambda figure, pose: head)
 
 
 def test_a_redirected_list_keeps_the_names_in_utf8(tmp_path):
@@ -217,8 +223,8 @@ def jewellery():
 
 
 def test_the_head_fits_in_the_painting_with_room_for_antlers():
-    assert accessories.raised((642, 160, 1033, 551)) == (16, (642, 176, 1033, 567))
-    assert accessories.raised((40, 20, 80, 60)) == (0, (40, 20, 80, 60))
+    assert accessories.room_above((642, 160, 1033, 551)) == (16, (642, 176, 1033, 567))
+    assert accessories.room_above((40, 20, 80, 60)) == (0, (40, 20, 80, 60))
     assert accessories.crop((642, 160, 1033, 551), (1664, 2432)) == (497, 0, 1177, 680)
     assert accessories.crop((80, 160, 120, 200), SIZE) == (50, 130, 120, 200)
 
@@ -256,7 +262,7 @@ def test_only_the_head_is_split_and_the_pieces_go_straight_on_the_finished_perso
     assert artist.uploads["partnerai_mask.png"] == (1024, 1024)
     expected = ("best quality", DRAWING.who, f"({words}:1.2)", "navy sweater", "white background")
     assert all(word in artist.positive for word in expected)
-    assert AGE_LOCK in artist.negative and "hat" in artist.negative
+    assert AGE_LOCK_ON_EVERY_PICTURE in artist.negative and "hat" in artist.negative
     sheet = picture(where / "choices.png")
     assert sheet.size == (4 * 840, 900)
     original = picture(person / "painting.png")
@@ -264,7 +270,7 @@ def test_only_the_head_is_split_and_the_pieces_go_straight_on_the_finished_perso
     queue.pick(where.name, 3)
     before = np.asarray(original)
     after = np.asarray(picture(where / "painting.png"))
-    mask = dressing.region(person, "accessories")
+    mask = dressing.paintable_region(person, "accessories")
     assert mask[12, 60] and mask[44, 42] and not mask[44, 78]
     assert np.array_equal(after[~mask], before[~mask])
     assert tuple(after[16, 60]) == (255, 0, 0) and after[44, 42, 1] < before[44, 42, 1]
@@ -480,7 +486,7 @@ def test_a_longer_skirt_is_sketched_before_it_is_painted(in_a_short_skirt, tint,
     assert sketch.getpixel((60, 104)) == (colour or own)
     assert sketch.getpixel((60, 118)) == (colour or own) != before.getpixel((60, 118))
     assert sketch.getpixel((60, 126)) == before.getpixel((60, 126))
-    mask = dressing.region(person, "skirt")
+    mask = dressing.paintable_region(person, "skirt")
     assert np.array_equal(np.asarray(sketch)[~mask], np.asarray(before)[~mask])
 
 
@@ -607,9 +613,9 @@ def test_a_face_ordered_later_is_as_large_as_the_others_even_when_he_replaces_it
         assert all(path.read_bytes() == data for path, data in before.items())
         assert load(person).drawing.faces["shy"] == words
         assert (face / "split").is_file() and (face / "layers/clean/layers.json").is_file()
-        head = portrait.mole(chosen, (216, 138), "left", 360)
-        small = portrait.into(picture(person / "painting.png"), chosen, HEAD)
-        small = portrait.mole(small, (66, 23), "left", 60)
+        head = portrait.draw_mole(chosen, (216, 138), "left", 360)
+        small = portrait.with_small_copy(picture(person / "painting.png"), chosen, HEAD)
+        small = portrait.draw_mole(small, (66, 23), "left", 60)
         assert picture(face / "head.png") == head and picture(face / "painting.png") == small
         assert picture(face / "layers/head/parts/face.png").getpixel((135, 83))[0] < 140
         assert picture(close / "shy_face.png").getpixel((92, 110)) == chosen.getpixel((180, 180))

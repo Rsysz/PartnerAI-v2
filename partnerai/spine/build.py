@@ -9,19 +9,19 @@ from typing import Any
 from PIL import Image
 
 from . import closeup, extras
-from .gestures import enliven, finer
-from .motion import fit
+from .gestures import enliven, split_long_curves
+from .motion import largest_within_limits
 from .validation import Document, regions, validate
-from .weights import soften
+from .weights import move_with_chest
 
 FILES = ("skeleton.json", "skeleton.atlas", "skeleton.png", "sets.json")
 COMPILED = Path("out/check/build")
 PACKED = Path("out/packed")
 COMPILER = COMPILED / "run.json"
 CLOTHES = Path("out/rig/sets.json")
-BY_HAND = Path("motion-overrides.json")
-CHEST = Path("bust_measure.json")
-SOURCES = (Path("painting.png"), Path("config.json"), BY_HAND, CHEST, CLOTHES)
+MADE_BY_HAND = Path("motion-overrides.json")
+MEASURED_CHEST = Path("bust_measure.json")
+SOURCES = (Path("painting.png"), Path("config.json"), MADE_BY_HAND, MEASURED_CHEST, CLOTHES)
 
 
 @dataclass(frozen=True)
@@ -66,25 +66,25 @@ def rebuild(project: Path, stage: Path, gestures: Sequence[str] = ()) -> Built:
     compiled = rig_folder(project)
     skeleton, sets = read(compiled / "skeleton.json"), read(project / CLOTHES, otherwise={})
     clips = skeleton.setdefault("animations", {})
-    clips.update(read(project / BY_HAND, otherwise={}))
+    clips.update(read(project / MADE_BY_HAND, otherwise={}))
     bones = {bone["name"] for bone in skeleton.get("bones", [])}
     scales = {}
     for name in gestures:
-        clips[name], scales[name] = fit(name, bones)
+        clips[name], scales[name] = largest_within_limits(name, bones)
     sets.setdefault("sets", {})
-    if (project / CHEST).exists():
-        sets["bust"] = read(project / CHEST)
+    if (project / MEASURED_CHEST).exists():
+        sets["bust"] = read(project / MEASURED_CHEST)
 
     for name in ("skeleton.atlas", "skeleton.png"):
         shutil.copyfile(compiled / name, stage / name)
     closeup.add(project, skeleton, stage)
     atlas = extras.add(project, skeleton, sets, stage)
     validate(skeleton, sets, regions(atlas))
-    softened = soften(skeleton)
+    softened = move_with_chest(skeleton)
     sets["gestures"] = enliven(
         skeleton, atlas, stage / "skeleton.png", sets.get("bust"), sets["sets"]
     )
-    finer(skeleton.get("animations", {}))
+    split_long_curves(skeleton.get("animations", {}))
     pictures = regions((stage / "skeleton.atlas").read_text(encoding="utf-8"))
     with Image.open(stage / "skeleton.png", formats=["PNG"]) as image:
         size = image.size

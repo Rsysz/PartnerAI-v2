@@ -4,14 +4,14 @@ from PIL import Image
 from pydantic import BaseModel, ConfigDict
 
 from .shape import HAIR, SKIN
-from .texture import hang, pack
+from .texture import add_pictures, attachment_on
 from .weights import Document, _place
 
 FOLDER = Path("close")
 INDEX = FOLDER / "close.json"
-CLOSE = 1280
+HEAD_PIXELS = 1280
 SHINE = "shine"
-CHARTS = "shape"
+DEPTH_SLOT = "shape"
 
 
 class Piece(BaseModel):
@@ -69,18 +69,18 @@ def add(project: Path, skeleton: Document, stage: Path) -> None:
             )
         )
         place = bones[slots[last]["bone"]]
-        item = hang(place, canvas, (middle[0], middle[1]), 0, art.size, scale)
+        item = attachment_on(place, canvas, (middle[0], middle[1]), 0, art.size, scale)
         skin.setdefault(piece.slot, {})[piece.name] = {"path": piece.name, **item}
     if close.square:
         x, y, side = close.square
-        slots.insert(0, {"name": CHARTS, "bone": "head"})
+        slots.insert(0, {"name": DEPTH_SLOT, "bone": "head"})
         for name in (SKIN, HAIR):
             with Image.open(project / FOLDER / f"{name}.png") as image:
                 art = pictures[name] = image.convert("RGBA")
             at = close.box[0] + scale * x, close.box[1] + scale * y
-            item = hang(bones["head"], canvas, at, 0, art.size, scale * side / art.width)
-            skin.setdefault(CHARTS, {})[name] = {"path": name, **item}
-    pack(pictures, stage)
+            item = attachment_on(bones["head"], canvas, at, 0, art.size, scale * side / art.width)
+            skin.setdefault(DEPTH_SLOT, {})[name] = {"path": name, **item}
+    add_pictures(pictures, stage)
 
 
 def _read(project: Path) -> Closeup:

@@ -104,7 +104,7 @@ class ApprovalAnswer(Message):
 
 RecordKind = Literal["todo", "milestone", "rule", "follow_up", "fact", "preference", "summary"]
 SHARED_BY_RULE: frozenset[str] = frozenset({"todo", "milestone"})
-CORRECTABLE: frozenset[str] = frozenset({"todo", "rule", "follow_up"})
+CORRECTABLE_ON_BOTH_SIDES: frozenset[str] = frozenset({"todo", "rule", "follow_up"})
 
 
 class Change(Message):

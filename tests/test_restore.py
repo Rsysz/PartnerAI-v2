@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 from numpy.typing import NDArray
 
-from partnerai.spine.production.layers import single
+from partnerai.spine.production.layers import single_run
 from partnerai.spine.production.restore import (
     Discs,
     Labels,
@@ -15,14 +15,14 @@ from partnerai.spine.production.restore import (
     Mask,
     Part,
     Pixels,
-    _skin,
-    _touching,
+    _connected_to,
+    _keep_chin_and_neck_lines,
     _without_spurs,
-    correct,
-    flat,
+    composite,
     read_run,
     restore,
     save_run,
+    write_corrected_run,
 )
 
 Colour = tuple[int, int, int]
@@ -81,7 +81,7 @@ def sleeve(
 
 def test_the_parts_add_up_to_the_painting() -> None:
     parts, owner, painting = sleeve()
-    back, _ = flat(parts, ORDER, owner.shape)
+    back, _ = composite(parts, ORDER, owner.shape)
     assert np.abs(back - painting).max() <= 10
 
 
@@ -201,7 +201,7 @@ def test_no_white_is_left_around_dark_hair() -> None:
     on_black = art[..., :3] * art[..., 3:] / 255
     assert on_black.max() < 90
     assert art[52:104, 119, 3].max() < 60
-    back, _ = flat(parts, ["hair_back"], painting.shape[:2])
+    back, _ = composite(parts, ["hair_back"], painting.shape[:2])
     assert np.abs(back - painting).mean() < 1
 
 
@@ -334,7 +334,7 @@ def test_the_skin_around_the_lashes_only_darkens_what_is_behind() -> None:
     assert (band[..., :3] * band[..., 3:] / 255).max() < 60
     assert lash[95:101, 92:148, 3].min() > 200
     assert lash[130:132, 95:145, 3].min() == 255
-    assert np.abs(flat(parts, order, (SIZE, SIZE))[0] - painting).max() < 11
+    assert np.abs(composite(parts, order, (SIZE, SIZE))[0] - painting).max() < 11
 
 
 def test_nothing_is_guessed_for_the_lashes_below_the_fringe() -> None:
@@ -375,7 +375,7 @@ def test_a_bright_strand_leaves_no_dot_of_face_in_the_hair() -> None:
 
 def test_a_slanted_line_holds_what_is_behind_it() -> None:
     ys, xs = np.mgrid[:SIZE, :SIZE]
-    assert not _touching(xs + ys != 220, xs + ys == 0)[(xs + ys > 220)].any()
+    assert not _connected_to(xs + ys != 220, xs + ys == 0)[(xs + ys > 220)].any()
     back, front = box(20, 20, 220, 220), box(20, 20, 220, 220) & (xs + ys <= 220)
     painting = paint((back, BLUE), (front, CREAM))
     painting[(xs + ys <= 220) & (xs + ys > 215) & box(40, 40, 180, 180)] = BLUE
@@ -429,7 +429,7 @@ def test_soft_edges_add_up_where_three_parts_meet() -> None:
             "topwear": layer(disc, painting),
         },
     )
-    back, _ = flat(parts, order, owner.shape)
+    back, _ = composite(parts, order, owner.shape)
     assert np.abs(back - painting)[46:194, 46:194].max() <= 10
 
 
@@ -595,7 +595,7 @@ def test_both_runs_of_a_painting_are_used(tmp_path: Path) -> None:
 
     run("full", "topwear", body, NAVY, 400, 2, 80)
     run("head", "face", head[20:80, 30:90], SKIN, 240, 4, 0)
-    correct(
+    write_corrected_run(
         tmp_path / "painting.png",
         tmp_path / "clean",
         [["topwear", "full", "topwear"], ["face", "head", "face"]],
@@ -630,7 +630,7 @@ def test_a_sleeve_is_lined_up_with_her_own_arm_at_the_elbow(tmp_path: Path) -> N
 
     for worn, elbow in ((["handwear_r"], 114.5), (["topwear"], 122.5)):
         out = tmp_path / f"clean{elbow}"
-        correct(
+        write_corrected_run(
             tmp_path / "coat.png",
             out,
             plan,
@@ -683,11 +683,11 @@ def test_the_compiler_sees_one_run_of_the_corrected_layers(tmp_path: Path) -> No
     }
     (where / "alt/wink/layers/clean/painting.png").touch()
     assert (
-        single(where, cfg)["assemble"]["alternates"][0]["source"]
+        single_run(where, cfg)["assemble"]["alternates"][0]["source"]
         == "alt/wink/layers/clean/painting.png"
     )
     (where / "alt/wink/layers/clean/painting.png").unlink()
-    made = single(where, cfg)
+    made = single_run(where, cfg)
     assert made["seethrough"] == {"resolution": 96, "seed": 7}
     assert made["assemble"]["plan"] == [
         ["neck", "full", "neck"],
@@ -715,6 +715,6 @@ def test_the_face_ends_at_the_chin_and_the_line_of_a_lock_belongs_to_the_hair() 
     owner[:26, 5:35] = 3
     drawn = {i: np.zeros(owner.shape, bool) for i in range(4)}
     drawn[0][:, :] = drawn[3][:15, 5:35] = drawn[1][:, 13:30] = True
-    _skin(owner, order, drawn)
+    _keep_chin_and_neck_lines(owner, order, drawn)
     assert (owner[:18, 5:35] == 3).all()
     assert (owner[19:, 13:30] == 1).all() and (owner[19:, 5:13] == 0).all()

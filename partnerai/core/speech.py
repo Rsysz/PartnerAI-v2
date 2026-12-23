@@ -12,10 +12,10 @@ from .models import Ability, Models, Priority, Unavailable
 
 log = logging.getLogger(__name__)
 
-SAMPLE = 2
-ENOUGH = 8
-FIRST, LATER = 24, 60
-PATIENCE = 5.0
+BYTES_PER_SAMPLE = 2
+SHORTEST_OPENING = 8
+FIRST_PIECE_LENGTH, LATER_PIECE_LENGTH = 24, 60
+DESKTOP_MAY_BE_LATE_S = 5.0
 
 
 @dataclass(frozen=True)
@@ -25,7 +25,7 @@ class Sound:
 
     @property
     def seconds(self) -> float:
-        return len(self.pcm) / SAMPLE / self.rate
+        return len(self.pcm) / BYTES_PER_SAMPLE / self.rate
 
 
 class Mouth(Protocol):
@@ -66,7 +66,7 @@ class Director(Protocol):
 
 
 GESTURE = re.compile(r"\*[^*\n]+\*")
-UNFINISHED = re.compile(r"\*[^*]*$|[（(][^）)]*$")
+UNFINISHED_GESTURE = re.compile(r"\*[^*]*$|[（(][^）)]*$")
 SENTENCE = re.compile(
     r"(?:「[^」\n]*」?|『[^』\n]*』?|“[^”\n]*”?|[^。！？!?\n「『“])+(?:[。！？!?]+[」』）)”～~]*|\n|$)"
 )
@@ -86,7 +86,7 @@ class Line:
 
 def lines(text: str, *, final: bool) -> list[Line]:
     spoken = GESTURE.sub(lambda found: HIDDEN * len(found[0]), text)
-    if not final and (tail := UNFINISHED.search(spoken)):
+    if not final and (tail := UNFINISHED_GESTURE.search(spoken)):
         spoken = spoken[: tail.start()]
     rows: list[Line] = []
     begin = 0
@@ -106,13 +106,13 @@ def opening(rows: Sequence[Line]) -> Sequence[Line]:
     size = 0
     for count, row in enumerate(rows, 1):
         size += row.size
-        if size >= ENOUGH:
+        if size >= SHORTEST_OPENING:
             return rows[:count]
     return rows
 
 
 def _enough(rows: Sequence[Line]) -> bool:
-    return sum(row.size for row in rows) >= ENOUGH
+    return sum(row.size for row in rows) >= SHORTEST_OPENING
 
 
 @dataclass(frozen=True)
@@ -125,7 +125,7 @@ def pieces(rows: Sequence[Line], japanese: Sequence[str], *, first: bool) -> lis
     groups: list[tuple[str, list[Line]]] = [("", [])]
     for row, text in zip(rows, japanese, strict=True):
         said, shown = groups[-1]
-        limit = FIRST if first and len(groups) == 1 else LATER
+        limit = FIRST_PIECE_LENGTH if first and len(groups) == 1 else LATER_PIECE_LENGTH
         if said and _enough(shown) and len(said) + len(text) > limit:
             said, shown = "", []
             groups.append((said, shown))
@@ -137,13 +137,16 @@ def pieces(rows: Sequence[Line], japanese: Sequence[str], *, first: bool) -> lis
         Piece(part, "".join(row.shown for row in shown).strip())
         for said, shown in groups
         if said
-        for part in _short(said)
+        for part in _cut_at_commas(said)
     ]
 
 
-def _short(said: str) -> list[str]:
+def _cut_at_commas(said: str) -> list[str]:
     out = []
-    while len(said) > LATER * 1.25 and (cut := said.rfind("、", LATER // 3, LATER)) > 0:
+    while (
+        len(said) > LATER_PIECE_LENGTH * 1.25
+        and (cut := said.rfind("、", LATER_PIECE_LENGTH // 3, LATER_PIECE_LENGTH)) > 0
+    ):
         out.append(said[:cut] + "。")
         said = said[cut + 1 :]
     return [*out, said]
@@ -189,7 +192,7 @@ class Playback:
             if self._state == "failed":
                 raise OSError("the desktop cannot play her voice")
             self._news.clear()
-            async with asyncio.timeout_at(self._until + PATIENCE):
+            async with asyncio.timeout_at(self._until + DESKTOP_MAY_BE_LATE_S):
                 await self._news.wait()
 
 

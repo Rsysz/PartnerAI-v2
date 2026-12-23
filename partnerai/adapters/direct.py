@@ -21,8 +21,8 @@ from ..core.endpoint import Endpoint, Mismatch
 
 log = logging.getLogger(__name__)
 
-GREETING = 10
-RETRY = 60
+GREETING_LIMIT_S = 10
+RETRY_AFTER_S = 60
 
 
 class Socket(Protocol):
@@ -43,7 +43,7 @@ async def converse(
 
 async def _greet(end: Endpoint, socket: Socket) -> None:
     await socket.send(dump(end.hello()))
-    async with asyncio.timeout(GREETING):
+    async with asyncio.timeout(GREETING_LIMIT_S):
         first = _read(await socket.recv())
     if not isinstance(first, Hello):
         raise Mismatch("對方沒有先打招呼，請確認連線位址和兩邊的版本")
@@ -125,7 +125,7 @@ class DirectServer:
                 self._notice(problem)
                 told = problem
             failed = problem
-            await asyncio.sleep(RETRY)
+            await asyncio.sleep(RETRY_AFTER_S)
 
     async def _listen(self, host: str) -> None:
         async with serve(self._meet, host, self._port, process_request=self._check) as server:
@@ -133,7 +133,7 @@ class DirectServer:
             self.open_at = f"{host}:{port}"
             log.info("direct route: %s", self.open_at)
             while True:
-                await asyncio.sleep(RETRY)
+                await asyncio.sleep(RETRY_AFTER_S)
                 if await self._address() != host:
                     return
 

@@ -13,8 +13,8 @@ from .painting import picture, png
 
 Ask = Callable[[list[Document], Document], Awaitable[str]]
 
-GOOD = 7
-HEAD = 0.17
+GOOD_FACE_POINTS = 7
+HEAD_SHARE_OF_HEIGHT = 0.17
 CHECK = """You check the face of an anime character illustration before it is cut into layers for a 2D rig.
 The face must work when animated: eyes blink, mouth opens. Judge strictly.
 Return JSON: front (face looks at the viewer, head not tilted or turned), eyes_open (both eyes open, irises visible),
@@ -51,7 +51,7 @@ async def judge(paintings: Sequence[Path], ask: Ask) -> list[Score]:
     for path in paintings:
         found = json.loads(await ask([_words(CHECK, "system"), _look(face(path))], FACE))
         checks = (found["front"], found["eyes_open"], found["eyes_match"], found["clean"])
-        good = all(checks) and found["score"] >= GOOD
+        good = all(checks) and found["score"] >= GOOD_FACE_POINTS
         scores.append(Score(good, found["score"], found["why"]))
     left = [i for i, score in enumerate(scores) if score.good]
     if len(left) < 2:
@@ -72,7 +72,7 @@ def face(painting: Path) -> Image.Image:
     image = picture(painting)
     ink = np.asarray(image).min(-1) < 235
     rows = np.flatnonzero(ink.any(1))
-    top, side = int(rows[0]), int((rows[-1] - rows[0]) * HEAD)
+    top, side = int(rows[0]), int((rows[-1] - rows[0]) * HEAD_SHARE_OF_HEIGHT)
     columns = np.flatnonzero(ink[top : top + side].any(0))
     middle = int(columns[0] + columns[-1]) // 2
     crop = image.crop((middle - side // 2, top, middle + side // 2, top + side))

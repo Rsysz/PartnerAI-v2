@@ -10,8 +10,8 @@ from PIL import Image, ImageDraw, ImageFilter
 from ..validation import Document
 from .painting import picture, png
 
-CLOSE = 1280
-FADE = 10
+HEAD_PIXELS = 1280
+SEAM_FADES_OVER = 10
 Pixels = NDArray[np.uint8]
 
 
@@ -35,7 +35,7 @@ class Head:
         return slice(self.eyes + round(0.755 * self.tall), self.line), self.across(0.33)
 
 
-def find(figure: Image.Image, pose: Document) -> Head:
+def find_head(figure: Image.Image, pose: Document) -> Head:
     art = np.asarray(figure.convert("RGB"))
     scale, points = art.shape[1] / pose["width"], pose["points"]
     eyes, line = (round(points[name][1] * scale) for name in ("r_eye", "neck"))
@@ -54,7 +54,7 @@ def find(figure: Image.Image, pose: Document) -> Head:
     return Head(middle, eyes, line, (left, top, left + bottom - top, bottom))
 
 
-def even(figure: Image.Image, head: Head) -> Image.Image:
+def mirror_better_half(figure: Image.Image, head: Head) -> Image.Image:
     art = np.asarray(figure.convert("RGB")).copy()
     wide = (head.box[2] - head.box[0]) // 2
     left, right = slice(head.middle - wide, head.middle), slice(head.middle, head.middle + wide)
@@ -77,16 +77,18 @@ def even(figure: Image.Image, head: Head) -> Image.Image:
     upper, whole = slice(head.box[1], head.line), slice(left.start, right.stop)
     both = mirrored(upper, bool(shows_right < shows_left))
     fade = np.ones(both.shape[0], np.float32)
-    fade[-FADE:] = np.linspace(1, 0, FADE + 1)[1:]
+    fade[-SEAM_FADES_OVER:] = np.linspace(1, 0, SEAM_FADES_OVER + 1)[1:]
     share = np.repeat(fade[:, None], both.shape[1], axis=1)
     away = np.abs(np.arange(both.shape[1]) + 0.5 - wide) / head.tall
     crown = head.eyes - round(0.3 * head.tall) - upper.start
     share[:crown] *= np.clip((away - 0.08) / 0.2, 0, 1)
     art[upper, whole] = _mix(art[upper, whole], both, share)
     inner = slice(cols.start - left.start, cols.stop - left.start)
-    down = np.clip(np.arange(neck.shape[0]) / FADE, 0, 1) * fade[-neck.shape[0] :]
+    down = np.clip(np.arange(neck.shape[0]) / SEAM_FADES_OVER, 0, 1) * fade[-neck.shape[0] :]
     width = cols.stop - cols.start
-    aside = np.clip((width / 2 - np.abs(np.arange(width) + 0.5 - width / 2)) / FADE, 0, 1)
+    aside = np.clip(
+        (width / 2 - np.abs(np.arange(width) + 0.5 - width / 2)) / SEAM_FADES_OVER, 0, 1
+    )
     art[rows, cols] = _mix(art[rows, cols], neck[:, inner], down[:, None] * aside)
     return Image.fromarray(art)
 
@@ -102,10 +104,10 @@ def _skin(art: Pixels) -> NDArray[np.bool_]:
     return found
 
 
-def area(head: Head) -> Image.Image:
+def repaint_area(head: Head) -> Image.Image:
     left, top, right, _ = head.box
-    scale = CLOSE / (right - left)
-    mask = np.zeros((CLOSE, CLOSE), np.uint8)
+    scale = HEAD_PIXELS / (right - left)
+    mask = np.zeros((HEAD_PIXELS, HEAD_PIXELS), np.uint8)
     mask[: round((head.line - top) * scale)] = 255
     rows, cols = head.under_chin
     mask[
@@ -115,7 +117,9 @@ def area(head: Head) -> Image.Image:
     return Image.fromarray(cv2.GaussianBlur(mask, (0, 0), 8))
 
 
-def into(figure: Image.Image, close: Image.Image, box: tuple[int, int, int, int]) -> Image.Image:
+def with_small_copy(
+    figure: Image.Image, close: Image.Image, box: tuple[int, int, int, int]
+) -> Image.Image:
     side = box[2] - box[0]
     edge = Image.new("L", (side, side))
     edge.paste(255, (6, 6, side - 6, side - 12))
@@ -125,12 +129,12 @@ def into(figure: Image.Image, close: Image.Image, box: tuple[int, int, int, int]
     return whole
 
 
-def small(person: Path, head: Path, settings: Document) -> bytes:
+def figure_with_head(person: Path, head: Path, settings: Document) -> bytes:
     figure, box = picture(person / "painting.png"), settings["seethrough"]["head_box"]
-    return png(into(figure, picture(head), box))
+    return png(with_small_copy(figure, picture(head), box))
 
 
-def mole(image: Image.Image, eye: tuple[float, float], side: str, size: float) -> Image.Image:
+def draw_mole(image: Image.Image, eye: tuple[float, float], side: str, size: float) -> Image.Image:
     out = 1 if side == "left" else -1
     x, y, r = eye[0] + out * 0.026 * size, eye[1] + 0.046 * size, 0.0035 * size
     fine = 8

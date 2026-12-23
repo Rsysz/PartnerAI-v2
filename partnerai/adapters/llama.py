@@ -16,16 +16,16 @@ from .windows import end_with_us
 
 log = logging.getLogger(__name__)
 
-CONTEXT = 12288
-START_LIMIT = 120
-FIRST_WORD_LIMIT = 180
-DRY = {
+CONTEXT_TOKENS = 12288
+START_LIMIT_S = 120
+FIRST_WORD_LIMIT_S = 180
+AGAINST_REPETITION = {
     "dry_multiplier": 0.8,
     "dry_base": 1.75,
     "dry_allowed_length": 3,
-    "dry_penalty_last_n": CONTEXT,
+    "dry_penalty_last_n": CONTEXT_TOKENS,
 }
-LEAN = ("-ub", "256", "-ctk", "q8_0", "-ctv", "q8_0", "-fa", "on")
+SAVES_GPU_MEMORY = ("-ub", "256", "-ctk", "q8_0", "-ctv", "q8_0", "-fa", "on")
 
 Message = dict[str, Any]
 
@@ -77,7 +77,7 @@ class LlamaServer:
         self._process = await asyncio.create_subprocess_exec(
             str(self._program), "-m", str(self._model),
             "--host", "127.0.0.1", "--port", str(self._port),
-            "-ngl", "99", "-c", str(CONTEXT), "-np", str(self.slots), "-kvu", "--jinja",
+            "-ngl", "99", "-c", str(CONTEXT_TOKENS), "-np", str(self.slots), "-kvu", "--jinja",
             *self._eyes(),
             env={**os.environ, "LLAMA_API_KEY": self._key},
             stdin=asyncio.subprocess.DEVNULL,
@@ -87,7 +87,7 @@ class LlamaServer:
         )  # fmt: skip
         if os.name == "nt":
             self._job = end_with_us(self._process.pid)
-        async with asyncio.timeout(START_LIMIT):
+        async with asyncio.timeout(START_LIMIT_S):
             while not await self._healthy():
                 if not self.alive:
                     raise RuntimeError(f"llama-server ended with {self._process.returncode}")
@@ -168,7 +168,7 @@ class LlamaServer:
                 f"Content-Length: {len(data)}\r\n\r\n".encode()
                 + data
             )
-            async with asyncio.timeout(FIRST_WORD_LIMIT):
+            async with asyncio.timeout(FIRST_WORD_LIMIT_S):
                 await writer.drain()
                 status = (await reader.readline()).split()
                 headers = {}
@@ -191,7 +191,7 @@ class LlamaServer:
     def _eyes(self) -> tuple[str, ...]:
         if self._projector is None:
             return ()
-        return ("--mmproj", str(self._projector), "--image-max-tokens", "2048", *LEAN)
+        return ("--mmproj", str(self._projector), "--image-max-tokens", "2048", *SAVES_GPU_MEMORY)
 
 
 async def _body(reader: asyncio.StreamReader, chunked: bool) -> AsyncIterator[bytes]:

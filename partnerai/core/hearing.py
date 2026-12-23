@@ -11,7 +11,7 @@ from .speech import HEAR, Sound
 
 log = logging.getLogger(__name__)
 
-RATE = 16_000
+SAMPLES_PER_SECOND = 16_000
 
 
 class Hearing:
@@ -43,7 +43,7 @@ class Hearing:
         text = ""
         problem: Literal["unavailable", "failed"] | None = None
         try:
-            sound = Sound(base64.b64decode(message.audio, validate=True), RATE)
+            sound = Sound(base64.b64decode(message.audio, validate=True), SAMPLES_PER_SECOND)
             async with self._models.use(HEAR, Priority.USER) as lease:
                 text = self._polish(await lease.engine.hear(sound, self._names))
         except Unavailable as err:

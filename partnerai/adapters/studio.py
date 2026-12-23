@@ -13,7 +13,7 @@ from .comfy import Comfy
 
 log = logging.getLogger(__name__)
 
-ASK = 0.5
+ASK_EVERY_S = 0.5
 WANT, FREE = b"want", b"free"
 
 
@@ -75,7 +75,7 @@ class Borrowed:
             if answer == "give":
                 self.give()
             go_on()
-            time.sleep(ASK)
+            time.sleep(ASK_EVERY_S)
         self._mine = True
 
     def wanted(self) -> bool:

@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from partnerai.spine.production.rigc import Runner, slight
+from partnerai.spine.production.rigc import Runner, gap_is_invisible
 from partnerai.spine.production.stops import Blocked
 
 
@@ -16,9 +16,9 @@ def test_a_few_changed_pixels_at_a_bent_joint_still_pass() -> None:
         "build: stopped at check; 1 bar(s) not met, so no loop was encoded and no artifact "
         "is reported"
     )
-    assert slight(bent.format(36, 0.001))
-    assert not slight(bent.format(400, 0.001))
-    assert not slight(bent.format(36, 4))
+    assert gap_is_invisible(bent.format(36, 0.001))
+    assert not gap_is_invisible(bent.format(400, 0.001))
+    assert not gap_is_invisible(bent.format(36, 4))
 
 
 def test_a_hairline_seam_while_shifting_weight_still_passes() -> None:
@@ -29,10 +29,10 @@ def test_a_hairline_seam_while_shifting_weight_still_passes() -> None:
         "build: stopped at check; 1 bar(s) not met, so no loop was encoded and no artifact "
         "is reported"
     )
-    assert slight(seam.format(21))
-    assert not slight(seam.format(513))
-    assert not slight(seam.format(21).replace('"sway"', '"idle"'))
-    assert not slight(seam.format(21) + "\n[check]   FAIL  CHECK_TIP_OVER_ROOT: x")
+    assert gap_is_invisible(seam.format(21))
+    assert not gap_is_invisible(seam.format(513))
+    assert not gap_is_invisible(seam.format(21).replace('"sway"', '"idle"'))
+    assert not gap_is_invisible(seam.format(21) + "\n[check]   FAIL  CHECK_TIP_OVER_ROOT: x")
 
 
 def run_child(code: str) -> str:

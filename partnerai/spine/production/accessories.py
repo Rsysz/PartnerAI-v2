@@ -11,13 +11,13 @@ from . import restore
 from .painting import Box, Mask
 from .pieces import exchange
 
-ABOVE = 0.45
-EAR = 0.16
+ROOM_ABOVE_IN_HEADS = 0.45
+EAR_IN_HEADS = 0.16
 
 
-def raised(head: Box) -> tuple[int, Box]:
+def room_above(head: Box) -> tuple[int, Box]:
     x, y, right, bottom = head
-    more = max(0, round(ABOVE * (bottom - y)) - y)
+    more = max(0, round(ROOM_ABOVE_IN_HEADS * (bottom - y)) - y)
     return more, (x, y + more, right, bottom + more)
 
 
@@ -25,12 +25,12 @@ def crop(head: Box, size: restore.Size) -> tuple[int, int, int, int]:
     x, y, right, bottom = head
     side = min(*size, round(1.74 * max(right - x, bottom - y)))
     left = max(0, min((x + right - side) // 2, size[0] - side))
-    top = max(0, min(y - round(ABOVE * (bottom - y)), size[1] - side))
+    top = max(0, min(y - round(ROOM_ABOVE_IN_HEADS * (bottom - y)), size[1] - side))
     return left, top, left + side, top + side
 
 
 def mask(head: Box, right_ear: Mask, left_ear: Mask) -> Mask:
-    more, head = raised(head)
+    more, head = room_above(head)
     right_ear, left_ear = (np.pad(ear, ((more, 0), (0, 0))) for ear in (right_ear, left_ear))
     height, width = right_ear.shape
     top = crop(head, (width, height))[1]
@@ -45,14 +45,14 @@ def mask(head: Box, right_ear: Mask, left_ear: Mask) -> Mask:
         if not xs.size:
             continue
         cx, lobe = (xs.min() + xs.max()) / 2, ys.max() + 1
-        tall = max(float(lobe - ys.min()), EAR * h)
+        tall = max(float(lobe - ys.min()), EAR_IN_HEADS * h)
         pen.ellipse(
             (cx - 0.5 * tall, lobe - 0.3 * tall, cx + 0.5 * tall, lobe + 1.2 * tall), fill=255
         )
     return np.asarray(area) > 0
 
 
-def _clean(alpha: restore.Field, width: int) -> None:
+def _soft_rim_of_solid(alpha: restore.Field, width: int) -> None:
     _, labels, stats, _ = cv2.connectedComponentsWithStats((alpha > 40).astype(np.uint8))
     keep = stats[:, cv2.CC_STAT_AREA] > max(4, 60 * (width / 1280) ** 2)
     keep[0] = False
@@ -60,7 +60,7 @@ def _clean(alpha: restore.Field, width: int) -> None:
     alpha[(rim == 0) | (alpha < 12)] = 0
 
 
-def _pieces(
+def _cut_pieces(
     folder: Path, box: Box, middle: float
 ) -> Iterator[tuple[str, Image.Image, tuple[float, float]]]:
     meta = read(folder / "layers.json")
@@ -78,7 +78,7 @@ def _pieces(
         (rows, cols), colour, alpha = layers[tag]
         xs = np.arange(cols.start, cols.stop)
         opacity = np.where((xs >= start) & (xs < end), alpha, 0)
-        _clean(opacity, width)
+        _soft_rim_of_solid(opacity, width)
         rgba = np.dstack((colour[..., ::-1], opacity))
         image = Image.fromarray(np.rint(rgba).astype(np.uint8))
         bounds = image.getbbox()
@@ -102,7 +102,7 @@ def wear(person: Path, order: Path, alias: str) -> None:
     head = read(person / "config.json")["seethrough"]["head_box"]
     x, y, right, bottom = read(order / "config.json")["seethrough"]["head_box"]
     box = (x, y - more, right, bottom - more)
-    pieces = list(_pieces(order / "layers/head", box, (head[0] + head[2]) / 2))
+    pieces = list(_cut_pieces(order / "layers/head", box, (head[0] + head[2]) / 2))
     if not pieces:
         raise ValueError("See-through 沒拆出頭飾或耳環，請用 dress 再畫一次")
 

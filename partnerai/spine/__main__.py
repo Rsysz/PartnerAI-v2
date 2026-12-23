@@ -21,13 +21,13 @@ from ..core.contracts import Emotion
 from .build import read
 from .library import SHEET, Library
 from .motion import GESTURES as DRAWN
-from .production.dressing import HEMS, PARTS
+from .production.dressing import HEM_ON_THE_SHIN, PARTS
 from .production.hands import SHAPES
 from .production.jobs import PERSON, Busy, Queue, load, state, wear
 from .production.judging import Score, judge
 from .production.painting import Drawing, Painter
 from .production.pipeline import run
-from .production.rigc import Runner, bun
+from .production.rigc import Runner, real_bun_exe
 from .production.stops import Stopped
 from .production.work import Tools, Work
 from .review import CHANGES, ROOT, open_window, review
@@ -173,7 +173,7 @@ def _make(
             run=Runner(where, stop, comfy.address),
             rigc=config.rigc,
             comfy=comfy.address,
-            bun=bun(),
+            bun=real_bun_exe(),
         )
         return Work(where, tools, stopping.is_set, tell)
 
@@ -334,7 +334,9 @@ def _parser() -> argparse.ArgumentParser:
     dress.add_argument("costume", help="用英文描述整身穿搭，配件只要描述頭飾和耳環")
     dress.add_argument("--avoid", default="", help="不要出現的東西")
     dress.add_argument("--as", dest="alias", help="選單上的名稱，最多 20 個字，同名會取代舊的")
-    dress.add_argument("--hem", choices=HEMS, help="裙子蓋到膝蓋、小腿或腳踝，沒寫就是原本的長度")
+    dress.add_argument(
+        "--hem", choices=HEM_ON_THE_SHIN, help="裙子蓋到膝蓋、小腿或腳踝，沒寫就是原本的長度"
+    )
     dress.add_argument("--tint", help="長裙的底色，例如 #a02030，沒寫就用她現在裙子的顏色")
 
     face = commands.add_parser("face", help="替做好的角色多畫一種表情，或重畫一種")

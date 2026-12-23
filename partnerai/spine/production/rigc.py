@@ -15,8 +15,8 @@ from typing import TextIO, cast
 from ..validation import Document
 from .stops import Blocked, Stopped
 
-NO_BUST = "no chest part to carry it"
-CLOTH = {
+SAYS_NO_TOP = "no chest part to carry it"
+CLOTH_SETTINGS = {
     "bottomwear": {
         "chains": 3, "links": 3, "damping": 0.85, "alternate_damping": 0.75,
         "wind": [0, 0], "gravity": [1, 3], "translate": 0.1, "swing": {"scales": [1.1, 1, 1.1]},
@@ -28,7 +28,7 @@ CLOTH = {
     },
     "front hair": {"chains": 1, "links": 3, "wind": [0, 0], "gravity": [2, 12], "translate": 0.2},
 }  # fmt: skip
-SECTIONS = (
+PROPOSED_SECTIONS = (
     "bones", "meshes", "regions", "limbs", "motion", "constraints", "turn", "motion_seams",
     "proposed_rig_scale",
 )  # fmt: skip
@@ -42,7 +42,7 @@ def core(tool: Path) -> Path:
     return tool / "node_modules/@rig-c/core/cli.ts"
 
 
-def bun() -> str:
+def real_bun_exe() -> str:
     found = Path(os.environ.get("APPDATA", "")) / "npm/node_modules/bun/bin/bun.exe"
     return str(found) if found.exists() else shutil.which("bun") or "bun"
 
@@ -107,7 +107,7 @@ class Runner:
             print(f"轉骨架：拿掉 ComfyUI 的工作失敗：{err}", file=sys.stderr)
 
 
-def slight(said: str) -> bool:
+def gap_is_invisible(said: str) -> bool:
     bars = [line for line in said.splitlines() if re.search(r"^\[check\]\s+FAIL  ", line)]
     if not bars or not re.search(r"^build: stopped at check", said, re.M):
         return False
@@ -142,7 +142,7 @@ def tail(text: str, lines: int = 4) -> str:
     return " / ".join(errors[-2:] + rows[-lines:])[-600:]
 
 
-def fails(text: str) -> str:
+def failures(text: str) -> str:
     found = [line.strip() for line in text.splitlines() if "FAIL" in line]
     return " / ".join(found[:3])[-600:] or tail(text)
 
@@ -158,7 +158,7 @@ def plan_from(said: str) -> Document:
     return {"plan": data["plan"], "extend_below_crop": data["extend_below_crop"]}
 
 
-def lift(cfg: Document, said: str) -> bool:
+def raise_amplitudes(cfg: Document, said: str) -> bool:
     changed = False
     for bone, prop, least in re.findall(
         r'motion\.tracks bone "([^"]+)" prop "([^"]+)" amp at ([\d.]+) or more', said

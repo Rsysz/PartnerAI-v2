@@ -21,8 +21,8 @@ HERE = Path(__file__).parent
 POSE = HERE / "pose.json"
 POSE_PICTURE = HERE / "pose.png"
 
-SMALL = (832, 1216)
-FULL = (1664, 2432)
+DRAFT_SIZE = (832, 1216)
+PAINTING_SIZE = (1664, 2432)
 APOSE = (
     "full body, head to toe, front view, facing viewer, standing, legs apart, "
     "arms spread away from body, hands apart away from skirt, open hands, looking at viewer, "
@@ -39,7 +39,7 @@ NEGATIVE = (
     "bad hands, extra digits, fewer digits, extra legs, extra arms, extra person, text, "
     "watermark, signature, chibi, monochrome, sketch"
 )
-AGE_LOCK = "loli, child, teenage, young, flat chest, petite"
+AGE_LOCK_ON_EVERY_PICTURE = "loli, child, teenage, young, flat chest, petite"
 MINOR = re.compile(
     r"\b(loli\w*|shota\w*|child\w*|kids?|teen\w*|underage|minors?|toddler\w*|infant\w*"
     r"|school ?girl\w*|school ?uniform|young(er)? girl|little girl|aged down)\b"
@@ -54,7 +54,7 @@ ENLARGER = "4x-AnimeSharp.pth"
 DEPTHS = "depth_anything_3_mono_large.safetensors"
 NORMALS = "lotus-normal-d-v1-1.safetensors"
 NORMALS_VAE = "sd21-vae-lotus.safetensors"
-TILES = {"tile_size": 768, "overlap": 64, "temporal_size": 64, "temporal_overlap": 8}
+DECODE_IN_TILES = {"tile_size": 768, "overlap": 64, "temporal_size": 64, "temporal_overlap": 8}
 
 
 PORTRAIT = (
@@ -99,22 +99,26 @@ class Painter:
     def person(self, costume: str, seed: int) -> bytes:
         positive, negative = prompts(self._drawing, APOSE, dressed(costume))
         self._canvas.upload(POSE_PICTURE.read_bytes(), "partnerai_pose.png")
-        flow = workflow(self._drawing, positive, negative + NOT_APOSE, seed, SMALL)
+        flow = workflow(self._drawing, positive, negative + NOT_APOSE, seed, DRAFT_SIZE)
         _pose(flow, 0.8, 0.7)
-        _refine(flow, seed)
+        _second_round(flow, seed)
         return self._canvas.render(flow)
 
     def finish(self, draft: Image.Image, costume: str, seed: int) -> Image.Image:
         self._canvas.upload(png(draft), "partnerai_base.png")
         positive, negative = prompts(self._drawing, APOSE, dressed(costume))
-        flow = workflow(self._drawing, positive, negative + NOT_APOSE, seed, SMALL)
+        flow = workflow(self._drawing, positive, negative + NOT_APOSE, seed, DRAFT_SIZE)
         flow["base"] = _node("LoadImage", image="partnerai_base.png")
         flow["save"]["inputs"]["images"] = ["base", 0]
-        _enlarge(flow, FULL)
+        _enlarge(flow, PAINTING_SIZE)
         del flow["latent"], flow["image"]
-        flow["encode"] = _node("VAEEncodeTiled", pixels=_shown(flow), vae=["ckpt", 2], **TILES)
+        flow["encode"] = _node(
+            "VAEEncodeTiled", pixels=_shown(flow), vae=["ckpt", 2], **DECODE_IN_TILES
+        )
         flow["paint"]["inputs"].update(latent_image=["encode", 0], denoise=0.35)
-        flow["final"] = _node("VAEDecodeTiled", samples=["paint", 0], vae=["ckpt", 2], **TILES)
+        flow["final"] = _node(
+            "VAEDecodeTiled", samples=["paint", 0], vae=["ckpt", 2], **DECODE_IN_TILES
+        )
         flow["save"]["inputs"]["images"] = ["final", 0]
         return _image(self._canvas.render(flow))
 
@@ -146,7 +150,7 @@ class Painter:
         positive, negative = prompts(self._drawing, scene, costume)
         texts = positive, negative + NOT_ON_A_FACE
         face = keep_marks(self._portrait(crop, mask, texts, seed, denoise=0.6, steps=20), crop)
-        soft = 1.5 * crop.width / SMALL_HEAD
+        soft = 1.5 * crop.width / HEAD_SQUARE_IN_PAINTING
         base.paste(face, (left, top), mask.filter(ImageFilter.GaussianBlur(soft)))
         return png(base)
 
@@ -165,7 +169,7 @@ class Painter:
         if avoid:
             negative += f", {avoid}"
         made = self._portrait(crop, area, (positive, negative), seed, denoise=1.0, steps=26)
-        base.paste(blend(made, inside, crop), (left, top))
+        base.paste(blend_inside_mask(made, inside, crop), (left, top))
         return png(base)
 
     def depth(self, head: Image.Image) -> bytes:
@@ -274,7 +278,7 @@ class Painter:
         _pose(flow, *((0.7, 0.6) if part == "coat" else (0.8, 0.7)))
         _inpaint(flow, denoise=1.0 if sketch == painting else 0.9, steps=28)
         _enlarge(flow, base.size)
-        return png(blend(_image(self._canvas.render(flow)), mask, base))
+        return png(blend_inside_mask(_image(self._canvas.render(flow)), mask, base))
 
 
 HAND = (
@@ -304,7 +308,7 @@ def prompts(drawing: Drawing, scene: str, clothes: str) -> tuple[str, str]:
         "masterpiece, best quality, amazing quality",
         drawing.who, drawing.trigger, scene, body, clothes,
     )  # fmt: skip
-    return ", ".join(filter(None, parts)), f"{negative}, {AGE_LOCK}"
+    return ", ".join(filter(None, parts)), f"{negative}, {AGE_LOCK_ON_EVERY_PICTURE}"
 
 
 def _adult(words: str) -> None:
@@ -312,22 +316,22 @@ def _adult(words: str) -> None:
         raise ValueError("描述裡有未成年相關的字，不產生")
 
 
-def blend(new: Image.Image, mask: Mask, base: Image.Image) -> Image.Image:
+def blend_inside_mask(new: Image.Image, mask: Mask, base: Image.Image) -> Image.Image:
     edge = cv2.erode(mask.astype(np.uint8), np.ones((5, 5), np.uint8))
     weight = cv2.GaussianBlur(edge.astype(np.float32), (0, 0), 3)
     weight[~mask] = 0
     return Image.composite(new, base, Image.fromarray(np.rint(weight * 255).astype(np.uint8)))
 
 
-SMALL_HEAD = 471
+HEAD_SQUARE_IN_PAINTING = 471
 
 
 def keep_marks(face: Image.Image, base: Image.Image) -> Image.Image:
-    fine = max(1.0, base.width / SMALL_HEAD)
+    fine = max(1.0, base.width / HEAD_SQUARE_IN_PAINTING)
     old, new = (np.asarray(image.convert("RGB")) for image in (base, face))
-    extra = cv2.dilate(_moles(new, fine).astype(np.uint8), _disc(5 * fine))
+    extra = cv2.dilate(_find_moles(new, fine).astype(np.uint8), _disc(5 * fine))
     new = cv2.inpaint(new, extra, 3, cv2.INPAINT_TELEA)
-    area = _moles(old, fine)
+    area = _find_moles(old, fine)
     if area.any():
         skin = cv2.inpaint(
             old, cv2.dilate(area.astype(np.uint8), _disc(5 * fine)), 3, cv2.INPAINT_TELEA
@@ -338,7 +342,7 @@ def keep_marks(face: Image.Image, base: Image.Image) -> Image.Image:
     return Image.fromarray(new)
 
 
-def _moles(face: NDArray[np.uint8], fine: float) -> Mask:
+def _find_moles(face: NDArray[np.uint8], fine: float) -> Mask:
     grey = cv2.cvtColor(face, cv2.COLOR_RGB2GRAY)
     dark = (cv2.morphologyEx(grey, cv2.MORPH_BLACKHAT, _disc(11 * fine)) > 45).astype(np.uint8)
     count, label, stats, _ = cv2.connectedComponentsWithStats(dark)
@@ -419,7 +423,7 @@ def _pose(flow: Workflow, strength: float, end: float) -> None:
     flow["paint"]["inputs"].update(positive=["control", 0], negative=["control", 1])
 
 
-def _refine(flow: Workflow, seed: int) -> None:
+def _second_round(flow: Workflow, seed: int) -> None:
     flow["up"] = _node("ImageScaleBy", image=_shown(flow), upscale_method="lanczos", scale_by=1.25)
     flow["encode"] = _node("VAEEncode", pixels=["up", 0], vae=["ckpt", 2])
     first = flow["paint"]["inputs"]
@@ -428,7 +432,9 @@ def _refine(flow: Workflow, seed: int) -> None:
         **{**first, "positive": ["pos", 0], "negative": ["neg", 0], "latent_image": ["encode", 0],
            "seed": seed, "steps": 10, "denoise": 0.38},
     )  # fmt: skip
-    flow["final"] = _node("VAEDecodeTiled", samples=["touch", 0], vae=["ckpt", 2], **TILES)
+    flow["final"] = _node(
+        "VAEDecodeTiled", samples=["touch", 0], vae=["ckpt", 2], **DECODE_IN_TILES
+    )
     flow["save"]["inputs"]["images"] = ["final", 0]
 
 
@@ -463,11 +469,11 @@ def config(drawing: Drawing, costume: str, seed: int) -> Document:
                 "steps": 30, "cfg": 6.0, "sampler": "euler_ancestral", "scheduler": "normal",
             },
             "costume": dressed(costume),
-            "negative_extra": f"multiple views, {AGE_LOCK}",
+            "negative_extra": f"multiple views, {AGE_LOCK_ON_EVERY_PICTURE}",
             "pose": APOSE,
             "style": "anime illustration, detailed, soft shading, simple background",
             "negative_pose": NOT_APOSE.removeprefix(", "),
-            "latent": list(SMALL),
+            "latent": list(DRAFT_SIZE),
             "seed": seed,
             "control": {"skeleton": POSE.name, "strength": 0.8, "end_percent": 0.7},
         },

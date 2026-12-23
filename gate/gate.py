@@ -29,8 +29,8 @@ TEXT = {
     "awake": "電腦醒著，但 PartnerAI 沒開（可能還沒登入）",
     "asleep": "電腦睡著或關機了",
 }
-LONGEST = 180
-AGAIN = 20
+LONGEST_WAIT_S = 180
+SIGNAL_AGAIN_AFTER_S = 20
 
 Settings = dict[str, Any]
 
@@ -96,7 +96,7 @@ def state(settings: Settings) -> str:
     return "awake" if is_online(settings) else "asleep"
 
 
-def signal(mac: str) -> bytes:
+def wake_packet(mac: str) -> bytes:
     address = bytes.fromhex(mac.replace(":", "").replace("-", ""))
     if len(address) != 6:
         raise ValueError(f"網卡位址不對：{mac}")
@@ -104,7 +104,7 @@ def signal(mac: str) -> bytes:
 
 
 def send(settings: Settings) -> None:
-    packet = signal(settings["pc_mac"])
+    packet = wake_packet(settings["pc_mac"])
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as line:
         line.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
         for port in (9, 7):
@@ -113,9 +113,9 @@ def send(settings: Settings) -> None:
 
 def wake(settings: Settings, wait: float) -> str:
     now = state(settings)
-    end, sent = time.time() + max(0.0, min(wait, LONGEST)), 0.0
+    end, sent = time.time() + max(0.0, min(wait, LONGEST_WAIT_S)), 0.0
     while now != "ready":
-        if now == "asleep" and time.time() - sent > AGAIN:
+        if now == "asleep" and time.time() - sent > SIGNAL_AGAIN_AFTER_S:
             send(settings)
             sent = time.time()
         if time.time() >= end:
@@ -189,7 +189,7 @@ def main() -> None:
         note(f"在連接埠 {gate.server_port} 等 MUSE")
         gate.serve_forever()
     else:
-        print(TEXT[state(settings) if word == "state" else wake(settings, LONGEST)])
+        print(TEXT[state(settings) if word == "state" else wake(settings, LONGEST_WAIT_S)])
 
 
 if __name__ == "__main__":

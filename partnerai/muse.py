@@ -46,7 +46,7 @@ from .skills.companion import SayInputs
 from .skills.condition import StatusInputs
 from .skills.game import GameInputs
 from .skills.opening import OpenInputs
-from .skills.sound import ACTIONS, STEP, MediaInputs, VolumeInputs
+from .skills.sound import ACTIONS, VOLUME_STEP, MediaInputs, VolumeInputs
 
 log = logging.getLogger(__name__)
 
@@ -54,8 +54,8 @@ ABOUT = """\
 Every call reads what waits, does what it can and prints one JSON report for the agent:
 `python -m partnerai.muse --data FOLDER sync`"""
 PROFILE = Path(__file__).resolve().parent.parent / "character/profile.json"
-QUIET = 2.0
-ONCE = timedelta(hours=20)
+PC_IS_DONE_AFTER_S = 2.0
+MENTION_AGAIN_AFTER = timedelta(hours=20)
 
 
 def _address(value: str) -> str:
@@ -274,7 +274,7 @@ class Muse:
             busy = self.end.requests.open() and not self._questions()
             if exchange.arrivals != arrivals or busy or exchange.waiting():
                 arrivals, last = exchange.arrivals, time()
-            elif time() - last >= QUIET:
+            elif time() - last >= PC_IS_DONE_AFTER_S:
                 return
 
     def report(self) -> dict[str, Any]:
@@ -305,7 +305,7 @@ class Muse:
             for r in self.end.records.live("todo", "follow_up")
             if r.due
             and r.due.astimezone(self._zone).date() <= today
-            and not self.end.initiative.already(r.record_id, ONCE)
+            and not self.end.initiative.already(r.record_id, MENTION_AGAIN_AFTER)
         ]
 
 
@@ -391,7 +391,7 @@ async def carry_out(muse: Muse, args: argparse.Namespace) -> None:
             muse.end.requests.start("pc.open", OpenInputs(name=args.words, on=args.on))
         case "volume":
             if args.level in ("up", "down"):
-                volume = VolumeInputs(action=args.level, amount=STEP)
+                volume = VolumeInputs(action=args.level, amount=VOLUME_STEP)
             elif args.level in ("mute", "unmute"):
                 volume = VolumeInputs(action=args.level)
             else:

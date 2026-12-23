@@ -7,9 +7,9 @@ import cv2
 import numpy as np
 from numpy.typing import NDArray
 
-from .closeup import CHARTS
+from .closeup import DEPTH_SLOT
 from .eyes import Eye
-from .hair import DRIVE, Root, hang
+from .hair import ROOTS_GO_FARTHER_BY, Root, hang_hair
 from .head import Face
 from .mesh import Array, Mask, Mesh, Sheet, Weights, turning, xy
 from .shape import HAIR, SKIN, Frame, Shape
@@ -19,7 +19,7 @@ Profile = NDArray[np.float32]
 Part = tuple[str, str]
 Motion = Callable[[Array, Array, float], tuple[Array, Array]]
 
-ANGLES = {
+FULL_TRAVEL = {
     "head_x": (-24, 24),
     "head_y": (-14, 14),
     "body_x": (-20, 20),
@@ -28,24 +28,24 @@ ANGLES = {
     "gaze_y": (-0.03, 0.03),
     "lids": (0, 1),
 }
-AIM = 100
-KEYS = 8
-CELL = 16
-FACE = 12
-FINE = 45
-TINY = 3
-BENT = 2
-FAR = 8000
-SKULL = 0.8
-HEAD = (
+AIM_DISTANCE = 100
+KEYS_PER_TURN = 8
+HEAD_CELL = 16
+FACE_CELL = 12
+LONGEST_BODY_EDGE = 45
+EYE_CELL = 3
+DEPTH_BEND = 2
+CAMERA_DISTANCE = 8000
+SKULL_AHEAD_OF_NECK = 0.8
+HEAD_PARTS = (
     "hair_back", "ear", "face", "eyewhite", "mouth", "iris", "lash", "brow", "hair_front", "shine",
     "headwear", "earwear",
 )  # fmt: skip
-TORSO = ("neck", "topwear", "bottomwear", "upperarm")
-EYES = ("eyewhite", "iris", "lash")
-SKINS = ("mouth", "brow", "ear")
-LEAN = -1.45
-LOWERED = 0.25
+TORSO_PARTS = ("neck", "topwear", "bottomwear", "upperarm")
+EYE_PARTS = ("eyewhite", "iris", "lash")
+SKIN_PARTS = ("mouth", "brow", "ear")
+LEAN_AT_FULL_TURN = -1.45
+LIDS_FOLLOW_THE_LOOK_DOWN = 0.25
 
 
 class Body:
@@ -53,9 +53,9 @@ class Body:
         self, hip: Array, chest: Array, apexes: list[Array], radius: float, outline: Array
     ) -> None:
         self.hip, self.chest, self.apexes, self.radius = hip, chest, apexes, radius
-        self.rows, self.half = self.sides(outline)
+        self.rows, self.half = self.half_width(outline)
 
-    def sides(self, at: Array) -> tuple[int, Profile]:
+    def half_width(self, at: Array) -> tuple[int, Profile]:
         low, high = int(at[:, 1].min()), int(at[:, 1].max()) + 1
         half = np.zeros(high - low, np.float32)
         np.maximum.at(
@@ -99,7 +99,7 @@ class Body:
         up = soft / a * np.sin(angle) + (s - k) * math.cos(a)
         out = soft / a * (1 - np.cos(angle)) + (s - k) * math.sin(a)
         up, out = up - z * np.sin(angle), out + z * (np.cos(angle) - 1)
-        grow = FAR / (FAR - out)
+        grow = CAMERA_DISTANCE / (CAMERA_DISTANCE - out)
         move = np.zeros_like(at)
         move[:, 0] = (at[:, 0] - self.hip[0]) * (grow - 1)
         move[:, 1] = up * grow - s
@@ -107,8 +107,8 @@ class Body:
 
 
 def _angles(name: str) -> list[tuple[float, float]]:
-    low, high = ANGLES[name]
-    half = KEYS // 2
+    low, high = FULL_TRAVEL[name]
+    half = KEYS_PER_TURN // 2
     return [
         (round(0.5 + 0.5 * k / half, 4), (high if k > 0 else -low) * k / half)
         for k in range(-half, half + 1)
@@ -136,7 +136,7 @@ def _meshes(
     meshes: dict[Part, Mesh] = {}
     sheets: dict[Part, Sheet] = {}
     for slot, some in skin.items():
-        head, torso = _family(slot, HEAD), _family(slot, TORSO)
+        head, torso = _family(slot, HEAD_PARTS), _family(slot, TORSO_PARTS)
         if not head and not torso:
             continue
         for name, item in some.items():
@@ -145,30 +145,38 @@ def _meshes(
     return meshes, sheets
 
 
-def _divide(
+def _refine_meshes(
     meshes: dict[Part, Mesh], face: Face, shape: Shape, eyes: dict[Part, Eye]
 ) -> dict[Part, Array]:
     creases = {}
     for (slot, name), mesh in meshes.items():
-        head, eye = _family(slot, HEAD), eyes.get((slot, name))
+        head, eye = _family(slot, HEAD_PARTS), eyes.get((slot, name))
         if mesh.item.get("type", "region") != "region":
-            mesh.split(CELL if head else FINE)
+            mesh.bisect_long_edges(HEAD_CELL if head else LONGEST_BODY_EDGE)
         elif head == "face":
-            mesh.follow(face, FACE)
+            mesh.follow_face(face, FACE_CELL)
         elif head in ("hair_front", "hair_back"):
-            mesh.drape(face, FACE)
+            mesh.follow_hair(face, FACE_CELL)
         elif head == "lash" and eye:
-            creases[slot, name] = eye.lay(mesh)
+            creases[slot, name] = eye.lay_lash_mesh(mesh)
         else:
-            mesh.grid(TINY if head in EYES else FACE if head in SKINS else CELL if head else FINE)
+            mesh.grid(
+                EYE_CELL
+                if head in EYE_PARTS
+                else FACE_CELL
+                if head in SKIN_PARTS
+                else HEAD_CELL
+                if head
+                else LONGEST_BODY_EDGE
+            )
         if head in ("face", "hair_front"):
-            mesh.split(math.inf, partial(_bent, shape, head))
+            mesh.bisect_long_edges(math.inf, partial(_depth_bends, shape, head))
     return creases
 
 
-def _bent(shape: Shape, family: str, a: Array, b: Array) -> NDArray[np.bool_]:
+def _depth_bends(shape: Shape, family: str, a: Array, b: Array) -> NDArray[np.bool_]:
     ends, middle = (shape.depth(family, *shape.frame.seat(at)) for at in (np.r_[a, b], (a + b) / 2))
-    return np.asarray(np.abs(ends.reshape(2, -1).mean(0) - middle) > BENT)
+    return np.asarray(np.abs(ends.reshape(2, -1).mean(0) - middle) > DEPTH_BEND)
 
 
 def has_face(skeleton: Document) -> bool:
@@ -177,7 +185,7 @@ def has_face(skeleton: Document) -> bool:
     return {"head", "chest", "hip", "eye_r", "eye_l"} <= names and {"face", "topwear"} <= slots
 
 
-def relief(
+def add_depth(
     skeleton: Document,
     art: dict[str, Mask],
     bust: Document | None = None,
@@ -193,49 +201,51 @@ def relief(
     def base(slot: str) -> Part:
         return slot, slots[slot]["attachment"]
 
-    drawn = [sheets[base(slot)].points() for slot in ("hair_front", "hair_back") if slot in slots]
+    drawn = [
+        sheets[base(slot)].opaque_points() for slot in ("hair_front", "hair_back") if slot in slots
+    ]
     face = Face(
         [np.array(xy(places[index[f"eye_{side}"]])) for side in "rl"],
-        sheets[base("face")].points(),
+        sheets[base("face")].opaque_points(),
         np.concatenate(drawn) if drawn else None,
     )
-    shape = Shape.guess(face)
+    shape = Shape.without_measurement(face)
     if charts:
-        square = Mesh(skin[CHARTS][SKIN], index[slots[CHARTS]["bone"]], places)
-        shape = Shape.read(face, charts[SKIN], charts[HAIR], Frame.around(square.at))
-    eyes = _eyes(shape.frame, sheets)
-    creases = _divide(meshes, face, shape, eyes)
-    hair = hang(skeleton, meshes, places, face)
+        square = Mesh(skin[DEPTH_SLOT][SKIN], index[slots[DEPTH_SLOT]["bone"]], places)
+        shape = Shape.measured(face, charts[SKIN], charts[HAIR], Frame.around(square.at))
+    eyes = _eye_of_each_picture(shape.frame, sheets)
+    creases = _refine_meshes(meshes, face, shape, eyes)
+    hair = hang_hair(skeleton, meshes, places, face)
     outline = np.concatenate(
-        [sheets[base(slot)].points() for slot in ("topwear", "bottomwear") if slot in slots]
+        [sheets[base(slot)].opaque_points() for slot in ("topwear", "bottomwear") if slot in slots]
     )
     hip, chest = (np.array(xy(places[index[name]])) for name in ("hip", "chest"))
     apexes = [np.array(xy(places[index[name]])) for name in ("boob_r", "boob_l") if name in index]
     body = Body(hip, chest, apexes, (bust or {}).get("radius", 0) or 1, outline)
 
-    _ears_back(skeleton["slots"])
-    joints = Joints(skeleton["bones"], places, {"head": SKULL * face.wide})
+    _ears_behind_face(skeleton["slots"])
+    joints = Joints(skeleton["bones"], places, {"head": SKULL_AHEAD_OF_NECK * face.wide})
     order = list(slots)
     clips: dict[str, Document] = {
-        name: {"bones": {}, "attachments": {"default": {}}} for name in ANGLES
+        name: {"bones": {}, "attachments": {"default": {}}} for name in FULL_TRAVEL
     }
 
     def carried(root: Root, clip: str, angle: float) -> Array:
         x, y = shape.frame.seat(root.at[None])
-        more = DRIVE * math.sin(math.radians(angle)) if clip == "head_x" else 0
-        way: Array = shape.move(root.slot, x, y, *_way(clip, angle))[0]
+        more = ROOTS_GO_FARTHER_BY * math.sin(math.radians(angle)) if clip == "head_x" else 0
+        way: Array = shape.move(root.slot, x, y, *_yaw_and_pitch(clip, angle))[0]
         return way + more * face.wide * face.axis
 
     def turned(
         clip: str, family: str, seat: tuple[Array, Array], held: dict[str, Array], angle: float
     ) -> Array:
-        way = shape.move(family, *seat, *_way(clip, angle))
+        way = shape.move(family, *seat, *_yaw_and_pitch(clip, angle))
         for root, share in held.items():
             way = way - share[:, None] * carried(hair.roots[root], clip, angle)
         return way
 
     for (slot, name), mesh in meshes.items():
-        family = _family(slot, HEAD) or ("neck" if slot == "neck" else None)
+        family = _family(slot, HEAD_PARTS) or ("neck" if slot == "neck" else None)
         moves: dict[str, Callable[[float], Array]] = {}
         if family:
             x, y = shape.frame.seat(mesh.at)
@@ -246,42 +256,53 @@ def relief(
             for clip in ("head_x", "head_y"):
                 moves[clip] = partial(turned, clip, family, (x, y), held)
         if family is None or family == "neck":
-            sides = body.sides(sheets[slot, name].points())
+            sides = body.half_width(sheets[slot, name].opaque_points())
             lift = 8.0 * (order.index(slot) > order.index("topwear"))
             z = body.depth(mesh.at, *sides, lift=lift)
             much: float | Array = 1
             if _family(slot, ("upperarm",)):
-                z, much = np.zeros(len(z)), _cap(mesh.at, np.array(xy(places[mesh.bone])))
-            share = joints.held(mesh.weights)
+                z, much = (
+                    np.zeros(len(z)),
+                    _shoulder_blend(mesh.at, np.array(xy(places[mesh.bone]))),
+                )
+            share = joints.weights_of(mesh.weights)
             for clip, way in (("body_x", body.twist), ("body_y", body.bend)):
-                moves[clip] = partial(_rest, way, mesh.at, z, joints, share, much)
+                moves[clip] = partial(_without_bone_motion, way, mesh.at, z, joints, share, much)
             z = z + 0.6 * mesh.at[:, 1]
-        mesh.near(z)
+        mesh.draw_near_last(z)
         skin[slot][name] = mesh.json()
         closing = _closing(eyes.get((slot, name)), mesh.at, creases.get((slot, name)))
         for clip, move in moves.items():
-            _key(clips[clip], mesh, slot, name, [(time, move(at)) for time, at in _angles(clip)])
+            _deform_track(
+                clips[clip], mesh, slot, name, [(time, move(at)) for time, at in _angles(clip)]
+            )
         if closing:
-            steps = [(k / KEYS, closing(k / KEYS)) for k in range(KEYS + 1)]
-            _key(clips["lids"], mesh, slot, name, steps)
+            steps = [
+                (k / KEYS_PER_TURN, closing(k / KEYS_PER_TURN)) for k in range(KEYS_PER_TURN + 1)
+            ]
+            _deform_track(clips["lids"], mesh, slot, name, steps)
         if family == "iris":
             for clip, along in (("gaze_x", face.axis), ("gaze_y", face.down)):
                 steps = [
                     (time, np.tile(along * far * face.wide, (len(z), 1)))
                     for time, far in _angles(clip)
                 ]
-                _key(clips[clip], mesh, slot, name, steps)
+                _deform_track(clips[clip], mesh, slot, name, steps)
 
     clips["body_x"]["bones"] = joints.keys("body_x", body.twist)
     clips["body_y"]["bones"] = joints.keys("body_y", body.bend)
     lean = [
-        {"time": time, "value": round(LEAN * angle / ANGLES["head_x"][1], 3)}
+        {"time": time, "value": round(LEAN_AT_FULL_TURN * angle / FULL_TRAVEL["head_x"][1], 3)}
         for time, angle in _angles("head_x")
     ]
     clips["head_x"]["bones"]["head"] = {"rotate": lean}
     if clips["lids"]["attachments"]["default"]:
-        clips["head_y"]["bones"][_aim("lids")[0]] = {
-            "translatey": [{}, {"time": 0.5}, {"time": 1, "value": -AIM * LOWERED}]
+        clips["head_y"]["bones"][_control_of("lids")[0]] = {
+            "translatey": [
+                {},
+                {"time": 0.5},
+                {"time": 1, "value": -AIM_DISTANCE * LIDS_FOLLOW_THE_LOOK_DOWN},
+            ]
         }
     for bone, root in hair.roots.items():
         for clip in ("head_x", "head_y"):
@@ -295,10 +316,10 @@ def relief(
                     for time, (x, y) in ways
                 ]
             }
-    _controls(skeleton, names[0], clips)
+    _add_sliders(skeleton, names[0], clips)
 
 
-def _way(clip: str, angle: float) -> tuple[float, float]:
+def _yaw_and_pitch(clip: str, angle: float) -> tuple[float, float]:
     return (angle, 0.0) if clip == "head_x" else (0.0, -angle)
 
 
@@ -306,11 +327,11 @@ def _closing(eye: Eye | None, at: Array, crease: Array | None) -> Callable[[floa
     if eye is None:
         return None
     if crease is None:
-        return partial(eye.ball, at)
-    return partial(eye.lashes, at, crease)
+        return partial(eye.close_eyeball, at)
+    return partial(eye.close_lashes, at, crease)
 
 
-def _ears_back(slots: list[Document]) -> None:
+def _ears_behind_face(slots: list[Document]) -> None:
     names = [slot["name"] for slot in slots]
     face = names.index("face")
     late = [s for s in slots[face:] if s["name"] in ("ear_r", "ear_l")]
@@ -320,7 +341,7 @@ def _ears_back(slots: list[Document]) -> None:
     slots[:] = [*rest[:face], *late, *rest[face:]]
 
 
-def _controls(skeleton: Document, root: str, clips: dict[str, Document]) -> None:
+def _add_sliders(skeleton: Document, root: str, clips: dict[str, Document]) -> None:
     clips = {
         name: clip
         for name, clip in clips.items()
@@ -328,7 +349,8 @@ def _controls(skeleton: Document, root: str, clips: dict[str, Document]) -> None
     }
     skeleton.setdefault("animations", {}).update(clips)
     skeleton["bones"] += [
-        {"name": name, "parent": root} for name in dict.fromkeys(_aim(clip)[0] for clip in clips)
+        {"name": name, "parent": root}
+        for name in dict.fromkeys(_control_of(clip)[0] for clip in clips)
     ]
     skeleton["constraints"] = [
         {
@@ -340,25 +362,25 @@ def _controls(skeleton: Document, root: str, clips: dict[str, Document]) -> None
             "property": axis,
             "local": True,
             "to": middle,
-            "scale": scale / AIM,
+            "scale": scale / AIM_DISTANCE,
         }
         for clip in clips
-        for bone, axis, middle, scale in [_aim(clip)]
+        for bone, axis, middle, scale in [_control_of(clip)]
     ] + skeleton.get("constraints", [])
 
 
-def _aim(clip: str) -> tuple[str, str, float, float]:
+def _control_of(clip: str) -> tuple[str, str, float, float]:
     if clip == "lids":
         return "lids_aim", "y", 0, -1
     return f"{clip[:-2]}_aim", clip[-1], 0.5, 0.5 if clip[-1] == "x" else -0.5
 
 
-def _key(
+def _deform_track(
     clip: Document, mesh: Mesh, slot: str, name: str, moves: list[tuple[float, Array]]
 ) -> None:
     keys = []
     for time, move in moves:
-        flat = np.round(mesh.deform(move), 2).ravel()
+        flat = np.round(mesh.local_offsets(move), 2).ravel()
         keys.append(
             {"time": time}
             | ({"vertices": [float(n) for n in flat]} if np.abs(flat).max() > 0.02 else {})
@@ -367,10 +389,10 @@ def _key(
         clip["attachments"]["default"].setdefault(slot, {})[name] = {"deform": keys}
 
 
-def _eyes(frame: Frame, sheets: dict[Part, Sheet]) -> dict[Part, Eye]:
+def _eye_of_each_picture(frame: Frame, sheets: dict[Part, Sheet]) -> dict[Part, Eye]:
     found = {}
     for (slot, name), white in sheets.items():
-        if _family(slot, HEAD) != "eyewhite" or white.solid.sum() < 60:
+        if _family(slot, HEAD_PARTS) != "eyewhite" or white.solid.sum() < 60:
             continue
         side, mood = slot[-1], name.split("eyewhite")[0]
         lash = sheets.get((f"lash_{side}", f"{mood}lash_{side}")) or sheets.get(
@@ -381,12 +403,12 @@ def _eyes(frame: Frame, sheets: dict[Part, Sheet]) -> dict[Part, Eye]:
     return {
         (slot, name): eye
         for slot, name in sheets
-        if (family := _family(slot, HEAD)) in EYES
+        if (family := _family(slot, HEAD_PARTS)) in EYE_PARTS
         and (eye := found.get((slot[-1], name.split(family)[0])) or found.get((slot[-1], "")))
     }
 
 
-def _rest(
+def _without_bone_motion(
     way: Motion,
     at: Array,
     z: Array,
@@ -398,7 +420,7 @@ def _rest(
     return (way(at, z, angle)[0] - held @ way(joints.at, joints.deep, angle)[0]) * much
 
 
-def _cap(at: Array, joint: Array) -> Array:
+def _shoulder_blend(at: Array, joint: Array) -> Array:
     x: Array = np.clip((at[:, 1] - joint[1]) / max(0.8 * (at[:, 1].max() - joint[1]), 1), 0, 1)
     return (x * x * (3 - 2 * x))[:, None]
 
@@ -424,7 +446,7 @@ class Joints:
             [turning(places[i].degrees) for i in parents],
         )
 
-    def held(self, weights: list[Weights]) -> Array:
+    def weights_of(self, weights: list[Weights]) -> Array:
         out = np.zeros((len(weights), len(self.names)))
         for i, some in enumerate(weights):
             for bone, w in some.items():
@@ -458,7 +480,7 @@ class Joints:
         return {name: some for name, some in moved.items() if some}
 
 
-def height(skeleton: Document) -> float:
+def standing_height(skeleton: Document) -> float:
     index = {bone["name"]: i for i, bone in enumerate(skeleton["bones"])}
     skin = next(some for some in skeleton["skins"] if some["name"] == "default")["attachments"]
     places = _place(skeleton["bones"])

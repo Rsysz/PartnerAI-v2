@@ -100,19 +100,19 @@ def _remind(text: str, now: datetime) -> Remind | Note | None:
     due = words.moment(text, now)
     if due is None:
         return None
-    clauses = [words.without(clause) for clause in re.split(r"[，。！？,!?；;\n]", text)]
+    clauses = [words.without_times(clause) for clause in re.split(r"[，。！？,!?；;\n]", text)]
     asked = next((m for clause in clauses if (m := REMIND.match(clause))), None)
     if asked is None and not (TIMER.search(text) and SET.search(text) and "響" not in text):
         return None
     rest = [clause for clause in clauses if clause and not (asked and clause == asked.string)]
-    what = _task(asked["what"]) if asked else ""
-    what = what or next((t for clause in rest if (t := _task(clause))), "")
-    if words.day_in(text, now.date()) in (None, now.date()):
+    what = _without_the_request(asked["what"]) if asked else ""
+    what = what or next((t for clause in rest if (t := _without_the_request(clause))), "")
+    if words.only_day_in(text, now.date()) in (None, now.date()):
         return Remind(due, what or "時間到了")
     return Note("todo", what, due) if what else None
 
 
-def _task(clause: str) -> str:
+def _without_the_request(clause: str) -> str:
     clause = re.sub(r"幫我|[設訂定開]?(?:一?個)?的?(?:計時器?|鬧鐘|倒數|定時)", "", clause)
     clause = re.sub(
         r"^(?:我|把|等等|等一?下|待會|要|得|該|會(?!議)|去(?=\S{2}))+", "", clause.strip()
@@ -125,31 +125,34 @@ def _note(text: str, now: datetime) -> Note | None:
         return Note("fact", fact["what"].rstrip("。！!"))
     noted = NOTE.search(text)
     dated = re.match(rf"^{_LEAD}", text)
-    reminded = bool(dated and "記得" in dated[0] and words.day_in(text, now.date()))
+    reminded = bool(dated and "記得" in dated[0] and words.only_day_in(text, now.date()))
     if not noted and (not reminded or ASKING.search(text)):
         return None
     clauses = re.split(r"[，。！？,!?；;\n]", NOTE.sub("，", text))
-    whats = [_task(re.sub(rf"^{_LEAD}", "", words.without(clause))) for clause in clauses]
+    whats = [
+        _without_the_request(re.sub(rf"^{_LEAD}", "", words.without_times(clause)))
+        for clause in clauses
+    ]
     what = "，".join(w for w in whats if w)
     return Note("todo", what, words.moment(text, now)) if what else None
 
 
 def _change(text: str, now: datetime) -> Close | Move | None:
     if MOVED.search(text) and (due := words.moment(text, now)):
-        return Move(words.without(MOVED.sub("", text)), due)
+        return Move(words.without_times(MOVED.sub("", text)), due)
     if DONE.search(text) and not ASKING.search(text):
         return Close(text)
     return None
 
 
 def match(texts: dict[str, str], said: str) -> str | None:
-    scores = {key: _shared(text, said) for key, text in texts.items()}
+    scores = {key: _longest_common_piece(text, said) for key, text in texts.items()}
     best = max(scores.values(), default=0)
     found = [key for key, score in scores.items() if score == best]
     return found[0] if best >= 2 and len(found) == 1 else None
 
 
-def _shared(a: str, b: str) -> int:
+def _longest_common_piece(a: str, b: str) -> int:
     return max(
         (
             j - i

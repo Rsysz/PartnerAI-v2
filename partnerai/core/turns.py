@@ -23,16 +23,16 @@ from .contracts import (
 )
 from .models import Priority, Unavailable
 from .policy import Proposal
-from .recall import PAST, Memory, Recall
+from .recall import SPEAKS_OF_THE_PAST, Memory, Recall
 from .records import Record
 from .speech import Playback, Scene, Sound, Speech, Voice
 from .touch import Quip
 
 log = logging.getLogger(__name__)
 
-REMEMBER = 24
-STEP = 8
-MOOD_OF = 8
+REMEMBERED_MESSAGES = 24
+FORGET_AT_ONCE = 8
+MOOD_OF_LAST_LINES = 8
 CLOTHES = re.compile(r"穿|脫|換上|換裝|衣服|換衣|外套|裙子|聖誕裝|配件|飾品|鹿角|耳環|戴上|拿掉")
 
 
@@ -93,7 +93,7 @@ class Speaker(Protocol):
 
 
 def mood(said: Sequence[Said]) -> Emotion | None:
-    felt = [s.emotion for s in said if s.role == "assistant" and s.emotion][-MOOD_OF:]
+    felt = [s.emotion for s in said if s.role == "assistant" and s.emotion][-MOOD_OF_LAST_LINES:]
     lasting = [e for e in felt if e not in ("calm", "surprised")]
     best = max(set(lasting), key=lasting.count, default=None)
     return best if best and lasting.count(best) >= max(2, 0.4 * len(felt)) else None
@@ -300,7 +300,7 @@ class Turns:
         return Clothes({name: name in rig.worn for name in rig.outfits}, change)
 
     async def _remember(self, text: str, known: int) -> Sequence[Memory] | None:
-        if not PAST.search(text):
+        if not SPEAKS_OF_THE_PAST.search(text):
             return None
         found = self._recall.find(text, known=known, least=2)
         if not found:
@@ -421,5 +421,5 @@ class Turns:
         )
 
     def _recent(self) -> list[Said]:
-        extra = self._history.count() % STEP
-        return self._history.recent(REMEMBER - STEP + extra)
+        extra = self._history.count() % FORGET_AT_ONCE
+        return self._history.recent(REMEMBERED_MESSAGES - FORGET_AT_ONCE + extra)

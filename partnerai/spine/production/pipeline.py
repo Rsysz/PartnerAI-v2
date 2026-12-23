@@ -5,7 +5,7 @@ from contextlib import nullcontext
 from pathlib import Path
 
 from . import rigging, splitting
-from .jobs import CANDIDATES, TRIES, Job, Queue, load
+from .jobs import NEW_SEEDS_FOR_A_PERSON, PAINTINGS_TO_CHOOSE_FROM, Job, Queue, load
 from .stops import Blocked, Stopped
 from .work import Work
 
@@ -25,8 +25,8 @@ STEPS: dict[str, Callable[[Work], None]] = {
     "pack": rigging.pack,
     "wear": splitting.put_on,
 }
-PAINTS = ("paint", "finish", "full", "head", "measure", "faces")
-WORDS = {
+NEED_THE_GRAPHICS_CARD = ("paint", "finish", "full", "head", "measure", "faces")
+STEP_NAMES = {
     "paint": "畫圖",
     "finish": "細修和畫頭",
     "full": "拆全身",
@@ -42,7 +42,7 @@ WORDS = {
     "pack": "排貼圖",
     "wear": "交給她穿",
 }
-SETTINGS = ("CONFIG_", "ASSEMBLE_ALT_")
+WRONG_SETTINGS = ("CONFIG_", "ASSEMBLE_ALT_")
 
 
 def run(
@@ -52,7 +52,9 @@ def run(
     if batch:
         for where in queue.jobs():
             job = load(where)
-            if job.batch == batch and (job.done or job.choose or job.tries >= TRIES):
+            if job.batch == batch and (
+                job.done or job.choose or job.tries >= NEW_SEEDS_FOR_A_PERSON
+            ):
                 made[where] = job
     while waiting := [w for w in queue.waiting() if load(w) != made.get(w)]:
         where = waiting[0]
@@ -73,7 +75,7 @@ def _result(name: str, job: Job) -> dict[str, str]:
         return {"name": name, "state": "choose"}
     again = (
         "先執行 npm run character -- retry，再叫我繼續做"
-        if job.tries >= TRIES
+        if job.tries >= NEW_SEEDS_FOR_A_PERSON
         else "處理好再叫我繼續做"
     )
     return {"name": name, "state": "stuck", "problem": f"{job.error[:250]}。{again}"}
@@ -86,10 +88,10 @@ def make(work: Work, review: Callable[[Path], str] | None = None) -> bool:
             return False
         step = job.step
         number = job.steps.index(step) + 1
-        work.place = f"{where.name}：{WORDS[step]}（{number}/{len(job.steps)}）"
-        paints = step in PAINTS and (step != "faces" or bool(job.drawing.faces))
+        work.place = f"{where.name}：{STEP_NAMES[step]}（{number}/{len(job.steps)}）"
+        paints = step in NEED_THE_GRAPHICS_CARD and (step != "faces" or bool(job.drawing.faces))
         try:
-            with work.tools.studio.open(work.waits) if paints else nullcontext():
+            with work.tools.studio.open(work.wait_for_the_card) if paints else nullcontext():
                 if work.stop() or work.changed():
                     return False
                 work.tell(work.place)
@@ -112,11 +114,15 @@ def make(work: Work, review: Callable[[Path], str] | None = None) -> bool:
             print(f"{where.name}：{problem}", file=sys.stderr)
             job.error, job.failed = problem, step
             stays = job.garment or isinstance(err, Blocked | OSError)
-            if stays or any(word in problem for word in SETTINGS):
+            if stays or any(word in problem for word in WRONG_SETTINGS):
                 work.save()
                 return False
-            job.tries, job.seed, job.step = job.tries + 1, job.seed + CANDIDATES, job.steps[0]
-            if not work.save() or job.tries >= TRIES:
+            job.tries, job.seed, job.step = (
+                job.tries + 1,
+                job.seed + PAINTINGS_TO_CHOOSE_FROM,
+                job.steps[0],
+            )
+            if not work.save() or job.tries >= NEW_SEEDS_FOR_A_PERSON:
                 return False
             continue
         print(f"{where.name}：{step} 好了，{time.monotonic() - began:.0f} 秒", flush=True)

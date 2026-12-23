@@ -24,13 +24,13 @@ NOW = datetime(2026, 12, 18, 15, 20, tzinfo=TAIPEI)
     ],
 )
 def test_soon(said, want):
-    got = words.soon(said, NOW)
+    got = words.within_a_day(said, NOW)
     assert got and f"{got:%H:%M}" == want and NOW < got <= NOW + timedelta(days=1)
 
 
 @pytest.mark.parametrize("said", ["明天八點叫我", "等一下叫我", "叫我阿傑", "下週三提醒我"])
 def test_not_a_timer(said):
-    assert words.soon(said, NOW) is None
+    assert words.within_a_day(said, NOW) is None
 
 
 @pytest.mark.parametrize(
@@ -50,7 +50,7 @@ def test_not_a_timer(said):
     ],
 )
 def test_day_in(said, want):
-    assert words.day_in(said, NOW.date()) == want
+    assert words.only_day_in(said, NOW.date()) == want
 
 
 @pytest.mark.parametrize(

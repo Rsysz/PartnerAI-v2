@@ -7,23 +7,23 @@ from typing import Any, Literal
 Clip = dict[str, Any]
 Shape = Literal["raise", "hold", "pulse", "swing"]
 
-FRAMES = 24
-FURTHEST = {
+FRAMES_PER_S = 24
+FURTHEST_DEGREES = {
     "sleeve_r0": 6, "sleeve_l0": 6, "sleeve_r1": 130, "sleeve_l1": 130,
     "head": 14, "chest": 12, "hip": 10, "bun": 16,
 }  # fmt: skip
-FASTEST, HARDEST, WIDEST = 560, 9000, 140
+FASTEST_DEGREES_PER_S, HARDEST_CHANGE_PER_S, WIDEST_JOINT_DEGREES = 560, 9000, 140
 JOINED = (
     ("sleeve_r0", "sleeve_r1"),
     ("sleeve_l0", "sleeve_l1"),
     ("chest", "head"),
     ("head", "bun"),
 )
-LATE = {
+FOLLOWS_LATER_BY = {
     "hip": 0.0, "chest": 0.05, "head": 0.09, "bun": 0.15,
     "sleeve_r0": 0.02, "sleeve_l0": 0.02, "sleeve_r1": 0.06, "sleeve_l1": 0.06,
 }  # fmt: skip
-EDGE = {"raise": 0.22, "hold": 0.32, "swing": 0.15}
+RISE_SHARE = {"raise": 0.22, "hold": 0.32, "swing": 0.15}
 
 
 @dataclass(frozen=True)
@@ -84,12 +84,12 @@ GESTURES: dict[str, tuple[float, tuple[Part, ...]]] = {
 
 def generate(name: str, bones: Collection[str], scale: float = 1.0) -> Clip:
     seconds, parts = GESTURES[name]
-    count = int(seconds * FRAMES)
+    count = int(seconds * FRAMES_PER_S)
     curves: dict[str, list[float]] = {}
     for part in parts:
         if part.bone not in bones:
             continue
-        late = LATE.get(part.bone, 0.05)
+        late = FOLLOWS_LATER_BY.get(part.bone, 0.05)
         curve = curves.setdefault(part.bone, [0.0] * (count + 1))
         for i in range(count + 1):
             at = max(0.0, min(1.0, (i / count - late) / (1 - late)))
@@ -98,7 +98,7 @@ def generate(name: str, bones: Collection[str], scale: float = 1.0) -> Clip:
             )
     if not curves:
         raise ValueError(f"{name}：骨架沒有這個動作需要的骨頭")
-    times = [round(i / FRAMES, 4) for i in range(count + 1)]
+    times = [round(i / FRAMES_PER_S, 4) for i in range(count + 1)]
     return {
         "bones": {
             bone: {"rotate": [{"time": t, "value": v} for t, v in zip(times, curve, strict=True)]}
@@ -107,35 +107,35 @@ def generate(name: str, bones: Collection[str], scale: float = 1.0) -> Clip:
     }
 
 
-def fit(name: str, bones: Collection[str], tries: int = 12) -> tuple[Clip, float]:
+def largest_within_limits(name: str, bones: Collection[str], tries: int = 12) -> tuple[Clip, float]:
     scale, problems = 1.0, [""]
     for _ in range(tries):
         clip = generate(name, bones, scale)
-        problems = check(clip)
+        problems = looks_broken(clip)
         if not problems:
             return clip, scale
         scale *= 0.85
     raise ValueError(f"{name}：{'、'.join(problems)}")
 
 
-def check(clip: Clip) -> list[str]:
+def looks_broken(clip: Clip) -> list[str]:
     curves = {
         bone: [k["value"] for k in tracks["rotate"]] for bone, tracks in clip["bones"].items()
     }
     problems = []
     for bone, curve in curves.items():
-        if (peak := max(map(abs, curve))) > FURTHEST.get(bone, math.inf):
-            problems.append(f"{bone} 轉了 {peak:.0f}°，上限是 {FURTHEST[bone]}°")
-        speed = [abs(b - a) * FRAMES for a, b in pairwise(curve)]
-        jerk = [abs(b - a) * FRAMES for a, b in pairwise(speed)]
-        if max(speed, default=0) > FASTEST:
+        if (peak := max(map(abs, curve))) > FURTHEST_DEGREES.get(bone, math.inf):
+            problems.append(f"{bone} 轉了 {peak:.0f}°，上限是 {FURTHEST_DEGREES[bone]}°")
+        speed = [abs(b - a) * FRAMES_PER_S for a, b in pairwise(curve)]
+        jerk = [abs(b - a) * FRAMES_PER_S for a, b in pairwise(speed)]
+        if max(speed, default=0) > FASTEST_DEGREES_PER_S:
             problems.append(f"{bone} 太快（每秒 {max(speed):.0f}°）")
-        if max(jerk, default=0) > HARDEST:
+        if max(jerk, default=0) > HARDEST_CHANGE_PER_S:
             problems.append(f"{bone} 會抖（{max(jerk):.0f}°/s²）")
     for a, b in JOINED:
         if a in curves and b in curves:
             apart = max(abs(x - y) for x, y in zip(curves[a], curves[b], strict=True))
-            if apart > WIDEST:
+            if apart > WIDEST_JOINT_DEGREES:
                 problems.append(f"{a} 和 {b} 差了 {apart:.0f}°")
     return problems
 
@@ -144,7 +144,7 @@ def _level(at: float, part: Part, seconds: float) -> float:
     if part.shape == "pulse":
         value = math.sin(math.pi * at) ** 2
     else:
-        edge = EDGE[part.shape]
+        edge = RISE_SHARE[part.shape]
         value = _smooth(at / edge) * (1 - _smooth((at - (1 - edge)) / edge))
         if part.shape == "swing":
             value *= math.sin(2 * math.pi * part.hertz * seconds * at)

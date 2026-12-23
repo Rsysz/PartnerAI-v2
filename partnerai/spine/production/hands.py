@@ -23,7 +23,7 @@ class Shape(NamedTuple):
 
     @property
     def strength(self) -> float:
-        return GUIDED if self.guide else 1.0
+        return REPAINTED_OVER_A_GUIDE if self.guide else 1.0
 
 
 SHAPES = {
@@ -41,11 +41,11 @@ SHAPES = {
                   "slender fingers", lean=170, pose="arm hanging down", avoid="palm",
                   guide="back.png"),
 }  # fmt: skip
-GUIDED = 0.55
-CLOSE = 1024
-AROUND = 1.43
-AHEAD = 0.32
-WHITE = 250
+REPAINTED_OVER_A_GUIDE = 0.55
+PICTURE_PIXELS = 1024
+PICTURE_IN_FOREARMS = 1.43
+MIDDLE_PAST_THE_WRIST = 0.32
+BACKGROUND_FROM = 250
 Field = NDArray[np.float64]
 Mask = NDArray[np.uint8]
 
@@ -58,30 +58,36 @@ class View(NamedTuple):
 
     @property
     def zoom(self) -> float:
-        return CLOSE / self.side
+        return PICTURE_PIXELS / self.side
 
     @property
     def wrist(self) -> int:
-        return round(CLOSE / 2 + AHEAD / AROUND * CLOSE)
-
-    def show(self, image: Image.Image, ground: tuple[int, ...]) -> Image.Image:
-        c, s = math.cos(math.radians(self.turn)), math.sin(math.radians(self.turn))
-        k = 1 / self.zoom
-        x, y = self.back(0, 0)
-        way = (k * c, -k * s, x, k * s, k * c, y)
-        return image.transform(
-            (CLOSE, CLOSE), Image.Transform.AFFINE, way, Image.Resampling.BICUBIC, fillcolor=ground
+        return round(
+            PICTURE_PIXELS / 2 + MIDDLE_PAST_THE_WRIST / PICTURE_IN_FOREARMS * PICTURE_PIXELS
         )
 
-    def back(self, x: float, y: float) -> tuple[float, float]:
+    def cut_from(self, image: Image.Image, ground: tuple[int, ...]) -> Image.Image:
         c, s = math.cos(math.radians(self.turn)), math.sin(math.radians(self.turn))
-        dx, dy = (x - CLOSE / 2) / self.zoom, (y - CLOSE / 2) / self.zoom
+        k = 1 / self.zoom
+        x, y = self.to_painting(0, 0)
+        way = (k * c, -k * s, x, k * s, k * c, y)
+        return image.transform(
+            (PICTURE_PIXELS, PICTURE_PIXELS),
+            Image.Transform.AFFINE,
+            way,
+            Image.Resampling.BICUBIC,
+            fillcolor=ground,
+        )
+
+    def to_painting(self, x: float, y: float) -> tuple[float, float]:
+        c, s = math.cos(math.radians(self.turn)), math.sin(math.radians(self.turn))
+        dx, dy = (x - PICTURE_PIXELS / 2) / self.zoom, (y - PICTURE_PIXELS / 2) / self.zoom
         return self.x + c * dx - s * dy, self.y + s * dx + c * dy
 
-    def into(self, x: float, y: float) -> tuple[float, float]:
+    def to_picture(self, x: float, y: float) -> tuple[float, float]:
         c, s = math.cos(math.radians(self.turn)), math.sin(math.radians(self.turn))
         dx, dy = (x - self.x) * self.zoom, (y - self.y) * self.zoom
-        return CLOSE / 2 + c * dx + s * dy, CLOSE / 2 - s * dx + c * dy
+        return PICTURE_PIXELS / 2 + c * dx + s * dy, PICTURE_PIXELS / 2 - s * dx + c * dy
 
 
 def _bones(person: Path) -> dict[str, Placed]:
@@ -105,19 +111,19 @@ def view(person: Path) -> View:
     )
     forearm = float(np.linalg.norm(wrist - elbow))
     ahead = (wrist - elbow) / forearm
-    x, y = wrist + ahead * AHEAD * forearm
-    return View(x, y, AROUND * forearm, math.degrees(math.atan2(ahead[0], -ahead[1])))
+    x, y = wrist + ahead * MIDDLE_PAST_THE_WRIST * forearm
+    return View(x, y, PICTURE_IN_FOREARMS * forearm, math.degrees(math.atan2(ahead[0], -ahead[1])))
 
 
 def scene(person: Path, shape: Shape) -> tuple[Image.Image, Image.Image]:
     seen = view(person)
     leaning = seen._replace(turn=seen.turn + shape.lean)
     with Image.open(person / "painting.png") as painting:
-        base = leaning.show(painting.convert("RGB"), (255, 255, 255))
+        base = leaning.cut_from(painting.convert("RGB"), (255, 255, 255))
 
     def area(high: float) -> Image.Image:
         mask, top = Image.new("L", base.size), round(seen.wrist - (seen.wrist - 24) * high)
-        mask.paste(255, (CLOSE // 2 - 270, top, CLOSE // 2 + 270, seen.wrist + 6))
+        mask.paste(255, (PICTURE_PIXELS // 2 - 270, top, PICTURE_PIXELS // 2 + 270, seen.wrist + 6))
         return mask.rotate(shape.lean, Image.Resampling.BICUBIC)
 
     base.paste((255, 255, 255), mask=area(1))
@@ -128,16 +134,16 @@ def scene(person: Path, shape: Shape) -> tuple[Image.Image, Image.Image]:
     return base, area(shape.high)
 
 
-def _own(person: Path, seen: View) -> Field:
+def _own_open_hand(person: Path, seen: View) -> Field:
     part = next(p for p in read(person / "out/parts.json")["parts"] if p["name"] == "hand_r")
     with Image.open(person / "painting.png") as painting:
         whole = Image.new("RGBA", painting.size)
     with Image.open(person / "out/parts/hand_r.png") as image:
         whole.paste(image.convert("RGBA"), (part["x"], part["y"]))
-    return np.asarray(seen.show(whole, (0, 0, 0, 0))).astype(float)
+    return np.asarray(seen.cut_from(whole, (0, 0, 0, 0))).astype(float)
 
 
-def _solid(image: NDArray[np.uint8]) -> Mask:
+def _solid_hand(image: NDArray[np.uint8]) -> Mask:
     least = image.min(2)
     dark = (least < 236).astype(np.uint8)
     mask = np.asarray(cv2.morphologyEx(dark, cv2.MORPH_CLOSE, np.ones((5, 5), np.uint8)), np.uint8)
@@ -147,7 +153,7 @@ def _solid(image: NDArray[np.uint8]) -> Mask:
     mask = (label == 1 + stats[1:, cv2.CC_STAT_AREA].argmax()).astype(np.uint8)
     count, label, stats, _ = cv2.connectedComponentsWithStats(1 - mask)
     for i in range(1, count):
-        pale = stats[i, cv2.CC_STAT_AREA] < 4000 and least[label == i].mean() < WHITE
+        pale = stats[i, cv2.CC_STAT_AREA] < 4000 and least[label == i].mean() < BACKGROUND_FROM
         if pale or stats[i, cv2.CC_STAT_AREA] < 40:
             mask[label == i] = 1
     return np.asarray(cv2.erode(mask, np.ones((3, 3), np.uint8)), np.uint8) * 255
@@ -158,7 +164,7 @@ def _span(alpha: NDArray[np.generic], row: int) -> tuple[int, int] | None:
     return (int(xs[0]), int(xs[-1])) if xs.size else None
 
 
-def _tone(colour: Field, skin: Field, hers: Field) -> Field:
+def _in_her_light(colour: Field, skin: Field, hers: Field) -> Field:
     out = np.empty_like(colour)
     for i in range(3):
         (light, top), (usual, most) = (np.percentile(s[:, i], (50, 98)) for s in (skin, hers))
@@ -168,14 +174,14 @@ def _tone(colour: Field, skin: Field, hers: Field) -> Field:
     return out
 
 
-def join(person: Path, shape: Shape, painted: Image.Image) -> Image.Image:
+def join_to_wrist(person: Path, shape: Shape, painted: Image.Image) -> Image.Image:
     seen = view(person)
-    wrist, own = seen.wrist, _own(person, seen)
+    wrist, own = seen.wrist, _own_open_hand(person, seen)
     upright = painted.convert("RGB").rotate(
         -shape.lean, Image.Resampling.BICUBIC, fillcolor=(255, 255, 255)
     )
     new = np.asarray(upright)
-    solid = _solid(new)
+    solid = _solid_hand(new)
     spans = {row: span for row in range(wrist - 80, wrist - 12) if (span := _span(solid, row))}
     joint = _span(own[..., 3], wrist)
     nothing = Image.new("RGBA", painted.size)
@@ -190,13 +196,13 @@ def join(person: Path, shape: Shape, painted: Image.Image) -> Image.Image:
         [[k, 0, (joint[0] + joint[1] - k * (left + right)) / 2], [0, k, wrist + 4 - k * start]]
     )
     solid[start + 2 :] = 0
-    size = (CLOSE, CLOSE)
+    size = (PICTURE_PIXELS, PICTURE_PIXELS)
     colour = cv2.warpAffine(
         new, way, size, flags=cv2.INTER_AREA, borderValue=(255, 255, 255)
     ).astype(float)
     alpha = cv2.warpAffine(cv2.GaussianBlur(solid, (3, 3), 0), way, size).astype(float)
-    colour = _tone(colour, colour[alpha > 220], own[..., :3][own[..., 3] > 220])
-    rows = np.arange(float(CLOSE))[:, None]
+    colour = _in_her_light(colour, colour[alpha > 220], own[..., :3][own[..., 3] > 220])
+    rows = np.arange(float(PICTURE_PIXELS))[:, None]
     down = np.clip((rows - (wrist - 52)) / 50, 0, 1)
     down = down * down * (3 - 2 * down)
     below = own[..., 3] * (rows > wrist - 56)
@@ -213,7 +219,7 @@ def wear(person: Path, order: Path, shape: str) -> None:
         _put(person, image.convert("RGBA"), shape)
 
 
-def borrow(person: Path, other: Path) -> list[str]:
+def borrow_shapes(person: Path, other: Path) -> list[str]:
     nothing = {"canvas": (1, 1), "pieces": []}
     extras = Extras.model_validate(read(other / EXTRAS, otherwise=nothing))
     seen, ready = view(other), []
@@ -221,13 +227,13 @@ def borrow(person: Path, other: Path) -> list[str]:
         if not piece.shape or piece.side != "r":
             continue
         upright = seen._replace(turn=-(piece.turn or 0))
-        x, y = upright.into(*piece.at)
+        x, y = upright.to_picture(*piece.at)
         with Image.open((other / EXTRAS).with_name(f"{piece.name}.png")) as image:
             size = round(image.width * seen.zoom), round(image.height * seen.zoom)
             hand = image.convert("RGBA").resize(size, Image.Resampling.LANCZOS)
-        ground = Image.new("RGBA", (CLOSE, CLOSE), "white")
+        ground = Image.new("RGBA", (PICTURE_PIXELS, PICTURE_PIXELS), "white")
         ground.paste(hand, (round(x - size[0] / 2), round(y - size[1] / 2)), hand)
-        ready.append((piece.shape, join(person, Shape(""), ground)))
+        ready.append((piece.shape, join_to_wrist(person, Shape(""), ground)))
     if not ready:
         raise ValueError(f"「{other.name}」沒有手勢圖")
     for shape, hand in ready:
@@ -247,7 +253,7 @@ def _put(person: Path, hand: Image.Image, shape: str) -> None:
     small = cut.resize(
         (round(cut.width / seen.zoom), round(cut.height / seen.zoom)), Image.Resampling.LANCZOS
     )
-    x, y = seen.back((left + right) / 2, (top + bottom) / 2)
+    x, y = seen.to_painting((left + right) / 2, (top + bottom) / 2)
     mine, other = places["sleeve_r2"], places["sleeve_l2"]
     along, beside = mine.inside(x - wide / 2, high - y)
     mirrored = other.outside(along, -beside)
