@@ -48,7 +48,7 @@ export const HEIGHTS_PER_S = 0.095;
 const STRIDE_S = 1.3;
 export const START_OR_STOP_S = 0.3;
 
-const FASTEST_HIP_FELT = 0.007;
+const FASTEST_HIP_FELT = {sideways: 0.007, upright: 0.025};
 
 function throughTurningPoints(t: number, keys: readonly (readonly [number, number])[]): number {
   const next = keys.findIndex(([at]) => at > t);
@@ -354,9 +354,13 @@ export class Motion {
   private addChestSprings(hip: Bone | null, delta: number): void {
     const jump = this.skeleton.findBone('root')?.pose.y ?? 0;
     const at = {x: hip?.pose.x ?? 0, y: (hip?.pose.y ?? 0) + this.loweredByKnees + jump * 0.2};
-    const [way, dy] = this.hip ? [at.x - this.hip.x, at.y - this.hip.y] : [0, 0];
+    const felt = (way: number, fastest: number) => {
+      const most = fastest * this.height * delta;
+      return most && most * Math.tanh(way / most);
+    };
+    const dx = felt(at.x - (this.hip ?? at).x, FASTEST_HIP_FELT.sideways);
+    const dy = felt(at.y - (this.hip ?? at).y, FASTEST_HIP_FELT.upright);
     this.hip = at;
-    const most = FASTEST_HIP_FELT * this.height * delta, dx = most && most * Math.tanh(way / most);
     for (const side of this.chest) {
       side.vy += (-side.y * 45 - side.vy * 2.1) * delta - dy * 18 * this.softness;
       side.vx += (-side.x * 45 - side.vx * 2.0) * delta - dx * 36 * this.softness;

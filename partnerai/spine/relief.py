@@ -10,7 +10,7 @@ from numpy.typing import NDArray
 from .closeup import DEPTH_SLOT, SIDE_HAIR
 from .eyes import Eye
 from .hair import ROOTS_GO_FARTHER_BY, Root, hang_hair
-from .head import Face
+from .head import Face, ease
 from .mesh import Array, Mask, Mesh, Sheet, Weights, turning, xy
 from .shape import HAIR, SKIN, Frame, Shape
 from .weights import Document, Placed, _place
@@ -24,6 +24,8 @@ FULL_TRAVEL = {
     "head_y": (-14, 14),
     "body_x": (-20, 20),
     "body_y": (-9, 42),
+    "shoulder_r_y": (-1, 1),
+    "shoulder_l_y": (-1, 1),
     "gaze_x": (-0.055, 0.055),
     "gaze_y": (-0.03, 0.03),
     "lids": (0, 1),
@@ -48,6 +50,7 @@ SKIN_PARTS = ("mouth", "brow", "ear")
 LEAN_AT_FULL_TURN = -1.45
 SIDE_HAIR_SHOWS_FULLY_AT = 10
 LIDS_FOLLOW_THE_LOOK_DOWN = 0.25
+SHOULDER_RISES_BY, SHOULDER_SINKS_BY = 32, 13
 
 
 class Body:
@@ -107,6 +110,23 @@ class Body:
         move[:, 0] = (at[:, 0] - self.hip[0]) * (grow - 1)
         move[:, 1] = up * grow - s
         return move, grow
+
+
+class Shoulder:
+    def __init__(self, neck: Array, joint: Array, waist: Array) -> None:
+        self.joint, self.waist = joint, waist
+        self.root = 0.9 * neck[0] + 0.1 * joint[0]
+        self.reach = joint[0] - self.root
+
+    def sink(self, at: Array, z: Array, much: float) -> tuple[Array, Array]:
+        angle = -math.radians(much * (SHOULDER_SINKS_BY if much > 0 else SHOULDER_RISES_BY))
+        wide, high = abs(self.reach), self.joint[1]
+        chest = ease((at[:, 1] - high + 1.6 * wide) / (1.5 * wide))
+        belly = ease((at[:, 1] - self.waist[1]) / (high - self.waist[1]))
+        share = np.clip((at[:, 0] - self.root) / self.reach, 0, 1) ** 1.5
+        share = share * (0.8 * chest + 0.2 * belly)
+        way = np.array([self.reach * (math.cos(angle) - 1), wide * math.sin(angle)])
+        return share[:, None] * way, np.ones(len(at))
 
 
 def _angles(name: str) -> list[tuple[float, float]]:
@@ -226,6 +246,13 @@ def add_depth(
     apexes = [np.array(xy(places[index[name]])) for name in ("boob_r", "boob_l") if name in index]
     body = Body(hip, chest, apexes, (bust or {}).get("radius", 0) or 1, outline)
 
+    ways: dict[str, Motion] = {"body_x": body.twist, "body_y": body.bend}
+    ways |= {
+        f"shoulder_{side}_y": Shoulder(chest, np.array(xy(places[index[joint]])), hip).sink
+        for side in "rl"
+        if (joint := f"sleeve_{side}0") in index
+    }
+
     _ears_behind_face(skeleton["slots"])
     joints = Joints(skeleton["bones"], places, {"head": SKULL_AHEAD_OF_NECK * face.wide})
     order = list(slots)
@@ -269,7 +296,7 @@ def add_depth(
                     _shoulder_blend(mesh.at, np.array(xy(places[mesh.bone]))),
                 )
             share = joints.weights_of(mesh.weights)
-            for clip, way in (("body_x", body.twist), ("body_y", body.bend)):
+            for clip, way in ways.items():
                 moves[clip] = partial(_without_bone_motion, way, mesh.at, z, joints, share, much)
             z = z + 0.6 * mesh.at[:, 1]
         mesh.draw_near_last(z)
@@ -292,8 +319,8 @@ def add_depth(
                 ]
                 _deform_track(clips[clip], mesh, slot, name, steps)
 
-    clips["body_x"]["bones"] = joints.keys("body_x", body.twist)
-    clips["body_y"]["bones"] = joints.keys("body_y", body.bend)
+    for clip, way in ways.items():
+        clips[clip]["bones"] = joints.keys(clip, way)
     lean = [
         {"time": time, "value": round(LEAN_AT_FULL_TURN * angle / FULL_TRAVEL["head_x"][1], 3)}
         for time, angle in _angles("head_x")

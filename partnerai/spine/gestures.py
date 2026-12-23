@@ -3,9 +3,12 @@ from collections.abc import Callable, Iterable
 from itertools import pairwise
 from pathlib import Path
 
+import numpy as np
+
 from .book import BOOK, BREATH_S, REACH, SHOWS_THE_PALM, Gesture, Key, Point, Target
 from .fingers import FINGER_BONES, add_fingers
-from .mesh import pictures
+from .head import ease
+from .mesh import pictures, xy
 from .mouth import add_mouth
 from .relief import AIM_DISTANCE, add_depth, has_face, standing_height
 from .shape import SKIN
@@ -18,6 +21,8 @@ SHORTEST_SHOWN_S = 0.2
 HALF_FLIP_S = 0.1
 LONGEST_CURVE_S = 0.16
 OUTWARD = {"r": -1, "l": 1}
+SHOULDER_FOLLOWS_AN_ARM_RAISED = 25, 150
+SHOULDER_FOLLOWS_BY = 0.6
 ARMS_LOWERED_AT_REST = {"r0": -13, "l0": -12, "r1": -3, "l1": -5}
 
 
@@ -171,16 +176,26 @@ def tracks_of(
                 add(f"sleeve_{side}{part[-1]}", "rotate", curve.times(OUTWARD[side]))
         elif part == "air":
             add("root", "translatey", curve.times(unit))
-        elif part in ("crouch", "tuck"):
+        elif part == "crouch" or part.startswith("tuck"):
             if part == "crouch":
                 add("root", "translatey", curve.times(-unit))
-            for foot in ("ankle_r_ik", "ankle_l_ik"):
-                add(foot, "translatey", curve.times(unit))
-            for leg in legs:
-                add(leg, "scalex", curve.times(-unit / long))
+            for side in part[-1] if part.startswith("tuck_") else OUTWARD:
+                add(f"ankle_{side}_ik", "translatey", curve.times(unit))
+                for leg in (some for some in legs if some.startswith(f"leg_{side}")):
+                    add(leg, "scalex", curve.times(-unit / long))
         elif part[:-1] in ("foot_", "lift_"):
             axis = "x" if part.startswith("foot") else "y"
             add(f"ankle_{part[-1]}_ik", f"translate{axis}", curve.times(unit))
+        elif part.startswith("knee"):
+            for side in OUTWARD if part == "knees" else part[-1]:
+                for bone, short in _knee_goes_inward(side, places, curve.times(unit)).items():
+                    add(bone, "scalex", short)
+        elif part.startswith("toe"):
+            for side in OUTWARD if part == "toes" else part[-1]:
+                add(f"foot_{side}", "scalex", curve)
+        elif part.startswith("shoulder"):
+            for side in OUTWARD if part == "shoulders" else part[-1]:
+                add(f"shoulder_{side}_aim", "translatey", curve.times(AIM_DISTANCE))
         elif part in ("hip_x", "hip_y", "chest_y"):
             add(part[:-2], f"translate{part[-1]}", curve.times(unit))
         elif part == "brow":
@@ -191,7 +206,30 @@ def tracks_of(
             _shorten_forearm(add, bones.get(bone), curve, made.get(bone, {}).get("rotate"), unit)
         else:
             raise ValueError(f"動作書裡沒有這個聲部：{part}")
+    for side in OUTWARD:
+        if turn := made.get(f"sleeve_{side}0", {}).get("rotate"):
+            lift = _shoulder_follows_the_arm(turn, side)
+            add(f"shoulder_{side}_aim", "translatey", lift.times(AIM_DISTANCE))
     return made
+
+
+def _shoulder_follows_the_arm(turn: Curve, side: str) -> Curve:
+    low, high = SHOULDER_FOLLOWS_AN_ARM_RAISED
+    raised = [(t, (OUTWARD[side] * v - low) / (high - low)) for t, v, *_ in turn.keys]
+    return Curve([(t, SHOULDER_FOLLOWS_BY * float(ease(much))) for t, much in raised])
+
+
+def _knee_goes_inward(side: str, places: dict[str, Placed], curve: Curve) -> dict[str, Curve]:
+    names = [f"leg_{side}0", f"leg_{side}1"]
+    if not {*names, f"foot_{side}"} <= places.keys():
+        return {}
+    hip, knee, ankle = (np.array(xy(places[name])) for name in (*names, f"foot_{side}"))
+    thigh, shin, leg = knee - hip, ankle - knee, ankle - hip
+    beside = abs(leg[0] * thigh[1] - leg[1] * thigh[0]) / math.hypot(*leg)
+    long = math.hypot(*thigh), math.hypot(*shin)
+    slack = (1 / long[0] + 1 / long[1]) / 2 / sum(long)
+    longer = [(t, slack * (max(beside + v, 0) ** 2 - beside**2)) for t, v, *_ in curve.keys]
+    return dict.fromkeys(names, Curve(longer))
 
 
 def _forearm_points_at_viewer(keys: list[tuple[float, str | Target | None]]) -> Curve | None:
