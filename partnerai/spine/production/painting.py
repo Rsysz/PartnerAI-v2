@@ -110,21 +110,50 @@ class Painter:
         """The whole painting with another expression. `mask` covers `box`, at any size."""
         base = picture(painting)
         left, top, right, bottom = box
-        side, close = right - left, (1024, 1024)
-        mask = mask.resize((side, side), Image.Resampling.LANCZOS).filter(ImageFilter.MaxFilter(5))
         crop = base.crop((left, top, right, bottom))
+        mask = mask.resize(crop.size, Image.Resampling.LANCZOS).filter(ImageFilter.MaxFilter(5))
+        scene = f"portrait, close-up, face focus, front view, facing viewer, {words}"
+        texts = prompts(self._drawing, scene, costume)
+        face = keep_marks(self._portrait(crop, mask, texts, seed, denoise=0.6, steps=20), crop)
+        base.paste(face, (left, top), mask.filter(ImageFilter.GaussianBlur(1.5)))
+        return png(base)
+
+    def accessories(
+        self, painting: Path, mask: Mask, box: Box, costume: str, words: str, avoid: str, seed: int
+    ) -> bytes:
+        base = picture(painting)
+        left, top, right, bottom = box
+        crop = base.crop((left, top, right, bottom))
+        inside = mask[top:bottom, left:right]
+        area = Image.fromarray(inside.astype(np.uint8) * 255)
+        scene = f"portrait, front view, looking at viewer, ({words}:1.2)"
+        positive, negative = prompts(
+            self._drawing, scene, f"{costume}, simple background, white background"
+        )
+        if avoid:
+            negative += f", {avoid}"
+        made = self._portrait(crop, area, (positive, negative), seed, denoise=1.0, steps=26)
+        base.paste(blend(made, inside, crop), (left, top))
+        return png(base)
+
+    def _portrait(
+        self,
+        crop: Image.Image,
+        mask: Image.Image,
+        texts: tuple[str, str],
+        seed: int,
+        *,
+        denoise: float,
+        steps: int,
+    ) -> Image.Image:
+        """Paint at the size SDXL knows best and return to the pixels of the painting."""
+        close = (1024, 1024)
         self._canvas.upload(png(crop.resize(close, Image.Resampling.LANCZOS)), "partnerai_base.png")
         self._canvas.upload(png(mask.resize(close, Image.Resampling.LANCZOS)), "partnerai_mask.png")
-        scene = f"portrait, close-up, face focus, front view, facing viewer, {words}"
-        flow = workflow(self._drawing, *prompts(self._drawing, scene, costume), seed, close)
-        _inpaint(flow, denoise=0.6)
+        flow = workflow(self._drawing, *texts, seed, close)
+        _inpaint(flow, denoise=denoise, steps=steps)
         with Image.open(io.BytesIO(self._canvas.render(flow))) as made:
-            face = made.convert("RGB").resize((side, side), Image.Resampling.LANCZOS)
-        face = keep_marks(face, crop)
-        base.paste(
-            Image.composite(face, crop, mask.filter(ImageFilter.GaussianBlur(1.5))), (left, top)
-        )
-        return png(base)
+            return made.convert("RGB").resize(crop.size, Image.Resampling.LANCZOS)
 
     def garment(
         self, painting: Path, mask: Mask, part: str, costume: str, avoid: str, seed: int

@@ -60,7 +60,7 @@ def _new(given: argparse.Namespace, _: Library, queue: Queue) -> None:
 
 
 def _dress(given: argparse.Namespace, _: Library, queue: Queue) -> None:
-    queue.dress(given.person, given.name, given.part, given.costume, given.avoid)
+    queue.dress(given.person, given.name, given.part, given.costume, given.avoid, given.alias)
     print("排好了，接著執行 run。畫好四張以後請你挑一張")
 
 
@@ -305,14 +305,15 @@ def _parser() -> argparse.ArgumentParser:
     new.add_argument("--seed", type=int, help="第一張圖的種子，沒寫就隨機")
     new.add_argument("--no-faces", action="store_true", help="先不畫表情")
 
-    dress = commands.add_parser("dress", help="替做好的角色畫一件可以穿脫的衣服")
+    dress = commands.add_parser("dress", help="替做好的角色畫衣服或配件")
     dress.add_argument("person", help="做好的角色")
-    dress.add_argument("name", help="這件衣服的名稱。同一個名稱再排一次會另外畫四張")
-    dress.add_argument("part", choices=sorted(PARTS), help="上半身或裙子")
-    dress.add_argument("costume", help="換上以後整身穿什麼，用英文描述")
+    dress.add_argument("name", help="工作的名稱。同一個名稱再排一次會另外畫四張")
+    dress.add_argument("part", choices=sorted(PARTS), help="外套、裙子或配件")
+    dress.add_argument("costume", help="用英文描述整身穿搭，配件只要描述頭飾和耳環")
     dress.add_argument("--avoid", default="", help="不要出現的東西")
+    dress.add_argument("--as", dest="alias", help="選單上的名稱，最多 20 個字，同名會取代舊的")
 
-    pick = commands.add_parser("pick", help="從畫好的四件衣服挑一件")
+    pick = commands.add_parser("pick", help="從畫好的四張圖挑一張")
     pick.add_argument("name")
     pick.add_argument("number", type=int, help="choices.png 上的編號")
 

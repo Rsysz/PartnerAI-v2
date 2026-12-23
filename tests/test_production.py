@@ -4,6 +4,7 @@ import json
 import shutil
 from contextlib import contextmanager, redirect_stderr, redirect_stdout
 from io import BytesIO, TextIOWrapper
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -11,9 +12,11 @@ from PIL import Image
 
 from partnerai.spine.__main__ import main
 from partnerai.spine.build import COMPILED, PACKED, read, write
+from partnerai.spine.extras import EXTRAS, Extras
+from partnerai.spine.production import accessories, dressing
 from partnerai.spine.production.jobs import BUSY, Queue, load
 from partnerai.spine.production.judging import Score
-from partnerai.spine.production.painting import Drawing, Painter, png
+from partnerai.spine.production.painting import AGE_LOCK, Drawing, Painter, picture, png
 from partnerai.spine.production.pipeline import make, run
 from partnerai.spine.production.restore import save_run
 from partnerai.spine.production.work import Tools, Work
@@ -52,6 +55,7 @@ class Studio:
         self.refusals = 0
         self.blocked = False
         self.notes = []
+        self.commands = []
         self.after_picture = lambda: None
 
     def work(self):
@@ -114,6 +118,7 @@ class Studio:
 
     def run(self, command, limit):
         step = command[3]
+        self.commands.append(step)
         assert self.holding == (step in ("inputs", "comfy"))
         where = self.where
         if step == "inputs":
@@ -153,6 +158,218 @@ class Studio:
         else:
             pytest.fail(f"unexpected command {command}")
         return ""
+
+
+class Jeweller(Studio):
+    """Paint over everything, even her face. Only the mask can save it."""
+
+    def __init__(self, where, layers):
+        super().__init__(where)
+        self.layers = layers
+        self.uploads = {}
+
+    def upload(self, picture, name):
+        super().upload(picture, name)
+        with Image.open(BytesIO(picture)) as image:
+            self.uploads[name] = image.size
+
+    def render(self, workflow):
+        assert self.holding
+        self.seeds.append(workflow["paint"]["inputs"]["seed"])
+        self.positive = workflow["pos"]["inputs"]["text"]
+        self.negative = workflow["neg"]["inputs"]["text"]
+        return png(Image.new("RGB", (70, 70), "red"))
+
+    def split(self, out):
+        assert out == self.where / "layers/head"
+        save_run(out, self.layers, {tag: tag for tag in self.layers}, (140, 140), b"")
+
+
+def jewellery():
+    band = np.full((32, 64, 4), (0, 0, 255, 255), np.uint8)
+    pair = np.zeros((42, 88, 4), np.uint8)
+    pair[:24, :16] = (0, 0, 255, 255)
+    pair[:24, -16:] = (255, 0, 0, 255)
+    pair[-1, 30] = (0, 255, 0, 255)
+    return {"headwear": (38, 6, band), "earwear": (26, 72, pair)}
+
+
+def test_the_head_fits_in_the_painting_with_room_for_antlers():
+    assert accessories.crop((642, 160, 1033, 551), (1664, 2432)) == (497, 0, 1177, 680)
+    assert accessories.crop((80, 160, 120, 200), SIZE) == (50, 130, 120, 200)
+
+
+def test_only_the_head_is_split_and_the_pieces_go_straight_on_the_finished_person(tmp_path):
+    queue = Queue(tmp_path / "characters")
+    person = queue.new("毛衣", "navy sweater", DRAWING, seed=10)
+    studio = Studio(person)
+    assert studio.make()
+    studio.commands.clear()
+    # Both ears are there, but the fringe hides one of them.
+    config = read(person / "config.json")
+    config["seethrough"]["head_box"] = [40, 20, 80, 60]
+    config["assemble"]["plan"] += [
+        ["ear_r", "head", "right"],
+        ["ear_l", "head", "left"],
+        ["hair_front", "head", "hair"],
+    ]
+    write(person / "config.json", config)
+    ear = np.full((10, 5, 4), 255, np.uint8)
+    parts = {"right": (40, 30, ear), "left": (76, 30, ear), "hair": (76, 30, ear)}
+    save_run(person / "layers/clean", parts, {tag: tag for tag in parts}, SIZE, b"")
+    words = "red antlers headband, red ball earrings"
+    order = ["dress", person.name, "聖誕", "accessories", words, "--avoid", "hat", "--as", "鹿角"]
+    assert main(["--data", str(tmp_path), *order]) == 0
+    where = queue.where("聖誕")
+    artist = Jeweller(where, jewellery())
+
+    def start(path):
+        return studio.work() if path == person else artist.work()
+
+    assert run(queue, start, review) == [{"name": "聖誕", "state": "choose"}]
+    assert len(set(artist.seeds)) == 4
+    assert read(where / "config.json")["seethrough"]["head_box"] == [25, 2, 95, 72]
+    assert artist.uploads["partnerai_base.png"] == (1024, 1024)
+    assert artist.uploads["partnerai_mask.png"] == (1024, 1024)
+    expected = ("best quality", DRAWING.who, f"({words}:1.2)", "navy sweater", "white background")
+    assert all(word in artist.positive for word in expected)
+    assert AGE_LOCK in artist.negative and "hat" in artist.negative
+    sheet = picture(where / "choices.png")
+    assert sheet.size == (4 * 840, 900)
+    original = picture(person / "painting.png")
+    assert sheet.getpixel((420, 480)) == original.getpixel((60, 37))
+    queue.pick(where.name, 3)
+    before = np.asarray(original)
+    after = np.asarray(picture(where / "painting.png"))
+    mask = dressing.region(person, "accessories")
+    assert mask[12, 60] and mask[44, 42] and not mask[44, 78]
+    assert np.array_equal(after[~mask], before[~mask])
+    assert tuple(after[16, 60]) == (255, 0, 0) and after[44, 42, 1] < before[44, 42, 1]
+    assert run(queue, start, review) == [{"name": "毛衣", "state": "made", "version": "a123456"}]
+    assert artist.commands == ["inputs", "comfy"] and studio.commands == ["repack"]
+    assert load(where).done and load(person).done
+    extras = Extras.model_validate(read(person / EXTRAS))
+    assert extras.canvas == SIZE and len(extras.pieces) == 3
+    worn = {p.slot: p for p in extras.pieces}
+    for slot, at, size, colour in (
+        ("headwear", (60, 13), (36, 20), (255, 0, 0, 255)),
+        ("earwear_r", (42, 44), (12, 16), (255, 0, 0, 255)),
+        ("earwear_l", (78, 44), (12, 16), (0, 0, 255, 255)),
+    ):
+        piece = worn[slot]
+        assert (piece.set, piece.bone, piece.over, piece.at) == ("鹿角", "head", "hair_front", at)
+        with Image.open(person / f"extras/{piece.name}.png") as image:
+            assert image.size == size
+            assert image.getpixel((image.width // 2, image.height // 2)) == colour
+
+
+def test_replacing_one_set_keeps_the_other_set_the_hands_and_the_costume(tmp_path):
+    queue = Queue(tmp_path)
+    person = queue.new("毛衣", "navy sweater", DRAWING, seed=10)
+    assert Studio(person).make()
+    folder = (person / EXTRAS).parent
+    folder.mkdir()
+    fist = {"name": "fist", "shape": "fist", "side": "r", "at": [10, 100], "turn": 140}
+    Image.new("RGBA", (8, 8), "tan").save(folder / "fist.png")
+    write(person / EXTRAS, {"canvas": SIZE, "pieces": [fist]})
+
+    def add(name, alias, layers):
+        where = queue.dress(person.name, name, "accessories", "pearls", alias=alias)
+        artist = Jeweller(where, layers)
+        assert not artist.make() and load(where).choose
+        queue.pick(name, 1)
+        assert artist.make() and Studio(person).make()
+        return read(person / EXTRAS)
+
+    first = add("珍珠", None, jewellery())
+    first["costumes"] = {"晚宴": ["accessories"]}
+    write(person / EXTRAS, first)
+    band = {"headwear": jewellery()["headwear"]}
+    both = add("聖誕", "鹿角", band)
+    assert len(both["pieces"]) == 5
+    horns = next(p for p in both["pieces"] if p.get("set") == "鹿角")
+    final = add("珍珠", None, {"earwear": jewellery()["earwear"]})
+    assert final["costumes"] == first["costumes"]
+    assert fist in final["pieces"] and horns in final["pieces"]
+    assert sorted(p["slot"] for p in final["pieces"] if p.get("set") == "accessories") == [
+        "earwear_l",
+        "earwear_r",
+    ]
+    assert {p.stem for p in folder.glob("*.png")} == {p["name"] for p in final["pieces"]}
+
+
+def test_if_the_new_set_cannot_be_saved_the_old_one_still_fits(tmp_path, monkeypatch):
+    queue = Queue(tmp_path)
+    person = queue.new("毛衣", "navy sweater", DRAWING, seed=10)
+    assert Studio(person).make()
+    path = person / EXTRAS
+    path.parent.mkdir()
+    old = {
+        "name": "band", "at": [60, 15], "slot": "headwear", "bone": "head", "over": "hair_front",
+        "set": "鹿角",
+    }  # fmt: skip
+    write(path, {"canvas": SIZE, "pieces": [old]})
+    band = path.with_name("band.png")
+    Image.new("RGBA", (20, 8), "gold").save(band)
+    before = path.read_bytes(), band.read_bytes()
+    where = queue.dress(person.name, "聖誕", "accessories", "red antlers", alias="鹿角")
+    artist = Jeweller(where, jewellery())
+    assert not artist.make() and load(where).choose
+    queue.pick(where.name, 1)
+    replace = Path.replace
+
+    def busy(source, target):
+        if target == path:
+            raise PermissionError("檔案使用中")
+        return replace(source, target)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(Path, "replace", busy)
+        assert not artist.make() and "檔案使用中" in load(where).error
+    assert (path.read_bytes(), band.read_bytes()) == before
+    assert list(path.parent.glob("*.png")) == [band] and load(person).done
+    assert artist.make() and not band.exists()
+    assert artist.commands == ["inputs", "comfy"]
+
+
+@pytest.mark.parametrize("layers", [{}, {"earwear": (5, 6, np.full((1, 1, 4), 255, np.uint8))}])
+def test_she_says_when_there_is_nothing_to_wear(tmp_path, layers):
+    queue = Queue(tmp_path)
+    person = queue.new("毛衣", "navy sweater", DRAWING, seed=10)
+    assert Studio(person).make()
+    where = queue.dress(person.name, "耳環", "accessories", "red earrings")
+    artist = Jeweller(where, layers)
+    assert not artist.make() and load(where).choose
+    queue.pick(where.name, 1)
+    (problem,) = run(queue, lambda w: artist.work(), review)
+    assert problem["state"] == "stuck" and "沒拆出頭飾或耳環" in problem["problem"]
+    assert load(person).done and not (person / EXTRAS).exists()
+
+
+def test_a_second_coat_has_its_own_name_and_the_old_order_still_works(tmp_path):
+    queue = Queue(tmp_path)
+    person = queue.new("毛衣", "navy sweater", DRAWING, seed=10)
+    assert Studio(person).make()
+    for alias in ("happy", "a/b", "", "鹿" * 21):
+        with pytest.raises(ValueError, match="名稱"):
+            queue.dress(person.name, "外套", "coat", "coat", alias=alias)
+    assert queue.jobs() == [person]
+    for name, alias in (("外套", None), ("西裝", "西裝外套")):
+        where = queue.dress(person.name, name, "coat", "coat", alias=alias)
+        if alias is None:
+            old = read(where / "job.json")
+            del old["garment"]["alias"]
+            write(where / "job.json", old)
+        assert not Studio(where).make() and load(where).choose
+        queue.pick(name, 1)
+    assert run(queue, lambda w: Studio(w).work(), review) == [
+        {"name": "毛衣", "state": "made", "version": "a123456"}
+    ]
+    sets = read(person / PACKED / "skeleton.json")["assemble"]["alternates"]
+    assert [(s["name"], s["parts"], s["source"]) for s in sets] == [
+        ("coat", ["topwear"], "../外套/painting.png"),
+        ("西裝外套", ["topwear"], "../西裝/painting.png"),
+    ]
 
 
 def test_she_makes_the_person_again_with_the_skirt_he_picked(tmp_path):
