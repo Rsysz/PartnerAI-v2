@@ -19,7 +19,8 @@ from pathlib import Path
 
 from .book import BOOK, PALMS, REACH, Gesture, Key, Point, Target
 from .fingers import FINGERS, fingers
-from .relief import AIM, has_face, height, pictures, relief
+from .mesh import pictures
+from .relief import AIM, has_face, height, relief
 from .weights import Document, Placed, _place
 
 LATER = 0.045

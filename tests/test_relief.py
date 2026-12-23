@@ -10,7 +10,9 @@ from PIL import Image
 
 from partnerai.spine.book import BOOK
 from partnerai.spine.gestures import LONGEST, Curve, enliven, finer, gestures
-from partnerai.spine.relief import Body, Face, Mesh, height
+from partnerai.spine.head import Face
+from partnerai.spine.mesh import Mesh
+from partnerai.spine.relief import Body, height
 from partnerai.spine.weights import Document, _place
 
 
@@ -61,8 +63,10 @@ def test_zero_turn_leaves_face_and_torso_in_place() -> None:
     points = np.array([[-20.0, 0], [20, 0], [0, -25], [0, 15], [1, -5]])
     face = Face([np.array([-8.0, 0]), np.array([8.0, 0])], points)
     u, v = face.seat(points)
-    z = face.skin(u, v)
-    np.testing.assert_array_equal(face.move(u, v, z, 0, 0), np.zeros_like(points))
+    np.testing.assert_allclose(face.place(u, v), points, atol=1e-9)
+    for family in ("face", "iris", "ear", "hair_front", "hair_back", "neck"):
+        still = face.move(family, u, v, 0, 0, np.ones(len(u)))
+        np.testing.assert_allclose(still, np.zeros_like(points), atol=1e-9)
     body = Body(np.array([0.0, -25]), np.array([0.0, 5]), [], 1, points)
     depth = body.depth(points, body.rows, body.half)
     move, scale = body.twist(points, depth, 0)

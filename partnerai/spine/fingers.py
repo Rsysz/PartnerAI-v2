@@ -11,7 +11,7 @@ from typing import cast
 import cv2
 import numpy as np
 
-from .relief import Array, Mask, Mesh, Sheet, Weights
+from .mesh import Array, Mask, Mesh, Sheet, Weights
 from .weights import Document, _place
 
 FINGERS = ("finger", "knuckle")
