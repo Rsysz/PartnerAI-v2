@@ -94,6 +94,34 @@ async def test_another_version_ends_the_conversation(sides):
         await converse(pc.end, wire)
 
 
+async def test_she_says_once_why_muse_cannot_connect_and_gives_tailscale_time_to_start(sides):
+    pc, _ = sides
+    host = None
+
+    async def address():
+        return host
+
+    async def busy(address):
+        raise OSError("port in use")
+
+    server = DirectServer(
+        pc.end, address=address, port=8713, allowed=None, notice=pc.notices.append
+    )
+    server._listen = busy
+    work = asyncio.create_task(server.run())
+    try:
+        await asyncio.sleep(50)
+        assert pc.notices == []
+        await asyncio.sleep(300)
+        assert len(pc.notices) == 1 and "Tailscale" in pc.notices[0]
+        host = "127.0.0.1"
+        await asyncio.sleep(300)
+        assert len(pc.notices) == 2 and "8713" in pc.notices[-1]
+    finally:
+        work.cancel()
+        await asyncio.gather(work, return_exceptions=True)
+
+
 # ── T2 with simulated boxes ──
 
 
@@ -133,6 +161,22 @@ def relay(side: Side, shelf: Shelf, **options) -> Relay:
         side.end, shelf.at(side.side, side.end.other), now=side.clock,
         notice=side.notices.append, **options,
     )  # fmt: skip
+
+
+async def test_incompatible_boxes_cannot_start_work_or_confirm_delivery(sides):
+    pc, muse = sides
+    shelf = Shelf()
+    await pc.end.records.add("todo", "買蛋糕")
+    station = relay(pc, shelf)
+    await station.round()
+    muse.end.requests.start("game.play", GameInputs())
+    newer = muse.end.hello().model_copy(update={"protocol": PROTOCOL + 1})
+    muse.end.hello = lambda: newer
+    await relay(muse, shelf).round()
+    with pytest.raises(Mismatch):
+        await station.round()
+    await settle()
+    assert pc.asked == [] and pc.end.exchange.waiting()
 
 
 async def test_the_task_runs_once_even_if_the_pc_starts_twice(sides):
@@ -237,7 +281,7 @@ async def test_real_websocket(real_sides):
     work = asyncio.create_task(server.run())
     await until(lambda: server.open_at)
     muse.end.requests.start("game.play", GameInputs(rounds=2))
-    with pytest.raises(OSError, match="直連不通"):
+    with pytest.raises(OSError, match="muse_device"):
         async with dial(muse.end, server.open_at):
             pass
     assert pc.asked == [], "an unknown device gets nothing"

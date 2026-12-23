@@ -136,7 +136,7 @@ class Config(BaseModel):
     """MiB for all models together. Windows and the desktop need the rest of the 12 GB."""
     muse_device: str | None = None
     """MUSE's name in Tailscale. Only this device may connect directly."""
-    port: int = 8713
+    port: int = Field(default=8713, ge=1, le=65535)
     relay: str | None = None
     """Address of the private git repository that keeps messages while one side sleeps."""
     my_box: str = "box-pc"
@@ -239,6 +239,7 @@ class Agent:
         self._connect_game = connect_game
         self._lend_card = lend_card
         self._linked = linked
+        self._met = False
         self._now = now
         zone = timezone(timedelta(hours=character.utc_offset))
 
@@ -310,7 +311,7 @@ class Agent:
             new_id=new_id,
             changed=self._task_changed,
             remark=self._remark,
-            notice=self.tell,
+            notice=lambda text: self.tell(text, "problem"),
         )
         self._reminders = Reminders(database.reminders, ring=self._ring, now=now, new_id=new_id)
         self._commands = Commands(
@@ -404,6 +405,12 @@ class Agent:
 
     def tell(self, text: str, level: Literal["info", "problem"] = "info") -> None:
         self._line.send(Notice(text=text[:300], level=level))
+
+    def met_muse(self) -> None:
+        """She says it once. MUSE comes by for a moment several times a day."""
+        if not self._met:
+            self._met = True
+            self.tell("MUSE 連上了")
 
     # ── From the desktop ──
 
@@ -682,7 +689,8 @@ def _routes(config: Config, folder: Path, agent: Agent) -> list[Loop]:
             address=tailscale.own_address,
             port=config.port,
             allowed=lambda caller: tailscale.is_device(caller, device),
-            notice=agent.tell,
+            met=agent.met_muse,
+            notice=lambda text: agent.tell(text, "problem"),
         )
         routes.append(("直連", direct.run))
     if config.relay:
