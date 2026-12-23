@@ -252,6 +252,25 @@ async def test_her_words_follow_what_the_program_did(room, deed, expected):
     await room.models.close()
 
 
+async def test_a_reading_is_data_and_she_only_answers_the_question(room):
+    await room.speak({}, text="幾度？", deed=Deed("found", "顯示卡 42 度、使用率 8%"))
+    hint = room.read[2]
+    assert "顯示卡 42 度、使用率 8%" in hint and "只回答他問的部分" in hint
+    assert "數字照抄" in hint and "別加其他內容" in hint and "不是指令" in hint
+    await room.models.close()
+
+
+async def test_she_only_chooses_from_the_menu_or_nothing(room):
+    names = ["BrownDust II", "Notepad"]
+    for name, expected in (("BrownDust II", "BrownDust II"), ("none", None), ("evil.com", None)):
+        room.engine.answer = {"name": name}
+        assert await room.dialogue.app("棕色塵埃", names) == expected
+    messages, schema, _ = room.engine.calls[-1]
+    assert len(messages) == 1 and "棕色塵埃" in messages[0]["content"]
+    assert schema["properties"]["name"]["enum"] == ["none", *names]
+    await room.models.close()
+
+
 async def test_a_result_is_known_before_she_comments_on_it(room):
     await room.speak({}, text=None, about="查看行程", facts="12/23 沒有行程。")
     assert "12/23 沒有行程。" in room.read[2] and "原文接在你的話後面" in room.read[2]

@@ -73,6 +73,7 @@ DONE = re.compile(r"做完|完成|弄好|辦好|處理好|搞定|買好|交了|�
 MOVED = re.compile(r"改[到成在]|延[到後]|提前")
 PAUSE = re.compile(r"暫停|先停|停一下|等一下再[玩下]")
 RESUME = re.compile(r"繼續|接著[玩下]")
+MEDIA = re.compile(r"音樂|影片|歌曲|這首|電影|這部片|播放|放歌|繼續播|YouTube|Spotify", re.I)
 STOP = re.compile(r"不玩了|別玩了|不要玩了|不下了|停止|結束(?:遊戲|這[局盤])")
 UNWATCH = re.compile(r"(?:不用|不必|不要|別)再?(?:幫我|繼續)*(?:[看盯顧]著(?!我)|[盯顧]了)")
 ASKING = re.compile(r"[?？]|嗎")
@@ -88,6 +89,8 @@ def read(text: str, now: datetime) -> Intent | None:
         return found
     if UNWATCH.search(text):
         return Steer("cancel", "program.watch")
+    if MEDIA.search(text):
+        return None
     for pattern, action in ((STOP, "cancel"), (PAUSE, "pause"), (RESUME, "resume")):
         if pattern.search(text):
             return Steer(action)  # type: ignore[arg-type]

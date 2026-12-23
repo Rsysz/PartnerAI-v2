@@ -126,6 +126,7 @@ class Context:
     def __init__(self, runner: "Runner", key: Key, saved: Data | None) -> None:
         self._runner = runner
         self._key = key
+        self.requester = key[0]
         self.saved = saved
         self._go = asyncio.Event()
         self._go.set()
@@ -252,6 +253,14 @@ class Runner:
                 catalog=self._catalog.version,
             )
         )
+
+    async def wait(self, key: Key) -> Task:
+        """An interrupted conversation stops waiting, but the task still runs to its end."""
+        if running := self._running.get(key):
+            await asyncio.wait({running[0]})
+        task = self._journal.get(key)
+        assert task is not None
+        return task
 
     def _admit(self, request: TaskRequest) -> Task:
         skill = self._check(request)

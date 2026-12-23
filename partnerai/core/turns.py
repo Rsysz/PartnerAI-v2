@@ -312,8 +312,8 @@ class Turns:
         try:
             deed = self._commands.direct(text) or await self._skill(text)
             if deed and deed.state != "started":
-                level: Literal["info", "problem"] = "info" if deed.state == "done" else "problem"
-                self._send(Notice(text=deed.what, level=level))
+                level: Literal["info", "problem"] = "problem" if deed.state == "failed" else "info"
+                self._send(Notice(text=deed.what[:300], level=level))
             clothes = await self._dress(text)
             turn.outfit = clothes.change if clothes else None
             rig = self._abilities()
@@ -349,7 +349,7 @@ class Turns:
         """Decide first and act, then speak. The words can then never promise something else."""
         maybe = self._commands.cues(text)
         wanted = await self._speaker.wanted(text, maybe) if maybe else None
-        return self._commands.start(wanted, text) if wanted else None
+        return await self._commands.start(wanted, text) if wanted else None
 
     async def _dress(self, text: str) -> Clothes | None:
         """The same for clothes. None when the sentence has nothing to do with them."""
