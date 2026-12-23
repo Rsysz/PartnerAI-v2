@@ -97,6 +97,13 @@ npm run character -- run
 
 `try <版本>` 開一個視窗，每個動作、表情和穿搭都有按鈕，也可以全部輪流、一直重複、放慢或張嘴說話。還沒核准的版本也能試，不會影響使用中的她。
 
+動作寫在 [book.py](partnerai/spine/book.py)，每個部位一行，用秒數和幅度描述，同一份套用在每個角色上。加一個動作的順序：
+
+1. 在 `BOOK` 加一段，各部位的意思寫在 [gestures.py](partnerai/spine/gestures.py) 開頭。
+2. 執行 `npm run character -- try 毛衣短裙`。寫角色的名稱時，會用現在的程式臨時建一份來看，不留下版本。改一次、看一次，約 5 秒。
+3. 在 [dialogue.py](partnerai/adapters/dialogue.py) 的 `GESTURES` 寫它的中文名稱，她聊天時才會用。
+4. 用 `build 毛衣短裙` 建出版本，看過再核准。
+
 | 其他指令 | 用途 |
 |---|---|
 | `list` | 每個角色做到哪裡，以及所有版本 |

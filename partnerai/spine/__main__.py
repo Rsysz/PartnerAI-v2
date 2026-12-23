@@ -7,6 +7,7 @@ import json
 import os
 import signal
 import sys
+import tempfile
 import threading
 from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
@@ -243,9 +244,16 @@ def _review(given: argparse.Namespace, library: Library, _: Queue) -> None:
     _pictures(library, library.find(given.version))
 
 
-def _try(given: argparse.Namespace, library: Library, _: Queue) -> None:
+def _try(given: argparse.Namespace, library: Library, queue: Queue) -> None:
     names = {"animations": GESTURES, "emotions": EMOTIONS, "outfits": OUTFITS}
-    open_window(library, library.find(given.version), names)
+    project = queue.folder / given.version
+    if not project.is_dir():
+        open_window(library, library.find(given.version), names)
+        return
+    # While somebody works on a gesture, no version of each attempt shall stay.
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+        own = Library(Path(folder))
+        open_window(own, own.add(project), names)
 
 
 def _pictures(library: Library, version: str) -> None:
@@ -377,7 +385,8 @@ def _parser() -> argparse.ArgumentParser:
         ("publish", "換上核准過的版本"),
     ):
         command = commands.add_parser(name, help=text)
-        command.add_argument("version", help="版本編號的前幾個字，至少六個")
+        first = "版本編號的前幾個字，至少六個"
+        command.add_argument("version", help=first + ("，或角色的名稱" if name == "try" else ""))
         if name in ("approve", "reject"):
             command.add_argument("--note", default="", help="原因或備註")
     commands.add_parser("rollback", help="回到上一版")

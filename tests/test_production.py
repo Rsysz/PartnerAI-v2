@@ -442,7 +442,7 @@ def test_only_her_own_body_is_measured_again(tmp_path):
 
 
 def test_he_picks_another_face_without_splitting_the_rest_again(tmp_path):
-    queue = Queue(tmp_path)
+    queue = Queue(tmp_path / "characters")
     drawing = DRAWING.model_copy(update={"faces": {"happy": "smiling", "calm": "at ease"}})
     person = queue.new("毛衣", "navy sweater", drawing, seed=10)
     studio = Studio(person)
@@ -451,7 +451,9 @@ def test_he_picks_another_face_without_splitting_the_rest_again(tmp_path):
     with pytest.raises(ValueError, match="shy"):
         queue.face(person.name, "shy")
     for feeling, words, asked in (("happy", "", "smiling"), ("shy", "blushing", "blushing")):
-        where = queue.face(person.name, feeling, words)
+        order = filter(None, ("face", person.name, feeling, words))
+        assert main(["--data", str(tmp_path), *order]) == 0
+        where = queue.where(f"毛衣 {feeling}")
         artist = Studio(where)
         assert not artist.make() and load(where).choose and load(where).costume == asked
         assert picture(where / "choices.png").size == (4 * 840, 900)
