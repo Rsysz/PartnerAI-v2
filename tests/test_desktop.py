@@ -120,12 +120,16 @@ def words(file: Path) -> None:
         out.writeframes(sound.tobytes())
 
 
-def _drive(scenario: str, data: Path) -> tuple[int, str]:
+def _electron(script: str, *words: str | Path) -> subprocess.CompletedProcess[bytes]:
     package = ROOT / "node_modules/electron"
     electron = package / "dist" / (package / "path.txt").read_text(encoding="utf-8").strip()
     env = {k: v for k, v in os.environ.items() if k != "ELECTRON_RUN_AS_NODE"}
-    script = ROOT / "desktop/tests/drive.cjs"
-    done = subprocess.run([electron, script, scenario, data], env=env, capture_output=True)
+    command = [electron, ROOT / "desktop/tests" / script, *words]
+    return subprocess.run(command, env=env, capture_output=True)
+
+
+def _drive(scenario: str, data: Path) -> tuple[int, str]:
+    done = _electron("drive.cjs", scenario, data)
     log = data / "logs/desktop.log"
     text = log.read_text(encoding="utf-8") if log.exists() else ""
     return done.returncode, done.stderr.decode("utf-8", "replace") + text
@@ -136,6 +140,14 @@ def test_the_real_program(runs, name):
     for code, text in runs[name].result():
         assert code == 0, text
         assert "page:" not in text and "unreadable" not in text, text
+
+
+def test_every_gesture_can_be_tried_by_hand(folder, library):
+    names = {"animations": {"wave": "揮手"}, "emotions": {}, "outfits": {}}
+    own = folder / "trial"
+    own.mkdir()
+    done = _electron("trial.cjs", library.folder, library.versions()[0], own, json.dumps(names))
+    assert done.returncode == 0, done.stderr.decode("utf-8", "replace")
 
 
 def test_the_review_finds_the_one_gesture_that_changed(folder, library):

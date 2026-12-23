@@ -15,13 +15,14 @@ from pathlib import Path
 from typing import get_args
 
 from ..adapters.comfy import Comfy
+from ..adapters.dialogue import EMOTIONS, GESTURES, OUTFITS
 from ..adapters.studio import Borrowed, Studio, door
 from ..adapters.workshop import BUSY_EXIT
 from ..app import Config
 from ..core.contracts import Emotion
 from .build import read
 from .library import SHEET, Library
-from .motion import GESTURES
+from .motion import GESTURES as DRAWN
 from .production.dressing import PARTS
 from .production.hands import SHAPES
 from .production.jobs import PERSON, Busy, Queue, load, state, wear
@@ -31,7 +32,7 @@ from .production.pipeline import run
 from .production.rigc import Runner, bun
 from .production.stops import Stopped
 from .production.work import Tools, Work
-from .review import CHANGES, ROOT, review
+from .review import CHANGES, ROOT, open_window, review
 from .validation import Document
 
 DRAWING = ROOT / "character/drawing.json"
@@ -242,11 +243,17 @@ def _review(given: argparse.Namespace, library: Library, _: Queue) -> None:
     _pictures(library, library.find(given.version))
 
 
+def _try(given: argparse.Namespace, library: Library, _: Queue) -> None:
+    names = {"animations": GESTURES, "emotions": EMOTIONS, "outfits": OUTFITS}
+    open_window(library, library.find(given.version), names)
+
+
 def _pictures(library: Library, version: str) -> None:
     changed, folder = review(library, version), library.pictures(version)
     print(f"所有姿勢：{folder / SHEET}")
     if changed:
         print(f"跟使用中的版本不同的 {len(changed)} 個：{folder / CHANGES}")
+    print(f"親自試動作：try {version[:12]}")
     print(f"看過之後：approve {version[:12]}，或 reject {version[:12]} --note 原因")
 
 
@@ -297,6 +304,7 @@ COMMANDS: dict[str, Callable[[argparse.Namespace, Library, Queue], None]] = {
     "retry": _retry,
     "build": _build,
     "review": _review,
+    "try": _try,
     "approve": _decide,
     "reject": _decide,
     "publish": _publish,
@@ -359,10 +367,11 @@ def _parser() -> argparse.ArgumentParser:
     build = commands.add_parser("build", help="重新建出一個版本，不用再畫圖或編譯")
     build.add_argument("name")
     build.add_argument(
-        "--gesture", action="append", default=[], choices=sorted(GESTURES), help="重新計算這個動作"
+        "--gesture", action="append", default=[], choices=sorted(DRAWN), help="重新計算這個動作"
     )
     for name, text in (
         ("review", "畫出所有姿勢，並跟使用中的版本比對"),
+        ("try", "開視窗親自試每個動作、表情和穿搭，不會改到使用中的版本"),
         ("approve", "看過畫面，這個版本可以用"),
         ("reject", "看過畫面，這個版本不能用"),
         ("publish", "換上核准過的版本"),
