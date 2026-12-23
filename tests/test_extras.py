@@ -79,14 +79,14 @@ def test_each_piece_stands_where_it_was_painted(tmp_path: Path) -> None:
         )
 
 
-def test_the_texture_grows_below_and_nothing_old_moves(tmp_path: Path) -> None:
+def test_the_texture_grows_beside_and_nothing_old_moves(tmp_path: Path) -> None:
     project, stage = put(tmp_path, FIST, HORNS)
     atlas = extras.add(project, rig(), {"sets": {}}, stage)
     assert atlas == (stage / "skeleton.atlas").read_text(encoding="utf-8")
-    assert atlas.startswith(ATLAS.replace("64, 40", "64, 89"))
+    assert atlas.startswith(ATLAS.replace("64, 40", "168, 40"))
     with Image.open(stage / "skeleton.png") as image:
         page = np.asarray(image)
-    assert page.shape == (89, 64, 4) and (page[:40] == page[0, 0]).all()
+    assert page.shape == (40, 168, 4) and (page[:, :64] == page[0, 0]).all()
     lines = atlas.splitlines()
     x, y, w, h = map(int, lines[lines.index("horns") + 1].removeprefix("bounds:").split(","))
     assert (w, h) == (40, 13)

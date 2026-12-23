@@ -13,9 +13,11 @@ from .work import Work
 
 STEPS: dict[str, Callable[[Work], None]] = {
     "paint": splitting.paint,
+    "finish": splitting.finish,
     "full": splitting.full,
     "head_box": splitting.head_box,
     "head": splitting.head,
+    "measure": splitting.measure,
     "plan": splitting.plan,
     "faces": splitting.faces,
     "touchup": splitting.touchup,
@@ -25,13 +27,15 @@ STEPS: dict[str, Callable[[Work], None]] = {
     "pack": rigging.pack,
     "wear": splitting.put_on,
 }
-PAINTS = ("paint", "full", "head", "faces")
+PAINTS = ("paint", "finish", "full", "head", "measure", "faces")
 """These need the graphics card, the others only the processor."""
 WORDS = {
     "paint": "畫圖",
+    "finish": "細修和畫頭",
     "full": "拆全身",
     "head_box": "找出頭",
     "head": "拆頭",
+    "measure": "測頭的深度",
     "plan": "安排圖層",
     "faces": "畫表情",
     "touchup": "修圖層",

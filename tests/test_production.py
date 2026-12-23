@@ -13,7 +13,7 @@ from PIL import Image
 from partnerai.spine.__main__ import main
 from partnerai.spine.build import COMPILED, PACKED, read, write
 from partnerai.spine.extras import EXTRAS, Extras
-from partnerai.spine.production import accessories, dressing
+from partnerai.spine.production import accessories, dressing, portrait
 from partnerai.spine.production.jobs import BUSY, Queue, load
 from partnerai.spine.production.judging import Score
 from partnerai.spine.production.painting import AGE_LOCK, Drawing, Painter, picture, png
@@ -25,6 +25,13 @@ SIZE = (120, 200)
 HEAD = (30, 0, 90, 60)
 PLAN = [["bottomwear", "full", "skirt"], ["topwear", "full", "top"], ["face", "head", "face"]]
 DRAWING = Drawing(checkpoint="paper", who="a woman", body="standing")
+
+
+@pytest.fixture(autouse=True)
+def small_heads(monkeypatch):
+    """The pretend person is far too small to stand in the real pose."""
+    head = portrait.Head(middle=60, eyes=20, line=40, box=HEAD)
+    monkeypatch.setattr(portrait, "find", lambda figure, pose: head)
 
 
 def test_a_redirected_list_keeps_the_names_in_utf8(tmp_path):
@@ -45,9 +52,13 @@ def pieces(seed):
 
 
 class Studio:
+    plan = PLAN
+
     def __init__(self, where):
         self.where = where
         self.seeds = []
+        self.finished = []
+        """Seeds of the chosen draft: once for all of her and once for her head."""
         self.freed = 0
         self.holding = False
         self.recall = False
@@ -55,7 +66,7 @@ class Studio:
         self.refusals = 0
         self.blocked = False
         self.notes = []
-        self.commands, self.quick = [], {}
+        self.commands, self.images, self.quick = [], [], {}
         self.pages = 1
         self.after_picture = lambda: None
 
@@ -91,12 +102,15 @@ class Studio:
     def render(self, workflow):
         assert self.holding
         seed = workflow["paint"]["inputs"]["seed"]
-        self.seeds.append(seed)
+        inside = "noise" in workflow
+        close = inside and workflow["save"]["inputs"]["images"] == ["image", 0]
+        finishes = close and "fit" in workflow if inside else "base" in workflow
+        (self.finished if finishes else self.seeds).append(seed)
         painting = Image.new("RGB", SIZE, "white")
         for x, y, part in pieces(seed).values():
             painting.paste(part, (x, y))
         self.after_picture()
-        return png(painting if "fit" in workflow else painting.crop(HEAD))
+        return png(painting.crop(HEAD) if close else painting)
 
     def free(self):
         assert self.holding
@@ -126,19 +140,20 @@ class Studio:
             assert (where / command[command.index("--source") + 1]).is_file()
         elif step == "comfy":
             out = command[command.index("--out") + 1]
+            self.images.append(command[command.index("--image") + 1])
             self.quick[out] = "--steps" in command
             self.split(where / out)
         elif "--head-box" in command:
             return json.dumps({"head_box": HEAD})
         elif "--propose-plan" in command:
-            return json.dumps({"plan": PLAN, "extend_below_crop": []})
+            return json.dumps({"plan": self.plan, "extend_below_crop": []})
         elif step == "assemble":
             clean, rig = where / "layers/clean", where / command[-1] / "rig"
             (rig / "parts").mkdir(parents=True, exist_ok=True)
             parts = []
             for layer in read(clean / "layers.json")["layers"]:
                 tag = layer["name"]
-                name = next(name for name, _, t in PLAN if t == tag)
+                name = next(name for name, _, t in self.plan if t == tag)
                 shutil.copyfile(clean / f"parts/{tag}.png", rig / f"parts/{name}.png")
                 parts.append({"name": name, "x": layer["left"], "y": layer["top"]})
             info = {"parts": parts, "rig_size": SIZE, "scale_rig_per_source": 1}
@@ -208,6 +223,8 @@ def jewellery():
 
 
 def test_the_head_fits_in_the_painting_with_room_for_antlers():
+    assert accessories.raised((642, 160, 1033, 551)) == (16, (642, 176, 1033, 567))
+    assert accessories.raised((40, 20, 80, 60)) == (0, (40, 20, 80, 60))
     assert accessories.crop((642, 160, 1033, 551), (1664, 2432)) == (497, 0, 1177, 680)
     assert accessories.crop((80, 160, 120, 200), SIZE) == (50, 130, 120, 200)
 
@@ -274,6 +291,29 @@ def test_only_the_head_is_split_and_the_pieces_go_straight_on_the_finished_perso
         with Image.open(person / f"extras/{piece.name}.png") as image:
             assert image.size == size
             assert image.getpixel((image.width // 2, image.height // 2)) == colour
+
+
+def test_antlers_may_stand_higher_than_the_painting(tmp_path):
+    queue = Queue(tmp_path)
+    person = queue.new("毛衣", "navy sweater", DRAWING, seed=10)
+    assert Studio(person).make()
+    config = read(person / "config.json")
+    config["seethrough"]["head_box"] = [40, 10, 80, 50]
+    write(person / "config.json", config)
+    where = queue.dress(person.name, "聖誕", "accessories", "red antlers", alias="鹿角")
+    artist = Jeweller(where, jewellery())
+    assert not artist.make() and load(where).choose
+    assert read(where / "config.json")["seethrough"]["head_box"] == [25, 0, 95, 70]
+    queue.pick(where.name, 1)
+    before, after = picture(person / "painting.png"), picture(where / "painting.png")
+    assert after.size == (SIZE[0], SIZE[1] + 8)
+    assert after.crop((0, 68, SIZE[0], after.height)).tobytes() == (
+        before.crop((0, 60, *SIZE)).tobytes()
+    )
+    assert after.getpixel((60, 12)) == (255, 0, 0)
+    assert artist.make()
+    pieces = {p.slot: p for p in Extras.model_validate(read(person / EXTRAS)).pieces}
+    assert pieces["headwear"].at == (60, 3) and pieces["earwear_r"].at == (42, 34)
 
 
 def test_replacing_one_set_keeps_the_other_set_the_hands_and_the_costume(tmp_path):
@@ -402,7 +442,7 @@ def test_she_makes_the_person_again_with_the_skirt_he_picked(tmp_path):
     studio = Studio(person)
     assert studio.make() and load(person).done
     assert read(person / "config.json")["generation"]["seed"] == 13
-    assert studio.freed == 4 and queue.waiting() == []
+    assert studio.freed == 6 and queue.waiting() == []
     skirt = queue.dress(person.name, "長裙", "skirt", "purple skirt")
     clothes = Studio(skirt)
     assert run(queue, lambda w: clothes.work(), review) == [{"name": "長裙", "state": "choose"}]
@@ -413,7 +453,7 @@ def test_she_makes_the_person_again_with_the_skirt_he_picked(tmp_path):
     studios = {person: studio, skirt: clothes}
     made = run(queue, lambda w: studios[w].work(), review)
     assert made == [{"name": "毛衣", "state": "made", "version": "a123456"}]
-    assert load(skirt).done and load(person).done and studio.freed == 4
+    assert load(skirt).done and load(person).done and studio.freed == 6
     sets = read(person / PACKED / "skeleton.json")["assemble"]["alternates"]
     assert [(s["name"], s["parts"]) for s in sets] == [
         ("happy", ["face"]),
@@ -445,7 +485,104 @@ def test_only_her_own_body_is_measured_again(tmp_path):
     assert again("propose")[-2:] == ["build", "repack"]
 
 
-def test_he_picks_another_face_without_splitting_the_rest_again(tmp_path):
+class Portraits(Studio):
+    """The head is six times as large as its square in the figure."""
+
+    plan = (*PLAN, ("iris_l", "head", "irides-l"))
+
+    def render(self, workflow):
+        made = super().render(workflow)
+        if "noise" not in workflow:
+            return made
+        if "fit" in workflow:
+            with Image.open(BytesIO(made)) as crop:
+                head = crop.resize((360, 360))
+            head.paste("blue", (0, 0, 24, 24))  # outside the part copied into the figure
+        else:
+            head = Image.new("RGB", (360, 360), (235, 110 + self.seeds[-1] % 100, 150))
+        if "closed eyes" not in workflow["pos"]["inputs"]["text"]:
+            head.paste("navy", (186, 124, 247, 153))
+        return png(head)
+
+    def split(self, out):
+        if out.name != "head":
+            return super().split(out)
+        head = picture(self.where / self.images[-1])
+        assert head.size == (360, 360)
+        # The layer is paler than the painting. Cleaning takes back the colour that shows.
+        skin = np.full((180, 180, 4), (190, 205, 235, 255), np.uint8)
+        parts = {"face": (90, 72, skin)}
+        if head.getpixel((216, 138)) == (0, 0, 128):
+            parts["irides-l"] = (186, 124, np.full((29, 61, 4), (128, 0, 0, 255), np.uint8))
+        save_run(out, parts, {tag: tag for tag in parts}, head.size, b"")
+
+
+def test_a_face_ordered_later_is_as_large_as_the_others_even_when_he_replaces_it(tmp_path):
+    queue = Queue(tmp_path)
+    drawing = DRAWING.model_copy(update={"faces": {"calm": "at ease"}, "mole": "left"})
+    person = queue.new("毛衣", "navy sweater", drawing, seed=10)
+    studio = Portraits(person)
+    assert studio.make()
+    checked = load(person).checked
+    face = person / "alt/shy"
+    close = person / "close"
+    kept = [
+        person / "painting.png", person / "head.png", *(person / "layers").rglob("*"),
+        *(person / "alt/calm").rglob("*"), *close.glob("*.png"),
+    ]  # fmt: skip
+    before = {path: path.read_bytes() for path in kept if path.is_file()}
+
+    def choose(words, pick):
+        previous = (face / "head.png").read_bytes() if face.exists() else None
+        order = queue.face(person.name, "shy", words)
+        artist = Portraits(order)
+        studio.commands.clear()
+
+        def start(where):
+            return studio.work() if where == person else artist.work()
+
+        assert run(queue, start, review) == [{"name": order.name, "state": "choose"}]
+        sheet = picture(order / "choices.png")
+        assert sheet.size == (4 * 840, 900) and len(set(artist.seeds)) == 4
+        for i, seed in enumerate(artist.seeds):
+            candidate = picture(order / f"paint/{seed}.png")
+            assert candidate.size == (360, 360)
+            assert sheet.getpixel((840 * i + 24, 84)) == (0, 0, 255)
+            assert sheet.getpixel((840 * i + 420, 480)) == candidate.getpixel((180, 180))
+        queue.pick(order.name, pick)
+        chosen = picture(order / f"paint/{artist.seeds[pick - 1]}.png")
+        if previous:
+            assert (face / "head.png").read_bytes() == previous
+        assert run(queue, start, review) == [
+            {"name": person.name, "state": "made", "version": "a123456"}
+        ]
+        assert artist.images == ["head.png"] and artist.quick == {"layers/head": True}
+        assert studio.commands == ["assemble", "rig", "skeleton", "repack"]
+        assert checked and load(person).checked == checked
+        assert all(path.read_bytes() == data for path, data in before.items())
+        assert load(person).drawing.faces["shy"] == words
+        assert (face / "split").is_file() and (face / "layers/clean/layers.json").is_file()
+        head = portrait.mole(chosen, (216, 138), "left", 360)
+        small = portrait.into(picture(person / "painting.png"), chosen, HEAD)
+        small = portrait.mole(small, (66, 23), "left", 60)
+        assert picture(face / "head.png") == head and picture(face / "painting.png") == small
+        assert picture(face / "layers/head/parts/face.png").getpixel((135, 83))[0] < 140
+        assert picture(close / "shy_face.png").getpixel((92, 110)) == chosen.getpixel((180, 180))
+        sets = read(person / PACKED / "skeleton.json")["assemble"]["alternates"]
+        assert [one["name"] for one in sets] == ["calm", "shy"]
+        names = [piece["name"] for piece in read(close / "close.json")["pieces"]]
+        assert names.count("shy_face") == 1 and "calm_face" in names
+        return sets[1], names
+
+    first, names = choose("blushing", 3)
+    assert first["parts"] == ["face", "iris_l"]
+    assert "shy_iris_l" in names and (close / "shy_iris_l.png").is_file()
+    second, names = choose("blushing, closed eyes", 1)
+    assert second["parts"] == ["face"] and second["hides"] == ["iris_l"]
+    assert "shy_iris_l" not in names and not (close / "shy_iris_l.png").exists()
+
+
+def test_he_can_still_order_faces_for_a_person_without_a_large_head(tmp_path):
     queue = Queue(tmp_path / "characters")
     drawing = DRAWING.model_copy(update={"faces": {"happy": "smiling", "calm": "at ease"}})
     person = queue.new("毛衣", "navy sweater", drawing, seed=10)
@@ -455,6 +592,10 @@ def test_he_picks_another_face_without_splitting_the_rest_again(tmp_path):
         "layers/full": False, "layers/head": False,
         "alt/happy/layers/head": True, "alt/calm/layers/head": True,
     }  # fmt: skip
+    # A person made before heads were painted on their own.
+    for head in person.rglob("head.png"):
+        head.unlink()
+    shutil.rmtree(person / "close")
     calm = (person / "alt/calm/painting.png").read_bytes()
     with pytest.raises(ValueError, match="shy"):
         queue.face(person.name, "shy")
@@ -469,8 +610,10 @@ def test_he_picks_another_face_without_splitting_the_rest_again(tmp_path):
         studio.commands.clear()
         assert artist.make() and studio.make()
         assert artist.commands == ["inputs", "comfy"] and artist.quick == {"layers/head": True}
+        assert artist.images == ["inputs/st_input_head.png"]
         assert studio.commands == ["assemble", "rig", "skeleton", "repack"]
         face = person / f"alt/{feeling}"
+        assert not (face / "head.png").exists() and not (person / "close").exists()
         assert (face / "painting.png").read_bytes() == (where / "painting.png").read_bytes()
         assert load(person).drawing.faces[feeling] == asked
     assert (person / "alt/calm/painting.png").read_bytes() == calm
@@ -504,7 +647,7 @@ def test_a_missing_compiler_output_needs_him_instead_of_another_painting(tmp_pat
     assert studio.make()
     queue.redo(person.name, "full")
     assert load(person).step == "full" and studio.make()
-    assert studio.seeds == [10, 11, 12, 13]
+    assert studio.seeds == [10, 11, 12, 13] and studio.finished == [13, 13]
 
 
 def test_both_a_shutdown_and_a_recall_keep_every_whole_picture(tmp_path):
@@ -524,8 +667,8 @@ def test_both_a_shutdown_and_a_recall_keep_every_whole_picture(tmp_path):
 
     second.after_picture = ask_for_card
     assert second.make() and second.seeds == [11, 12, 13]
-    assert "毛衣：畫圖（1/11），等顯示卡空出來" in second.notes
-    assert second.freed == 4 and not second.holding
+    assert "毛衣：畫圖（1/13），等顯示卡空出來" in second.notes
+    assert second.freed == 6 and not second.holding
 
 
 def test_the_next_order_counts_even_while_the_only_maker_is_working(tmp_path):

@@ -2,10 +2,15 @@
 
 from typing import Any
 
+from numpy import interp
+
 Point = tuple[float, float]
 Key = tuple[float, float, float, float]
 Target = tuple[str, float, float, float, str]
 Gesture = dict[str, list[Any]]
+
+BREATH = 2.5
+"""Seconds. Her chest is highest after a quarter of it."""
 
 
 def arc(start: float, end: float, high: float) -> list[Point | Key]:
@@ -23,13 +28,32 @@ def sway(first: int, last: int, much: float, late: float = 0.0) -> list[Point]:
     return [(n + late, much if (n - first) % 2 == 0 else -much) for n in range(first, last)]
 
 
+def breaths(drift: list[Point], much: float, top: float) -> list[Point | Key]:
+    """Eight breaths in twenty seconds around a slow drift, up quickly and down slowly. The first
+    one is full at `top`."""
+    rise = 0.42 * BREATH
+    times, middles = zip(*drift, strict=True)
+    ways = [
+        key
+        for i in range(8)
+        for key in ((BREATH * i + top, much), (BREATH * (i + 1) + top - rise, -much))
+    ]
+    keys: list[Point | Key] = [(t, float(interp(t, times, middles)) + way) for t, way in ways]
+    # The loop ends somewhere on the way up and has to go on at the same speed.
+    done = 1 - top / rise
+    seam = middles[0] + much * (2 * done**2 * (3 - 2 * done) - 1)
+    speed = 12 * much * done * (1 - done) / rise
+    return [(0, seam, speed, speed), *keys, (20, seam, speed, speed)]
+
+
 def beats(seconds: float, gesture: Gesture) -> Gesture:
     """Music counts in beats and Spine in seconds."""
     return {part: [(k[0] * seconds, *k[1:]) for k in keys] for part, keys in gesture.items()}
 
 
 BOOK: dict[str, Gesture] = {
-    # Twenty seconds fit six idle breaths. Blinks vary and the head trails the eyes.
+    # It repeats after twenty seconds, like three rounds of `sway`. Blinks vary and the head trails
+    # the eyes. With every breath the head nods a little, later than the chest.
     "alive": {
         "lids": [(0, 0), *blinks(1.7, 5.15, 5.5, 9.6, 13.3, 17.2), (20, 0)],
         "gaze_x": [
@@ -44,15 +68,13 @@ BOOK: dict[str, Gesture] = {
             (0, 0.04), (2.6, -0.03), (3.9, 0.2), (5.1, 0.18), (6.4, -0.02), (9, -0.2),
             (10.6, -0.04), (14, 0.06), (16.4, 0.12), (18.4, 0), (20, 0.04),
         ],
-        "head_y": [
-            (0, 0.02), (2.2, -0.05), (4.2, 0.08), (6.6, -0.03), (9.4, 0.06), (12.6, -0.14),
-            (14.2, 0.02), (17, 0.07), (20, 0.02),
-        ],
+        "head_y": breaths(
+            [(0, 0), (4.2, 0.06), (6.6, -0.03), (9.4, 0.05), (12.6, -0.14), (14.4, 0), (17, 0.05),
+             (20, 0)], 0.1, 0.95,
+        ),
         "head": [(0, 0.5), (4, -0.9), (7.5, 0.7), (11.5, 1.4), (15.5, -0.8), (20, 0.5)],
         "body_x": [(0, 0), (4.6, 0.2), (9.4, -0.22), (14.4, 0.14), (18, -0.08), (20, 0)],
-        "body_y": [
-            key for i in range(6) for key in ((i * 10 / 3, -0.02), (i * 10 / 3 + 1.4, 0.3))
-        ] + [(20, -0.02)],
+        "body_y": breaths([(0, 0.15), (20, 0.15)], 0.17, BREATH / 4),
         # Hands at rest are never quite open and never quite still.
         "fingers_r": [(0, 0.16), (3.4, 0.3), (7, 0.14), (11.2, 0.26), (15.6, 0.12), (20, 0.16)],
         "fingers_l": [(0, 0.24), (2.2, 0.14), (6.1, 0.28), (10.4, 0.15), (16.8, 0.3), (20, 0.24)],
@@ -340,7 +362,8 @@ BOOK: dict[str, Gesture] = {
     },
     # Both cheeks are warm. She turns away, looks back once and hides again.
     "shy": {
-        "hands": [(0, None), (0.7, "cheek"), (3.1, "cheek"), (3.9, None)],
+        "hand_r": [(0, None), (0.7, "cheek"), (3.1, "cheek"), (3.9, None)],
+        "hand_l": [(0, None), (0.7, "far_cheek"), (3.1, "far_cheek"), (3.9, None)],
         "front": [(0, ""), (0.36, "rl"), (3.5, "")],
         "fingers": [(0, 0), (0.7, 0.2), (3.1, 0.16), (3.9, 0)],
         "head_x": [(0, 0), (0.8, 0.6), (1.5, 0.55), (1.95, 0.3), (2.4, 0.3), (2.8, 0.55), (3.9, 0)],
@@ -576,7 +599,8 @@ REACH: dict[str, Target] = {
     "clap": ("chest", 0.006, 0.03, 0.98, "low"),
     "chin": ("mouth", 0.012, -0.03, 0.7, "low"),
     "mouth": ("mouth", 0.012, -0.016, 0.7, "low"),
-    "cheek": ("mouth", 0.052, -0.02, 0.72, "low"),
+    "cheek": ("mouth", 0.044, -0.02, 0.72, "low"),
+    "far_cheek": ("mouth", 0.064, -0.024, 0.72, "low"),  # when she turns toward this hand
     "crown": ("eye", 0.0, 0.085, 0.9, "high"),
     "sky": ("eye", 0.075, 0.2, 1.0, "high"),
     "side": ("hip", 0.076, -0.045, 0.94, "low"),

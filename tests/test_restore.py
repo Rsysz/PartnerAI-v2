@@ -17,6 +17,7 @@ from partnerai.spine.production.restore import (
     Mask,
     Part,
     Pixels,
+    _skin,
     _touching,
     correct,
     flat,
@@ -752,3 +753,15 @@ def test_the_compiler_sees_one_run_of_the_corrected_layers(tmp_path: Path) -> No
             "hides": ["face"],
         }
     ]
+
+
+def test_the_face_ends_at_the_chin_and_the_line_of_a_lock_belongs_to_the_hair() -> None:
+    order = ["hair_back", "neck", "topwear", "face"]
+    owner = np.full((40, 40), 0, np.int16)
+    owner[:, 10:30] = 1
+    owner[:26, 5:35] = 3  # by its colour the shadow below the chin went to the face
+    drawn = {i: np.zeros(owner.shape, bool) for i in range(4)}
+    drawn[0][:, :] = drawn[3][:15, 5:35] = drawn[1][:, 13:30] = True
+    _skin(owner, order, drawn)
+    assert (owner[:18, 5:35] == 3).all()  # its own outline stays
+    assert (owner[19:, 13:30] == 1).all() and (owner[19:, 5:13] == 0).all()

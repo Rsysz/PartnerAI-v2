@@ -35,6 +35,9 @@ def test_only_the_mole_of_the_original_face_stays() -> None:
 def test_a_face_without_a_mole_gets_none() -> None:
     made = keep_marks(face((130, 100)), face())
     assert not dark(made, 130, 100)
+    tiny = face()
+    ImageDraw.Draw(tiny).rectangle((50, 110, 51, 111), fill=(70, 40, 40))
+    assert dark(tiny, 50, 110) and not dark(keep_marks(tiny, face()), 50, 110)
 
 
 class Canvas:

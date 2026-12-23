@@ -4,7 +4,9 @@ import {
   SkeletonJson, TextureAtlas, TextureFilter,
 } from '@esotericsoftware/spine-webgl';
 import type {Bundle} from '../bridge';
+import {Chart} from './chart';
 import {fixture} from './fixture';
+import {Lighting} from './light';
 import {Rig, type Frame} from './rig';
 
 /** The outline of the built-in figure, which has no pictures to measure. */
@@ -26,10 +28,13 @@ export class Stage {
   actor: Actor | null = null;
   private readonly context: ManagedWebGLRenderingContext;
   private readonly renderer: SceneRenderer;
+  /** Where the light comes from. The scene may change it at any time. */
+  readonly lighting: Lighting;
 
   constructor(private readonly canvas: HTMLCanvasElement) {
     this.context = new ManagedWebGLRenderingContext(canvas, {alpha: true, premultipliedAlpha: true});
     this.renderer = new SceneRenderer(canvas, this.context);
+    this.lighting = new Lighting(this.context);
   }
 
   /**
@@ -99,12 +104,14 @@ export class Stage {
       const rig = new Rig(new SkeletonJson(loader).readSkeletonData(skeleton), {...made, frame});
       const {reach, figure} = rig.frame;
       if (!(reach > 0 && figure > 0 && Number.isFinite(reach + figure))) throw new Error('no outline');
+      const {lighting} = this, chart = Chart.of(rig.skeleton.data);
       return {
         rig,
         tall: 480,
         draw(renderer) {
           renderer.begin();
-          renderer.drawSkeleton(rig.skeleton);
+          if (chart) lighting.draw(renderer, rig.skeleton, chart);
+          else renderer.drawSkeleton(rig.skeleton);
           renderer.end();
         },
         dispose: () => atlas.dispose(),

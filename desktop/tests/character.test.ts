@@ -454,6 +454,29 @@ describe.skipIf(missing)('the real character', () => {
   });
 });
 
+test('new lips follow the voice, open faster than they close, and end closed', () => {
+  const bones = ['mouth', 'mouth_aim'].map((name) => ({name, parent: 'root'}));
+  const frame = {center: 0, bottom: 0, width: 1, height: 1, figure: 1000, reach: 1, rise: 1};
+  const rig = new Rig(body({bones: [{name: 'root'}, ...bones]}), {frame});
+  const mouth = rig.skeleton.findBone('mouth')!.pose, aim = rig.skeleton.findBone('mouth_aim')!.pose;
+  const until = (open: number, there: () => boolean) => {
+    let frames = 0;
+    for (; !there() && frames < 60; frames++) {
+      rig.speak(open);
+      rig.update(1 / 60);
+    }
+    return frames;
+  };
+  const opening = until(1, () => aim.y < -90), first = aim.x;
+  const closing = until(0, () => aim.y > -10);
+  expect(opening).toBeLessThan(closing);
+  expect(closing).toBeLessThan(10);
+  until(1, () => aim.y < -90);
+  expect(Math.abs(aim.x - first)).toBeGreaterThan(5); // no two syllables are quite the same
+  until(0, () => aim.y === 0);
+  expect([aim.x, 0 - aim.y, mouth.scaleY]).toEqual([0, 0, 1]);
+});
+
 describe('clothes', () => {
   function wardrobe() {
     const now: Record<string, string | null> = {body: 'body', neck: 'neck', eye: 'eye'};

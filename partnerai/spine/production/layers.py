@@ -123,6 +123,6 @@ def face_mask(head: Path, plan: Sequence[Sequence[str]]) -> Image.Image:
         if part in tags:
             face |= layer(tags[part])
     for part, tag in tags.items():
-        if part.startswith("hair"):
+        if part.startswith("hair") and part != "hair_back":  # that one lies behind the whole face
             face &= ~layer(tag)
     return Image.fromarray(face.astype(np.uint8) * 255)

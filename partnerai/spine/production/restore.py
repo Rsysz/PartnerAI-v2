@@ -50,6 +50,7 @@ HEAD = (*FINE, "face", "ear")
 """These swing apart and reveal their true shape. Allow just 3 pixels for sampling."""
 CRUMB = 60  # Merge smaller isolated pieces into a neighbour.
 INSET = 16  # Keep hidden art inside the silhouette so it stays hidden as parts move.
+CHIN = 3  # The line of the jaw is this wide outside the face that See-through drew.
 FAINT = 14  # Colours this close count as the same.
 LIFT = {("bottomwear", "topwear"): 44}
 """The hem rises about 31 pixels with the chest in a jump. Extend the waistband
@@ -583,6 +584,20 @@ def smooth(owner: Labels, order: Sequence[str], alpha: Field) -> None:
             owner[thin & (beside & ~rooted)[label]] = hair[-1]
 
 
+def _skin(owner: Labels, order: Sequence[str], drawn: Mapping[int, Mask]) -> None:
+    """Skin below the chin looks like the face and the line of a lock beside the neck like an
+    outline of the neck. See-through knows better, and a turn of the head would show both."""
+    place = {name: i for i, name in enumerate(order)}
+    face, neck, hair = (place.get(name) for name in ("face", "neck", "hair_back"))
+    if face is not None:
+        stray = (owner == face) & (_far(drawn[face]) > CHIN)
+        for j in range(face - 1, -1, -1):
+            mine = stray & drawn[j]
+            owner[mine], stray = j, stray & ~mine
+    if neck is not None and hair is not None:
+        owner[(owner == neck) & ~drawn[neck] & drawn[hair]] = hair
+
+
 def _soften(art: Field, seen: Mask, behind: Mask, base: Field) -> None:
     """Separate one or two blended edge pixels into line colour and opacity.
     The rear layer supplies the background."""
@@ -762,6 +777,7 @@ def restore(
     edges(owner, order, tones(), colour, outside)
     owners.crumbs(12)
     smooth(owner, order, alpha)
+    _skin(owner, order, drawn)
     # Assembly rejects tiny remnants like a necklace painted into the top.
     for i in range(len(order)):
         if (owner == i).sum() < CRUMB:

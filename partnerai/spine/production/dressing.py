@@ -21,7 +21,8 @@ GREY = (96, 110, 120)
 
 
 def region(person: Path, part: str) -> Mask:
-    """Where the clothes or accessories may be painted, in painting pixels."""
+    """Where the clothes or accessories may be painted, in painting pixels. For accessories the
+    painting may have more rows on top."""
     if not (person / "layers/clean/layers.json").exists():
         raise ValueError(f"「{person.name}」還沒校正圖層，請先執行 redo {person.name} touchup")
     with Image.open(person / "painting.png") as image:

@@ -1,6 +1,7 @@
 """C1 and C2 · Another shape for both hands, on an arm of plain colours."""
 
 import math
+import shutil
 from contextlib import nullcontext
 
 import cv2
@@ -194,6 +195,38 @@ def test_the_next_fist_replaces_the_first_and_the_others_stay(person, tmp_path):
     assert extras["pieces"][0] == old[1] and extras["costumes"] == {"聖誕": ["鹿角"]}
     assert [p["shape"] for p in extras["pieces"]] == ["peace", "fist", "fist"]
     assert {p.stem for p in folder.glob("*.png")} == {p["name"] for p in extras["pieces"]}
+
+
+def test_light_on_a_painted_hand_is_no_whiter_than_on_her_own():
+    grey = np.linspace(60, 255, 500)
+    painted, hers = (np.repeat(c[:, None], 3, axis=1) for c in (grey, 40 + grey * 0.7))
+    made = hands._tone(painted[None], painted, hers)[0]
+    assert np.percentile(made, 98) == pytest.approx(np.percentile(hers, 98), abs=2)
+    assert np.median(made) == pytest.approx(np.median(hers), abs=1)
+    assert (np.diff(made[:, 0]) > 0).all()
+
+
+def test_another_body_of_hers_gets_the_same_hands_without_painting(person, tmp_path):
+    queue = Queue(tmp_path)
+    other = queue.new("洋裝", "blue dress", DRAWING)
+    shutil.copytree(person, other, dirs_exist_ok=True)
+    with pytest.raises(ValueError, match="沒有手勢圖"):
+        queue.hands(other.name, person.name)
+    painted = Artist().hand(*hands.scene(person, FIST), "", "", 1, strength=1)
+    order = tmp_path / "order"
+    order.mkdir()
+    hands.join(person, FIST, painted).save(order / "painting.png")
+    hands.wear(person, order, "fist")
+    assert queue.hands(other.name, person.name) == ["fist"]
+    assert load(other).step == "pack" and not load(other).done and load(person).done
+    mine, hers = (Extras.model_validate(read(w / EXTRAS)).pieces for w in (person, other))
+    assert [(p.shape, p.side, p.turn) for p in mine] == [(p.shape, p.side, p.turn) for p in hers]
+    for one, two in zip(mine, hers, strict=True):
+        assert one.at == pytest.approx(two.at, abs=2.5)  # the joint is a little higher
+        sizes = [
+            Image.open(w / f"extras/{p.name}.png").size for w, p in ((person, one), (other, two))
+        ]
+        assert sizes[0] == pytest.approx(sizes[1], abs=5)
 
 
 def test_an_empty_picture_is_no_hand(person, tmp_path):
