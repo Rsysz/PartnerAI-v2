@@ -22,6 +22,7 @@ from numpy.typing import NDArray
 from .hair import DRIVE, hang
 from .head import Face
 from .mesh import Array, Mask, Mesh, Sheet, Weights, turning, xy
+from .nose import Nose
 from .weights import Document, Placed, _place
 
 Profile = NDArray[np.float32]
@@ -48,13 +49,16 @@ FAR = 8000  # Camera distance. The head grows a little as a bow brings it closer
 SKULL = 0.8
 """Head offset in front of the neck in half face widths. It drops well below the shoulders."""
 HEAD = (
-    "hair_back", "ear", "face", "eyewhite", "mouth", "iris", "lash", "brow", "hair_front",
+    "hair_back", "ear", "face", "nose", "eyewhite", "mouth", "iris", "lash", "brow", "hair_front",
     "headwear", "earwear",
 )  # fmt: skip
 TORSO = ("neck", "topwear", "bottomwear", "upperarm")
 """Includes layers such as coat_topwear. Only the shoulder follows the torso on an upper arm."""
 EYES = ("eyewhite", "iris", "lash")
 SKINS = ("mouth", "brow", "ear")
+LEAN = 2.0
+"""Degrees that the head leans back on a full turn, so that the line of the eyes drops towards the
+viewer. A head that turns exactly level looks like a turntable."""
 LOWERED = 0.25
 """How far the lids come down when she looks down. Otherwise she would seem to glare."""
 
@@ -232,11 +236,14 @@ def _meshes(
     return meshes, sheets
 
 
-def _divide(meshes: dict[Part, Mesh], face: Face) -> None:
-    """Make everything fine enough to bend."""
-    for (slot, _), mesh in meshes.items():
+def _divide(meshes: dict[Part, Mesh], face: Face) -> dict[Part, Nose]:
+    """Make everything fine enough to bend, and fold the nose."""
+    noses = {}
+    for (slot, name), mesh in meshes.items():
         head = _family(slot, HEAD)
-        if mesh.item.get("type", "region") != "region":
+        if head == "nose":
+            noses[slot, name] = Nose(mesh, face)
+        elif mesh.item.get("type", "region") != "region":
             mesh.split(CELL if head else FINE)
         elif head == "face":
             mesh.follow(face, SKIN)
@@ -244,6 +251,7 @@ def _divide(meshes: dict[Part, Mesh], face: Face) -> None:
             mesh.drape(face, SKIN)
         else:
             mesh.grid(TINY if head in EYES else SKIN if head in SKINS else CELL if head else FINE)
+    return noses
 
 
 def has_face(skeleton: Document) -> bool:
@@ -270,8 +278,9 @@ def relief(skeleton: Document, art: dict[str, Mask], bust: Document | None = Non
         [np.array(xy(places[index[f"eye_{side}"]])) for side in "rl"],
         sheets[base("face")].points(),
         np.concatenate(drawn) if drawn else None,
+        sheets[base("hair_front")].points() if "hair_front" in slots else None,
     )
-    _divide(meshes, face)
+    noses = _divide(meshes, face)
     hair = hang(skeleton, meshes, places, face)
     outline = np.concatenate(
         [sheets[base(slot)].points() for slot in ("topwear", "bottomwear") if slot in slots]
@@ -300,10 +309,12 @@ def relief(skeleton: Document, art: dict[str, Mask], bust: Document | None = Non
             if family == "hair_back":
                 seam = np.exp(-edge(mesh.at) / 60).astype(float) if edge else 0 * seam
             z = face.front(v)
-            moves = {
+            moves: dict[str, Callable[[float], Array]] = {
                 "head_x": partial(_head, face, family, u, v, seam, 1, 0),
                 "head_y": partial(_head, face, family, u, v, seam, 0, 1),
             }
+            if family == "nose":
+                moves["head_x"] = noses[slot, name].move
         else:
             sides = body.sides(sheets[slot, name].points())
             lift = 8.0 * (order.index(slot) > order.index("topwear"))
@@ -358,6 +369,11 @@ def relief(skeleton: Document, art: dict[str, Mask], bust: Document | None = Non
         for time, angle in _angles("head_y")
     ]
     clips["head_y"]["bones"] = {"head": {"translate": nod}}
+    lean = [
+        {"time": time, "value": round(LEAN * angle / ANGLES["head_x"][1], 3)}
+        for time, angle in _angles("head_x")
+    ]
+    clips["head_x"]["bones"]["head"] = {"rotate": lean}
     for bone, degrees in hair.roots.items():
         x, y = face.axis * face.wide @ turning(degrees)
         carried = [

@@ -23,6 +23,8 @@ import numpy as np
 from numpy.typing import NDArray
 
 from ..closeup import CLOSE, Closeup, Piece
+from ..nose import HIGH
+from . import nose
 from .layers import FACE_PARTS
 from .restore import matte, read, spread
 
@@ -32,8 +34,9 @@ Art = tuple[Field, Field]
 """BGR colour and alpha from 0 to 1, as large as the picture of the head."""
 
 ORDER = (
-    "hair_back", "neck", "topwear", "neckwear", "ear_r", "ear_l", "face", "mouth", "eyewhite_r",
-    "eyewhite_l", "iris_r", "iris_l", "lash_r", "lash_l", "brow_r", "brow_l", "hair_front",
+    "hair_back", "neck", "topwear", "neckwear", "ear_r", "ear_l", "face", "nose", "mouth",
+    "eyewhite_r", "eyewhite_l", "iris_r", "iris_l", "lash_r", "lash_l", "brow_r", "brow_l",
+    "hair_front",
 )  # fmt: skip
 """From back to front."""
 CLOTHES = ("topwear", "neckwear")
@@ -115,7 +118,34 @@ def clean(picture: Field, raw: Mapping[str, Art]) -> dict[str, Art]:
         below = below + (art - below) * alpha[name][..., None]
     if "neck" in made and "face" in made:
         made["neck"] = _longer(_as_light(made["neck"], made["face"]), made["neck"][1])
-    return made
+    if {"face", "mouth", "iris_r", "iris_l"} <= made.keys():
+        made["nose"] = _nose(
+            *made["face"], *(made[part][1] for part in ("iris_r", "iris_l", "mouth"))
+        )
+    return {name: made[name] for name in ORDER if name in made}
+
+
+def _nose(skin: Field, face: Field, right: Field, left: Field, mouth: Field) -> Art:
+    """The side of the nose, drawn at its place. Nothing in the picture of the head shows it."""
+    eyes = [_middle(right), _middle(left)]
+    level = round((eyes[0][1] + eyes[1][1]) / 2)
+    unit = np.count_nonzero(face[level] > 0.5) / 2
+    x, y = nose.find(skin, eyes[0], eyes[1], _middle(mouth)[1])
+    around = skin[
+        round(y - 0.3 * unit) : round(y + 0.2 * unit), round(x - unit / 4) : round(x + unit / 4)
+    ]
+    art, alpha = nose.draw(np.median(around.reshape(-1, 3), axis=0), unit)
+    left_, top = round(x - alpha.shape[1] / 2), round(y + HIGH[0] * unit)
+    whole = np.full(skin.shape, np.median(around.reshape(-1, 3), axis=0), np.float32)
+    solid = np.zeros(face.shape, np.float32)
+    view = slice(top, top + alpha.shape[0]), slice(left_, left_ + alpha.shape[1])
+    whole[view], solid[view] = art, alpha
+    return whole, solid
+
+
+def _middle(alpha: Field) -> tuple[float, float]:
+    ys, xs = np.nonzero(alpha > 0.5)
+    return float(xs.mean()), float(ys.mean())
 
 
 def _seen(

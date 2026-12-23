@@ -10,6 +10,7 @@ from PIL import Image
 
 from partnerai.spine import closeup, texture
 from partnerai.spine.production import closeup as cleaning
+from partnerai.spine.production import nose
 from partnerai.spine.production.layers import face_mask
 from partnerai.spine.weights import Document, _place
 
@@ -205,3 +206,17 @@ def test_a_full_side_goes_on_below(tmp_path: Path, monkeypatch: pytest.MonkeyPat
             assert x + w <= a or a + c <= x or y + h <= b or b + d <= y
     with Image.open(tmp_path / "skeleton.png") as page:
         assert f"size: {page.width}, {page.height}" in lines and page.width <= 120
+
+
+def test_the_side_of_the_nose_is_drawn_at_the_tip_and_mirrored() -> None:
+    skin = flat(SKIN)
+    skin[206:209, 201:204] = 255  # the only thing that a painting from the front shows of it
+    x, y = nose.find(skin, (150, 180), (250, 180), 240)
+    assert abs(x - 202) < 2 and abs(y - 207) < 2
+    plain = nose.find(flat(SKIN), (150, 180), (250, 180), 240)
+    assert plain[0] == 200 and 200 < plain[1] < 220, "without a mark between eyes and mouth"
+    colour, alpha = nose.draw(np.array(SKIN, float), 90)
+    np.testing.assert_allclose(alpha, alpha[:, ::-1])
+    assert alpha[:, 0].max() == 0 and alpha[:, alpha.shape[1] // 2].max() == 0, "it ends inside"
+    drawn = alpha > 0.5
+    assert drawn.any() and (colour[drawn] < np.array(SKIN) + 1).all(), "a line darker than skin"
