@@ -426,7 +426,7 @@ BOOK: dict[str, Gesture] = {
     },
     # Well done. The hand comes forward with a nod.
     "praise": {
-        "hand_r": [(0, None), (0.55, "beside"), (2.2, "beside"), (2.9, None)],
+        "hand_r": [(0, None), (0.55, "aside"), (2.2, "aside"), (2.9, None)],
         "hand_l": [(0, None), (0.6, "side"), (2.2, "side"), (2.9, None)],
         "shape_r": [(0.3, "thumb"), (2.45, "")],
         "front": [(0, ""), (0.28, "rl"), (2.6, "")],
@@ -585,5 +585,6 @@ REACH: dict[str, Target] = {
     "hurray": ("eye", 0.1, 0.13, 0.9, "high"),
     "wink": ("eye", 0.05, 0.004, 0.84, "high"),
     "beside": ("eye", 0.112, -0.03, 0.84, "high"),
+    "aside": ("eye", 0.185, -0.06, 0.84, "high"),  # the forearm leans, so that a thumb points up
 }
 """Anchor, outward and upward reach in heights, apparent upper arm length and elbow position."""

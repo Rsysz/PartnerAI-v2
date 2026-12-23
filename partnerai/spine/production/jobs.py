@@ -166,7 +166,7 @@ class Queue:
     def hand(self, person: str, shape: str, words: str = "") -> Path:
         """Four pictures of her hand in another shape."""
         hands.view(self.where(person))
-        words = words or hands.SHAPES[shape]
+        words = words or hands.SHAPES[shape].words
         return self._over(person, f"{person} {shape}", "hand", words, "", shape)
 
     def _over(

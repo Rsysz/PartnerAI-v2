@@ -19,12 +19,26 @@ from ..extras import Piece
 from ..weights import Placed, _place
 from .pieces import exchange
 
+
+class Shape(NamedTuple):
+    words: str
+    high: float = 1.0
+    """Room above the wrist, of what an open hand needs. In more, a short one is painted twice."""
+    lean: float = 0.0
+    """Degrees that the forearm leans outward in the picture. A thumb up needs that to be known."""
+
+
 SHAPES = {
-    "fist": "clenched hand, fist, closed fist, fingers curled into palm, thumb over fingers",
-    "peace": "(v:1.2), peace sign, palm of hand, two fingers up, index finger, middle finger, "
-             "thumb folded in front of palm",
-    "point": "index finger raised, pointing up, palm facing viewer, three fingers folded, "
-             "thumb folded",
+    "fist": Shape("(raised fist:1.3), clenched hand, front view of fist, fingers curled into palm, "
+                  "thumb across fingers", high=0.8),
+    "peace": Shape("(v:1.2), peace sign, palm of hand, two fingers up, index finger, "
+                   "middle finger, thumb folded in front of palm"),
+    "point": Shape("index finger raised, pointing up, palm facing viewer, three fingers folded, "
+                   "thumb folded"),
+    "thumb": Shape("(thumbs up:1.3), thumb raised, closed fist, fingers curled into palm",
+                   high=0.72, lean=30),
+    "ok": Shape("ok sign, circle made with thumb and index finger, three fingers extended, "
+                "palm facing viewer"),
 }  # fmt: skip
 """The gestures in `book.py` know these."""
 CLOSE = 1024
@@ -98,14 +112,20 @@ def view(person: Path) -> View:
     return View(x, y, AROUND * forearm, math.degrees(math.atan2(ahead[0], -ahead[1])))
 
 
-def scene(person: Path) -> tuple[Image.Image, Image.Image]:
+def scene(person: Path, shape: Shape) -> tuple[Image.Image, Image.Image]:
     """The picture to paint into, and where."""
     seen = view(person)
+    leaning = seen._replace(turn=seen.turn + shape.lean)
     with Image.open(person / "painting.png") as painting:
-        base = seen.show(painting.convert("RGB"), (255, 255, 255))
-    mask = Image.new("L", base.size)
-    mask.paste(255, (CLOSE // 2 - 270, 24, CLOSE // 2 + 270, seen.wrist + 6))
-    return base, mask
+        base = leaning.show(painting.convert("RGB"), (255, 255, 255))
+
+    def area(high: float) -> Image.Image:
+        mask, top = Image.new("L", base.size), round(seen.wrist - (seen.wrist - 24) * high)
+        mask.paste(255, (CLOSE // 2 - 270, top, CLOSE // 2 + 270, seen.wrist + 6))
+        return mask.rotate(shape.lean, Image.Resampling.BICUBIC)
+
+    base.paste((255, 255, 255), mask=area(1))  # no fingertips above a fist
+    return base, area(shape.high)
 
 
 def _own(person: Path, seen: View) -> Field:
@@ -138,12 +158,15 @@ def _span(alpha: NDArray[np.generic], row: int) -> tuple[int, int] | None:
     return (int(xs[0]), int(xs[-1])) if xs.size else None
 
 
-def join(person: Path, painted: Image.Image) -> Image.Image:
+def join(person: Path, shape: Shape, painted: Image.Image) -> Image.Image:
     """The painted hand on her own wrist: as wide, in the same colour, with a soft transition.
     Empty when nothing that fits was painted there."""
     seen = view(person)
     wrist, own = seen.wrist, _own(person, seen)
-    new = np.asarray(painted.convert("RGB"))
+    upright = painted.convert("RGB").rotate(
+        -shape.lean, Image.Resampling.BICUBIC, fillcolor=(255, 255, 255)
+    )
+    new = np.asarray(upright)
     solid = _solid(new)
     # The painted wrist is the narrowest place just above the real one.
     spans = {row: span for row in range(wrist - 80, wrist - 12) if (span := _span(solid, row))}

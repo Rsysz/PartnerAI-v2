@@ -61,8 +61,13 @@ def _over(
     """How to paint something over her, and the square around her head if only that matters."""
     artist, base, words = work.tools.artist, person / "painting.png", work.job.costume
     if garment.part == "hand":
-        close, area = hands.scene(person)
-        return lambda seed: png(hands.join(person, artist.hand(close, area, words, seed))), None
+        shape = hands.SHAPES[garment.alias or ""]
+        close, area = hands.scene(person, shape)
+
+        def paint(seed: int) -> bytes:
+            return png(hands.join(person, shape, artist.hand(close, area, words, seed)))
+
+        return paint, None
     costume, settings = load(person).costume, read(person / "config.json")
     if garment.part == "face":
         box = tuple(settings["seethrough"]["head_box"])
