@@ -7,7 +7,7 @@ import cv2
 import numpy as np
 from numpy.typing import NDArray
 
-from .closeup import DEPTH_SLOT
+from .closeup import DEPTH_SLOT, SIDE_HAIR
 from .eyes import Eye
 from .hair import ROOTS_GO_FARTHER_BY, Root, hang_hair
 from .head import Face
@@ -46,6 +46,7 @@ TORSO_PARTS = ("neck", "topwear", "bottomwear", "upperarm")
 EYE_PARTS = ("eyewhite", "iris", "lash")
 SKIN_PARTS = ("mouth", "brow", "ear")
 LEAN_AT_FULL_TURN = -1.45
+SIDE_HAIR_SHOWS_FULLY_AT = 10
 LIDS_FOLLOW_THE_LOOK_DOWN = 0.25
 
 
@@ -298,6 +299,9 @@ def add_depth(
         for time, angle in _angles("head_x")
     ]
     clips["head_x"]["bones"]["head"] = {"rotate": lean}
+    clips["head_x"]["slots"] = {
+        slot: {"alpha": _shown_while_near(way)} for slot, way in SIDE_HAIR.items() if slot in slots
+    }
     if clips["lids"]["attachments"]["default"]:
         clips["head_y"]["bones"][_control_of("lids")[0]] = {
             "translatey": [
@@ -323,6 +327,13 @@ def add_depth(
 
 def _yaw_and_pitch(clip: str, angle: float) -> tuple[float, float]:
     return (angle, 0.0) if clip == "head_x" else (0.0, -angle)
+
+
+def _shown_while_near(way: int) -> list[Document]:
+    shown = SIDE_HAIR_SHOWS_FULLY_AT / (FULL_TRAVEL["head_x"][1] - FULL_TRAVEL["head_x"][0])
+    keys = [(0.5, 0), (0.5 + way * shown, 1), (0.5 + way * 0.5, 1)]
+    ends = [(0.0, 0)] if way > 0 else [(1.0, 0)]
+    return [{"time": round(time, 5), "value": value} for time, value in sorted(keys + ends)]
 
 
 def _closing(eye: Eye | None, at: Array, crease: Array | None) -> Callable[[float], Array] | None:

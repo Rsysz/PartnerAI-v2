@@ -11,10 +11,11 @@ import numpy as np
 from PIL import Image
 
 from ..build import read
-from ..closeup import FOLDER
+from ..closeup import FOLDER, SIDE_HAIR
+from ..relief import FULL_TRAVEL
 from ..shape import HAIR, SKIN
 from ..validation import Document
-from . import accessories, closeup, depth, dressing, hands, portrait
+from . import accessories, closeup, depth, dressing, hands, portrait, sides
 from .anatomy import arm_points, shoulder_discs
 from .jobs import HEAD_PICTURE, PAINTINGS_TO_CHOOSE_FROM, Garment, choose, load, wear
 from .layers import FACE_PARTS, face_mask, has_art
@@ -29,6 +30,7 @@ from .work import Work
 FACE_STEPS = 18
 WHITE_ROWS_BELOW_SHOES = 8
 CORRECTIONS_AT_ONCE = 4
+SIDES_TO_CHOOSE_FROM = 3
 
 
 def paint(work: Work) -> None:
@@ -178,6 +180,42 @@ def measure(work: Work) -> None:
             if not path.exists():
                 work.keep(path, look(Image.fromarray(shown[name][..., ::-1])))
     artist.rest()
+
+
+def side_hair(work: Work) -> None:
+    if not (work.where / HEAD_PICTURE).exists():
+        return
+    layers = _clean_head_layers(work.where)
+    if not depth.has_open_face(layers):
+        return
+    painting = closeup.read_picture(work.where / HEAD_PICTURE)
+    head = sides.TurnedHead(layers, _charts(work.where, layers))
+    for slot, path in _side_pictures(work.where).items():
+        if path.exists():
+            continue
+        yaw = SIDE_HAIR[slot] * FULL_TRAVEL["head_x"][1]
+        side, seed = head.side(yaw, painting), work.config["generation"]["seed"]
+        shown, mask = Image.fromarray(side.seen[..., ::-1]), Image.fromarray(side.mask)
+        tries = []
+        for n in range(SIDES_TO_CHOOSE_FROM):
+            work.go_on()
+            made = work.tools.artist.side_hair(shown, mask, work.job.costume, seed + n)
+            tries.append(np.asarray(made.convert("RGB"))[..., ::-1])
+        rest = head.at_rest(yaw, side, sides.least_odd(side, tries))
+        work.keep(path, png(Image.fromarray(rest[..., [2, 1, 0, 3]])))
+    work.tools.artist.rest()
+
+
+def _side_pictures(where: Path) -> dict[str, Path]:
+    return {slot: where / f"layers/head/sides/{slot}.png" for slot in SIDE_HAIR}
+
+
+def _charts(where: Path, layers: dict[str, closeup.Art]) -> dict[str, depth.Picture]:
+    depths, normals = (
+        {name: np.asarray(picture(path))[..., ::-1] for name, path in some.items()}
+        for some in _depth_and_normals(where)
+    )
+    return depth.charts(layers, depths, normals)
 
 
 def _depth_and_normals(where: Path) -> tuple[dict[str, Path], dict[str, Path]]:
@@ -365,14 +403,14 @@ def _large_head_layers(work: Work, feelings: list[str]) -> None:
     others = {
         name: closeup.match_usual_face(one, usual) for name, one in zip(names, found, strict=True)
     }
-    charts = None
-    if depth.has_open_face(usual):
-        depths, normals = (
-            {name: np.asarray(picture(path))[..., ::-1] for name, path in some.items()}
-            for some in _depth_and_normals(work.where)
-        )
-        charts = depth.charts(usual, depths, normals)
-    closeup.save(folder, {"": usual} | others, work.config["seethrough"]["head_box"], charts)
+    charts = _charts(work.where, usual) if depth.has_open_face(usual) else None
+    beside = {
+        slot: closeup.read_layer(path)
+        for slot, path in _side_pictures(work.where).items()
+        if path.exists()
+    }
+    box = work.config["seethrough"]["head_box"]
+    closeup.save(folder, {"": usual} | others, box, charts, beside)
 
 
 def put_on(work: Work) -> None:

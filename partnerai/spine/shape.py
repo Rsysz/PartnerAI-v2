@@ -24,6 +24,7 @@ EAR_DEPTH = 20
 NECK_DEPTH = 60
 NECK_ROUNDS_OVER, NECK_ROUNDS_BY = 130, 70
 BACK_HAIR_DEPTH, BACK_HAIR_BULGE, BACK_HAIR_HALF_WIDTH = -66, -36, 390
+BACK_HAIR_MEETS_THE_FRONT = 250, 360
 SHARE_OF_THE_TURN = {"neck": 0.55, "shine": 0.42}
 
 JAW_HEIGHTS = (0.3, 0.45, 0.6, 0.7, 0.8, 0.88, 0.94, 0.985, 1.02)
@@ -107,10 +108,15 @@ class Shape:
         if family == "neck":
             return NECK_DEPTH - NECK_ROUNDS_BY * np.clip(np.abs(x) / NECK_ROUNDS_OVER, 0, 1.3) ** 2
         if family == "hair_back":
-            return BACK_HAIR_DEPTH + BACK_HAIR_BULGE * (
-                1 - np.clip(x / BACK_HAIR_HALF_WIDTH, -1, 1) ** 2
-            )
+            return self._back_hair(x, y)
         return self.hair(x, y) if family in ("hair_front", "shine", "headwear") else self.skin(x, y)
+
+    def _back_hair(self, x: Array, y: Array) -> Array:
+        behind = BACK_HAIR_DEPTH + BACK_HAIR_BULGE * (
+            1 - np.clip(x / BACK_HAIR_HALF_WIDTH, -1, 1) ** 2
+        )
+        inner, rim = BACK_HAIR_MEETS_THE_FRONT
+        return behind + (self.hair(x, y) - behind) * ease((np.abs(x) - inner) / (rim - inner))
 
     def move(self, family: str, x: Array, y: Array, yaw: float, pitch: float) -> Array:
         much = SHARE_OF_THE_TURN.get(family, 1.0)

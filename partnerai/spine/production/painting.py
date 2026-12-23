@@ -70,6 +70,19 @@ NOT_A_PORTRAIT = (
 )
 
 
+SIDE_VIEW = (
+    "portrait, three-quarter view, straight dark hair, "
+    "(long hair strands from crown to tips, thick separate locks, layered bob cut, "
+    "sidelocks in front of side hair, hair covering ear, blue inner hair:1.2), gentle smile, "
+    "closed mouth, anime illustration, detailed, soft shading, simple background, white background"
+)
+NOT_BESIDE_THE_HEAD = (
+    ", (ear, skin, bare neck, gap in hair, earrings, hair behind ear:1.3), "
+    "(shiny hair, hair highlights, halo, sidelighting, cast shadow:1.2), hair ornament, braid, "
+    "curly hair, messy hair, flat color"
+)
+
+
 class Drawing(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -153,6 +166,13 @@ class Painter:
         soft = 1.5 * crop.width / HEAD_SQUARE_IN_PAINTING
         base.paste(face, (left, top), mask.filter(ImageFilter.GaussianBlur(soft)))
         return png(base)
+
+    def side_hair(
+        self, turned: Image.Image, mask: Image.Image, costume: str, seed: int
+    ) -> Image.Image:
+        positive, negative = prompts(self._drawing, SIDE_VIEW, costume)
+        texts = positive, negative + NOT_BESIDE_THE_HEAD
+        return self._portrait(turned, mask, texts, seed, denoise=0.58, steps=22)
 
     def accessories(
         self, painting: Path, mask: Mask, box: Box, costume: str, words: str, avoid: str, seed: int

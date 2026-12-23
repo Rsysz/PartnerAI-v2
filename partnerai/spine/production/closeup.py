@@ -10,7 +10,7 @@ from numpy.typing import NDArray
 from ..closeup import HEAD_PIXELS, SHINE, Closeup, Piece
 from ..head import ease
 from ..shape import AXIS_BELOW_EYES, SQUARE_SIDE
-from . import depth, shine
+from . import depth, shine, sides
 from .layers import FACE_PARTS
 from .restore import cut_out, read, spread
 
@@ -49,6 +49,9 @@ NOSE_AREA = 78, 46, 50
 DRAWN_LINE_CONTRAST = 0.25
 SKIN_CONTRAST = 0.03, 0.08
 PAINTED_SHADOW = 10
+UNDER_THE_LOCKS = 14
+ENDS_ABOVE_THE_TIPS = 40
+WITHOUT_CORNERS = 35
 
 
 def layers(folder: Path) -> dict[str, Art]:
@@ -105,6 +108,8 @@ def clean_layers(picture: Field, raw: Mapping[str, Art]) -> dict[str, Art]:
         if name not in CLOTHES_BESIDE_THE_HEAD:
             made[name] = art, alpha[name]
         below = below + (art - below) * alpha[name][..., None]
+    if {"hair_back", "hair_front"} <= made.keys():
+        made["hair_back"] = _reaching_under_the_locks(made["hair_back"], made["hair_front"][1])
     if "neck" in made and "face" in made:
         made["neck"] = _longer_neck(_as_light_as_face(made["neck"], made["face"]), made["neck"][1])
     for part in {*DRAWN_ON_THE_FACE} & made.keys() if "face" in made else ():
@@ -238,6 +243,22 @@ def _darker_behind(art: Field, sure: Mask) -> Field:
     return (behind + (art - behind) * share[..., None]).astype(np.float32)
 
 
+def _reaching_under_the_locks(back: Art, front: Field) -> Art:
+    colour, alpha = back
+    brush = _disc(UNDER_THE_LOCKS)
+    locks = cv2.morphologyEx((front > 0.97).astype(np.uint8), cv2.MORPH_OPEN, brush)
+    hidden = np.maximum(cv2.erode(locks, brush), alpha > 0.5)
+    old = np.argwhere(alpha > 0.5)
+    middle, half = (old[:, 1].min() + old[:, 1].max()) / 2, np.ptp(old[:, 1]) / 2
+    down, across = np.mgrid[: alpha.shape[0], : alpha.shape[1]]
+    beyond = np.maximum(np.abs(across - middle) - half, 0)
+    hidden[down > old[:, 0].max() - ENDS_ABOVE_THE_TIPS - beyond] = 0
+    hidden = cv2.morphologyEx(hidden, cv2.MORPH_OPEN, _disc(WITHOUT_CORNERS))
+    known = alpha > SOLID_ABOVE
+    wider = np.where(known[..., None], colour, _soft(spread(colour, known), 3))
+    return wider.astype(np.float32), np.maximum(alpha, _soft(hidden * 1.0, 2))
+
+
 def _as_light_as_face(neck: Art, face: Art) -> Field:
     tones = [
         np.median(some[0][cv2.erode(some[1], _disc(OUTLINE_WITHIN)) > 0.97], axis=0)
@@ -311,6 +332,7 @@ def save(
     sets: Mapping[str, Mapping[str, Art]],
     box: Sequence[int],
     charts: Mapping[str, depth.Picture] | None = None,
+    beside: Mapping[str, depth.Picture] | None = None,
 ) -> None:
     pieces = []
     side = HEAD_PIXELS
@@ -319,14 +341,14 @@ def save(
             if feeling and part not in FACE_PARTS:
                 continue
             side = alpha.shape[0]
-            rows, columns = np.nonzero(alpha > 0.01)
-            top, left = max(0, int(rows.min()) - 2), max(0, int(columns.min()) - 2)
-            view = slice(top, rows.max() + 3), slice(left, columns.max() + 3)
             name = f"{feeling}_{part}" if feeling else part
-            art = np.dstack([colour, alpha * 255])[view]
-            _, data = cv2.imencode(".png", np.rint(np.clip(art, 0, 255)).astype(np.uint8))
-            (folder / f"{name}.png").write_bytes(data.tobytes())
-            pieces.append(Piece(name=name, slot=part, left=left, top=top))
+            art = np.rint(np.clip(np.dstack([colour, alpha * 255]), 0, 255)).astype(np.uint8)
+            pieces.append(_piece(folder, name, part, art))
+            if name == "hair_front":
+                pieces += [
+                    _piece(folder, slot, slot, some, sides.FINER)
+                    for slot, some in (beside or {}).items()
+                ]
     square = None
     if charts:
         square = depth.chart_square(sets[""])
@@ -336,7 +358,19 @@ def save(
     (folder / "close.json").write_text(about.model_dump_json(indent=1), encoding="utf-8")
 
 
-def read_picture(path: Path) -> Field:
+def _piece(folder: Path, name: str, slot: str, art: depth.Picture, finer: int = 1) -> Piece:
+    rows, columns = np.nonzero(art[..., 3] > 2)
+    top, left = (max(0, int(some.min()) - 2 * finer) // finer for some in (rows, columns))
+    view = art[top * finer : rows.max() + 3 * finer, left * finer : columns.max() + 3 * finer]
+    cv2.imencode(".png", view)[1].tofile(str(folder / f"{name}.png"))
+    return Piece(name=name, slot=slot, left=left, top=top, finer=finer)
+
+
+def read_layer(path: Path) -> depth.Picture:
     art = read(path)
     assert art is not None
-    return art[..., :3].astype(np.float32)
+    return art
+
+
+def read_picture(path: Path) -> Field:
+    return read_layer(path)[..., :3].astype(np.float32)
