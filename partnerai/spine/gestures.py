@@ -550,5 +550,5 @@ def enliven(
     add_depth(skeleton, art, bust, charts)
     add_mouth(skeleton, atlas, picture, sets or {})
     add_fingers(skeleton, art)
-    bend_legs(skeleton, art)
+    bend_legs(skeleton, art, sets or {})
     return add_gestures(skeleton, HEIGHT_IN_THE_BOOK * standing_height(skeleton))

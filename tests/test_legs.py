@@ -84,10 +84,12 @@ def bent() -> Document:
     return skeleton
 
 
-def drawn_at(skeleton: Document, part: str, knee: float = 0) -> np.ndarray[Any, Any]:
+def drawn_at(
+    skeleton: Document, part: str, knee: float = 0, name: str = ""
+) -> np.ndarray[Any, Any]:
     bones = [b | ({"rotation": knee} if b["name"] == "leg_r1" else {}) for b in skeleton["bones"]]
     places = _place(bones)
-    mesh = skeleton["skins"][0]["attachments"][part][part]
+    mesh = skeleton["skins"][0]["attachments"][part][name or part]
     slot = next(slot for slot in skeleton["slots"] if slot["name"] == part)
     bone = [bone["name"] for bone in bones].index(slot["bone"])
     at: Any = np.reshape(mesh["vertices"], (-1, 2)) if influences(mesh) is None else []
@@ -100,8 +102,8 @@ def drawn_at(skeleton: Document, part: str, knee: float = 0) -> np.ndarray[Any, 
     )
 
 
-def edge_at(skeleton: Document, part: str, height: float, knee: float) -> float:
-    rest, moved = drawn_at(skeleton, part), drawn_at(skeleton, part, knee)
+def edge_at(skeleton: Document, part: str, height: float, knee: float, name: str = "") -> float:
+    rest, moved = drawn_at(skeleton, part, 0, name), drawn_at(skeleton, part, knee, name)
     left = rest[:, 0] < rest[:, 0].min() + 1
     order = np.argsort(rest[left, 1])
     return float(np.interp(height, rest[left, 1][order], moved[left, 0][order]))
@@ -130,3 +132,46 @@ def test_the_ragged_end_of_the_shin_is_not_drawn(bent: Document) -> None:
 def test_the_shoe_stays_upright_while_the_shin_leans(bent: Document) -> None:
     rest, moved = (drawn_at(bent, "foot_r", knee) for knee in (0, 30))
     assert moved - moved[0] == pytest.approx(rest - rest[0])
+
+
+BARE_TOP = 270
+
+
+def barefoot() -> Document:
+    skeleton = rig()
+    foot = skeleton["skins"][0]["attachments"]["foot_r"]
+    foot["bare"] = foot["foot_r"] | {"height": BARE_TOP, "x": ANKLE - BARE_TOP / 2}
+    picture = solid(BARE_TOP)
+    picture[:20] = 200
+    pictures = {
+        "thigh_r": solid(THIGH[1] - THIGH[0]),
+        "shin_r": shin_with_ragged_corners(),
+        "foot_r": shoe_with_a_piece_of_stocking(),
+        "bare": picture,
+    }
+    sets = {"barefoot": {"slots": {"foot_r": "bare"}}, "coat": {"slots": {"topwear": "coat"}}}
+    bend_legs(skeleton, pictures, sets)
+    return skeleton | {"sets": sets}
+
+
+def test_without_shoes_the_shin_ends_where_the_foot_is_solid() -> None:
+    skeleton = barefoot()
+    assert skeleton["sets"]["barefoot"]["slots"] == {
+        "foot_r": "bare",
+        "shin_r": "shin_r_without_shoes",
+    }
+    assert skeleton["sets"]["coat"]["slots"] == {"topwear": "coat"}
+    assert skeleton["skins"][0]["attachments"]["shin_r"]["shin_r_without_shoes"]["path"] == "shin_r"
+    shin = drawn_at(skeleton, "shin_r", name="shin_r_without_shoes")
+    assert shin[:, 1].min() == pytest.approx(BARE_TOP - 20, abs=1)
+    assert drawn_at(skeleton, "shin_r")[:, 1].min() < TOP_OF_THE_SHOE - 25
+
+
+def test_a_bare_ankle_bends_with_the_shin_and_the_toes_stay_flat() -> None:
+    skeleton = barefoot()
+    for height in (252, 262):
+        shin = edge_at(skeleton, "shin_r", height, 20, "shin_r_without_shoes")
+        assert shin == pytest.approx(edge_at(skeleton, "foot_r", height, 20, "bare"), abs=1.5)
+    rest, moved = (drawn_at(skeleton, "foot_r", knee, "bare") for knee in (0, 20))
+    toes = rest[:, 1] < 60
+    assert np.ptp((moved - rest)[toes], axis=0) == pytest.approx([0, 0], abs=1e-3)

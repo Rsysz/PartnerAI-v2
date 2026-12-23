@@ -19,7 +19,7 @@ const ACTIVITY: Source = {source_id: 'activity', kind: 'activity', label: '正�
 const GAME_PERMISSION = 'game.control';
 const FOCUS_MINUTES = [25, 50, 90];
 const NAME_OF_CLOTHES: Record<string, string> = {
-  coat: '外套', accessories: '配件', skirt: '裙子', dress: '洋裝', shoes: '鞋子',
+  coat: '外套', accessories: '配件', skirt: '裙子', dress: '洋裝', shoes: '鞋子', barefoot: '光腳',
   santa: '整套聖誕裝', santa_coat: '聖誕外套', santa_skirt: '聖誕裙', antlers: '鹿角和耳環',
 };
 const NAME_OF_STATE: Record<TaskView['state'], string> = {

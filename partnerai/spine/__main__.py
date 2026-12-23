@@ -75,6 +75,11 @@ def _hand(given: argparse.Namespace, _: Library, queue: Queue) -> None:
     print(f"排好了：{where.name}。執行 run 會畫四張，再用 pick 挑一張")
 
 
+def _feet(given: argparse.Namespace, _: Library, queue: Queue) -> None:
+    where = queue.feet(given.person, given.words)
+    print(f"排好了：{where.name}。執行 run 會畫四張，再用 pick 挑一張")
+
+
 def _hands(given: argparse.Namespace, _: Library, queue: Queue) -> None:
     shapes = queue.hands(given.person, given.other)
     print(f"「{given.person}」有了 {'、'.join(shapes)}，接著執行 run")
@@ -295,6 +300,7 @@ COMMANDS: dict[str, Callable[[argparse.Namespace, Library, Queue], None]] = {
     "face": _face,
     "hand": _hand,
     "hands": _hands,
+    "feet": _feet,
     "pick": _pick,
     "wear": _wear,
     "run": _run,
@@ -354,6 +360,12 @@ def _parser() -> argparse.ArgumentParser:
     same = commands.add_parser("hands", help="沿用另一個做好的角色的手勢圖，只重接手腕，不用畫")
     same.add_argument("person", help="做好的角色")
     same.add_argument("other", help="已經有手勢圖的角色")
+
+    barefoot = commands.add_parser("feet", help="畫出她脫掉鞋子的腳，鞋子就可以穿脫")
+    barefoot.add_argument("person", help="做好的角色")
+    barefoot.add_argument(
+        "words", help="腳上穿什麼，用英文描述，例如 foot in sheer black pantyhose 或 bare foot"
+    )
 
     pick = commands.add_parser("pick", help="從畫好的四張圖挑一張")
     pick.add_argument("name")

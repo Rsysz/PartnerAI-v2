@@ -101,10 +101,12 @@ async def test_the_model_only_chooses_what_the_character_can_do(room):
         ("外套脫掉", ("coat", False)), ("穿外套！", ("coat", True)),
         ("換上聖誕外套給我看", ("聖誕外套", True)), ("換上長裙", ("skirt", True)),
         ("長裙脫掉", ("skirt", False)), ("穿裙子", ("skirt", True)),
+        ("脫靴子", ("barefoot", True)), ("把鞋子脫掉", ("barefoot", True)),
+        ("穿上靴子吧", ("barefoot", False)), ("鞋子穿起來", ("barefoot", False)),
     ],
 )  # fmt: skip
 async def test_a_bare_order_to_change_needs_no_model(room, text, change):
-    found = await room.dialogue.dress(text, ("coat", "skirt", "聖誕外套", "鹿角"))
+    found = await room.dialogue.dress(text, ("coat", "skirt", "聖誕外套", "鹿角", "barefoot"))
     assert (found.name, found.on) == change
     assert not room.engine.calls
     await room.models.close()
@@ -139,6 +141,18 @@ async def test_she_knows_what_she_wears(room, worn, change, expected):
     change = None if change is None else OutfitChange(name="coat", on=change)
     await room.speak({}, clothes=Clothes({"coat": worn}, change))
     assert expected in room.read[2]
+    await room.models.close()
+
+
+async def test_taking_her_boots_off_counts_as_an_outfit(room):
+    await room.speak({}, clothes=Clothes({"coat": False, "barefoot": False}, None))
+    assert "你現在穿著平常那套，還有外套可以換，靴子可以脫。" in room.read[2]
+    await room.speak({}, clothes=Clothes({"barefoot": True}, None))
+    assert "你現在沒穿靴子。" in room.read[2]
+    await room.speak(
+        {}, clothes=Clothes({"barefoot": False}, OutfitChange(name="barefoot", on=True))
+    )
+    assert "你到剛才都還穿著靴子，他這句是要你脫下靴子。" in room.read[2]
     await room.models.close()
 
 

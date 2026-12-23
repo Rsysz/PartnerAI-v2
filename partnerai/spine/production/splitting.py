@@ -15,7 +15,7 @@ from ..closeup import FOLDER, SIDE_HAIR
 from ..relief import FULL_TRAVEL
 from ..shape import HAIR, SKIN
 from ..validation import Document
-from . import accessories, closeup, depth, dressing, hands, portrait, sides
+from . import accessories, closeup, depth, dressing, feet, hands, portrait, sides
 from .anatomy import arm_points, shoulder_discs
 from .jobs import HEAD_PICTURE, PAINTINGS_TO_CHOOSE_FROM, Garment, choose, load, wear
 from .layers import FACE_PARTS, face_mask, has_art
@@ -39,7 +39,7 @@ def paint(work: Work) -> None:
     if garment := job.garment:
         person = work.where.parent / garment.of
         draw, box = _how_to_paint_over(work, person, garment)
-        if box:
+        if box and garment.part != "feet":
             settings["seethrough"]["head_box"] = box
         shutil.copyfile(person / "pose.json", work.where / "pose.json")
         work.config = settings
@@ -96,6 +96,12 @@ def _how_to_paint_over(
             return png(hands.join_to_wrist(person, shape, made))
 
         return paint, None
+    if garment.part == "feet":
+
+        def paint_feet(seed: int) -> bytes:
+            return png(feet.paint_over(person, partial(artist.foot, words=words, seed=seed)))
+
+        return paint_feet, feet.box(person)
     costume, settings = load(person).costume, read(person / "config.json")
     if garment.part == "face":
         box = tuple(settings["seethrough"]["head_box"])

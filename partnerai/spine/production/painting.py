@@ -271,6 +271,11 @@ class Painter:
         texts = HAND.format(words), f"{NOT_A_HAND}, {avoid}"
         return self._portrait(base, mask, texts, seed, denoise=strength, steps=24)
 
+    def foot(self, sketch: Image.Image, mask: Image.Image, words: str, seed: int) -> Image.Image:
+        _adult(words)
+        texts = FOOT.format(words), NOT_A_FOOT
+        return self._portrait(sketch, mask, texts, seed, denoise=0.75, steps=26)
+
     def garment(
         self,
         painting: Path,
@@ -311,6 +316,17 @@ NOT_A_HAND = (
     "worst quality, low quality, bad hands, bad anatomy, extra digits, fewer digits, "
     "missing finger, extra hands, multiple hands, face, head, person, text, watermark, sleeve, "
     "gloves, nail polish, jewelry, middle finger, monochrome, sketch"
+)
+FOOT = (
+    "masterpiece, best quality, amazing quality, close-up, one foot, single lower leg, front view, "
+    "straight-on, standing, foot pointing at viewer, (no shoes:1.3), ({}:1.2), five toes, "
+    "slender ankle, instep, 1girl, solo, adult woman, anime illustration, detailed, soft shading, "
+    "simple background, white background"
+)
+NOT_A_FOOT = (
+    "worst quality, low quality, bad anatomy, bad feet, extra toes, fewer toes, two feet, "
+    "extra legs, shoes, boots, sandals, high heels, nail polish, text, watermark, hands, fingers, "
+    "face, from side, from behind, sole, monochrome, sketch, shadow, floor pattern"
 )
 
 

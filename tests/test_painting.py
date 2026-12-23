@@ -62,3 +62,6 @@ def test_each_picture_says_what_must_not_be_in_it(tmp_path: Path) -> None:
     assert "back of hand" in canvas.paint["pos"]["text"]
     assert canvas.paint["neg"]["text"].endswith(", palm")
     assert canvas.paint["paint"]["denoise"] == 0.55
+    painter.foot(face(), white, "foot in black pantyhose", 1)
+    assert "foot in black pantyhose" in canvas.paint["pos"]["text"]
+    assert "shoes" in canvas.paint["neg"]["text"]

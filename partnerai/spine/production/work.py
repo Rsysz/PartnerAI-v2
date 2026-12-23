@@ -46,6 +46,9 @@ class Artist(Protocol):
         *,
         strength: float,
     ) -> Image.Image: ...
+    def foot(
+        self, sketch: Image.Image, mask: Image.Image, words: str, seed: int
+    ) -> Image.Image: ...
     def garment(
         self,
         painting: Path,
