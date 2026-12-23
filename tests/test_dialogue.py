@@ -99,9 +99,24 @@ async def test_the_model_only_chooses_what_the_character_can_do(room):
     await room.models.close()
 
 
+@pytest.mark.parametrize(
+    ("text", "change"),
+    [
+        ("鹿角拿掉", ("鹿角", False)), ("把鹿角先收起來吧", ("鹿角", False)),
+        ("外套脫掉", ("coat", False)), ("穿外套！", ("coat", True)),
+        ("換上聖誕外套給我看", ("聖誕外套", True)),
+    ],
+)  # fmt: skip
+async def test_a_bare_order_to_change_needs_no_model(room, text, change):
+    found = await room.dialogue.dress(text, ("coat", "聖誕外套", "鹿角"))
+    assert (found.name, found.on) == change
+    assert not room.engine.calls
+    await room.models.close()
+
+
 async def test_whether_she_shall_change_is_a_question_of_its_own(room):
     room.engine.answer = {"kind": "要她換", "change": "拿下配件"}
-    change = await room.dialogue.dress("配件拿掉啦", ["coat", "accessories"])
+    change = await room.dialogue.dress("頭上那個配件不要了", ["coat", "accessories"])
     assert change == OutfitChange(name="accessories", on=False)
     (question,), schema, options = room.engine.calls[-1]
     assert "「配件先拿掉嘛」→ 拿下配件" in question["content"] and options["temperature"] == 0
@@ -252,6 +267,15 @@ def test_the_examples_state_no_facts():
 async def test_her_words_follow_what_the_program_did(room, deed, expected):
     await room.speak({}, deed=deed)
     assert expected in room.read[2]
+    await room.models.close()
+
+
+async def test_nothing_keeps_her_from_repeating_a_number(room):
+    await room.speak({})
+    assert room.engine.calls[-1][2]["dry_multiplier"] > 0
+    await room.speak({}, deed=Deed("found", "D 槽剩 346.7 GB"))
+    options = room.engine.calls[-1][2]
+    assert "dry_multiplier" not in options and options["repeat_penalty"] == 1
     await room.models.close()
 
 
