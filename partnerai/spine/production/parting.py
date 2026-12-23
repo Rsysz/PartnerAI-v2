@@ -1,12 +1,15 @@
+import json
 from pathlib import Path
+from typing import cast
 
 import cv2
 import numpy as np
 
 from ..build import read as settings
+from ..weights import Document
 from .dressing import paintable_region
 from .layers import visible_parts
-from .restore import COVERED_ABOVE, Mask, Pixels, on_whole_canvas, read, read_run
+from .restore import COVERED_ABOVE, Field, Mask, Pixels, on_whole_canvas, read, read_run
 
 COLOUR_COUNTS_MORE = 3
 ROUNDS = 8
@@ -37,7 +40,7 @@ def take_her_skirt_out_of(coat: Path, person: Path) -> bool:
         painting[rows, columns, :3], drawn[rows, columns], sweater[rows, columns],
         left_as_it_was[rows, columns],
     )  # fmt: skip
-    _keep(coat / "layers/full", coat_only, size)
+    give_the_rest_to_the_skirt(coat / "layers/full", coat_only, size)
     return True
 
 
@@ -74,17 +77,37 @@ def _largest(mask: Mask) -> Mask:
     return largest
 
 
-def _keep(run: Path, wanted: Mask, size: tuple[int, int]) -> None:
+def give_the_rest_to_the_skirt(run: Path, coat_only: Mask, size: tuple[int, int]) -> None:
     meta = settings(run / "layers.json")
-    layer = next(one for one in meta["layers"] if one["name"] == "topwear")
+    share = _on_the_canvas_of(meta, coat_only, size)
+    coat, skirt = (_whole_layer(run, meta, name) for name in ("topwear", "bottomwear"))
+    rest = coat.copy()
+    rest[..., 3] = np.round(coat[..., 3] * (1 - share))
+    coat[..., 3] = np.round(coat[..., 3] * share)
+    in_front = rest[..., 3] > skirt[..., 3]
+    skirt[in_front] = rest[in_front]
+    for name, art in (("topwear", coat), ("bottomwear", skirt)):
+        cv2.imencode(".png", art)[1].tofile(str(run / f"parts/{name}.png"))
+        _frame(meta, name).update(left=0, top=0, right=meta["width"], bottom=meta["height"])
+    (run / "layers.json").write_text(json.dumps(meta, indent=1), encoding="utf-8")
+
+
+def _on_the_canvas_of(meta: Document, mask: Mask, size: tuple[int, int]) -> Field:
     side = max(size)
     square = np.zeros((side, side), np.float32)
     left, top = (side - size[0]) // 2, (side - size[1]) // 2
-    square[top : top + size[1], left : left + size[0]] = wanted
+    square[top : top + size[1], left : left + size[0]] = mask
     small = cv2.resize(square, (meta["width"], meta["height"]), interpolation=cv2.INTER_AREA)
-    path = run / "parts/topwear.png"
-    art = read(path)
-    assert art is not None
-    share = small[layer["top"] : layer["bottom"], layer["left"] : layer["right"]]
-    art[..., 3] = np.round(art[..., 3] * share)
-    cv2.imencode(".png", art)[1].tofile(str(path))
+    return cast(Field, small)
+
+
+def _whole_layer(run: Path, meta: Document, name: str) -> Pixels:
+    whole = np.zeros((meta["height"], meta["width"], 4), np.uint8)
+    frame, art = _frame(meta, name), read(run / f"parts/{name}.png")
+    if art is not None:
+        whole[frame["top"] : frame["bottom"], frame["left"] : frame["right"]] = art
+    return whole
+
+
+def _frame(meta: Document, name: str) -> Document:
+    return cast(Document, next(one for one in meta["layers"] if one["name"] == name))
