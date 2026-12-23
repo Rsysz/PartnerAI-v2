@@ -72,7 +72,7 @@ class Job(BaseModel):
     check: Literal["", "pass", "review"] = ""
     """`review`: the compiler found a gap so small that a person has to judge it."""
     checked: str = ""
-    """Her own body when rig-c last measured it. Faces and clothes do not change it."""
+    """Her own body when it was last measured. Faces and clothes do not change it."""
     batch: str = ""
     """One task may outlive several runs. Its report includes earlier results too."""
     version: str = ""
@@ -212,6 +212,8 @@ class Queue:
         if job.choose and step != "paint":
             raise ValueError(f"「{name}」要先用 pick 挑圖")
         job.drawing, job.choose = drawing or job.drawing, False
+        if step != "faces":  # he may want another result from the same layers
+            job.checked = ""
         job.go_to(step)
         save(where, job)
 

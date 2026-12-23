@@ -429,16 +429,18 @@ def test_only_her_own_body_is_measured_again(tmp_path):
         queue.redo(person.name, step)
         studio.commands.clear()
         assert studio.make() and load(person).check == "pass"
-        return studio.commands[studio.commands.index("propose") + 1 :]
+        return studio.commands
 
     assert studio.make() and studio.commands[-2:] == ["build", "repack"]
     shorter = ["assemble", "rig", "skeleton", "repack"]
-    assert again("faces")[-4:] == shorter
+    assert again("faces") == shorter
     assert read(person / COMPILED / "skeleton.json")["assemble"]["alternates"]
     config = read(person / "config.json")
     write(person / "config.json", config | {"idle": {"breath": 2}})
-    assert again("faces")[-2:] == ["build", "repack"]
-    assert again("faces")[-4:] == shorter
+    measured = again("faces")
+    assert measured[0] == "assemble" and measured[-3:] == ["propose", "build", "repack"]
+    assert again("faces") == shorter
+    assert again("propose")[-2:] == ["build", "repack"]
 
 
 def test_he_picks_another_face_without_splitting_the_rest_again(tmp_path):
@@ -461,8 +463,7 @@ def test_he_picks_another_face_without_splitting_the_rest_again(tmp_path):
         studio.commands.clear()
         assert artist.make() and studio.make()
         assert artist.commands == ["inputs", "comfy"]
-        assert studio.commands[-4:] == ["assemble", "rig", "skeleton", "repack"]
-        assert "comfy" not in studio.commands
+        assert studio.commands == ["assemble", "rig", "skeleton", "repack"]
         face = person / f"alt/{feeling}"
         assert (face / "painting.png").read_bytes() == (where / "painting.png").read_bytes()
         assert load(person).drawing.faces[feeling] == asked
