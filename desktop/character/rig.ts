@@ -2,10 +2,10 @@ import {
   AnimationState, AnimationStateData, Physics, Skeleton, SliderData,
   type Attachment, type SkeletonData,
 } from '@esotericsoftware/spine-webgl';
-import type {Abilities, Bundle, SlotSet} from '../bridge';
+import type {Abilities, Bundle} from '../bridge';
 import type {CharacterCue} from '../contracts';
 import type {Player} from './controller';
-import {GESTURES, Motion} from './motion';
+import {Motion} from './motion';
 import {Mouth} from './mouth';
 import {Outfits} from './outfits';
 
@@ -17,11 +17,9 @@ const GESTURE_TRACK = 2;
 const ALIVE = {name: 'alive', track: 3};
 const FADE_OUT_S = 0.12;
 const BLEND_BETWEEN_GESTURES_S = 0.15;
-const MOUTH_STRETCH = 0.9;
 const MARGIN = 1.04;
 const MEASURE_EVERY_S = 0.1;
 const GIVE_UP_AFTER_S = 20;
-const MOUTH_POSITION_S = 0.09;
 
 export interface Frame {
   center: number;
@@ -42,12 +40,8 @@ export class Rig implements Player {
   private readonly state: AnimationState;
   private readonly motion: Motion;
   private readonly outfits: Outfits<Attachment>;
-  private readonly mouth;
   private readonly lips;
   private readonly additiveGestures: ReadonlySet<string>;
-  private open = 0;
-  private shown = 0;
-  private held = 0;
 
   constructor(
     private readonly data: SkeletonData,
@@ -58,21 +52,18 @@ export class Rig implements Player {
     this.startIdling(this.state);
     this.frame = frame ?? this.outlineWhileIdling();
     this.additiveGestures = new Set(gestures);
-    const alive = this.additiveGestures.has(ALIVE.name);
-    if (alive) this.state.setAnimation(ALIVE.track, ALIVE.name, true).additive = true;
-    this.motion = new Motion(this.skeleton, this.frame.figure, bust, alive);
+    if (this.additiveGestures.has(ALIVE.name)) this.state.setAnimation(ALIVE.track, ALIVE.name, true).additive = true;
+    this.motion = new Motion(this.skeleton, this.frame.figure, bust);
     this.outfits = new Outfits(this.skeleton, sets);
-    this.mouth = this.skeleton.findBone('mouth');
     const aim = this.skeleton.findBone('mouth_aim');
     this.lips = aim && new Mouth(aim);
     const parts = data.constraints.flatMap((it) => (it instanceof SliderData ? [it.animation.name] : []));
     const inner = new Set([...ALWAYS_RUNNING, ALIVE.name, ...parts]);
     const own = data.animations.map((animation) => animation.name).filter((name) => !inner.has(name));
-    const drawn = Object.keys(GESTURES).filter((name) => this.motion.can(name));
     const names = Object.keys(sets);
     const isFace = (name: string) => (EMOTIONS as string[]).includes(name);
     this.abilities = {
-      animations: [...new Set([...own, ...drawn])],
+      animations: own,
       emotions: names.filter(isFace),
       outfits: names.filter((name) => !isFace(name)),
     };
@@ -84,7 +75,7 @@ export class Rig implements Player {
   }
 
   get playing(): string | null {
-    return this.state.tracks[GESTURE_TRACK]?.animation?.name.replace('<empty>', '') || this.motion.playing;
+    return this.state.tracks[GESTURE_TRACK]?.animation?.name.replace('<empty>', '') || null;
   }
 
   busy(): boolean {
@@ -94,7 +85,6 @@ export class Rig implements Player {
   play(name: string): boolean {
     if (!this.abilities.animations.includes(name)) return false;
     this.stop();
-    if (!this.data.findAnimation(name)) return this.motion.play(name);
     const entry = this.state.setAnimation(GESTURE_TRACK, name, false);
     if (this.additiveGestures.has(name)) [entry.additive, entry.mixDuration] = [true, BLEND_BETWEEN_GESTURES_S];
     this.state.addEmptyAnimation(GESTURE_TRACK, FADE_OUT_S, 0);
@@ -102,7 +92,6 @@ export class Rig implements Player {
   }
 
   stop(): void {
-    this.motion.stop();
     if (this.state.tracks[GESTURE_TRACK]) this.state.setEmptyAnimation(GESTURE_TRACK, FADE_OUT_S);
   }
 
@@ -122,25 +111,16 @@ export class Rig implements Player {
   }
 
   speak(open: number): void {
-    if (this.lips) return this.lips.speak(open);
-    const level = open <= 0 ? 0 : (1 + Math.min(2, Math.floor(open * 3))) / 3;
-    if (level === this.open || this.held < MOUTH_POSITION_S) return;
-    this.open = level;
-    this.held = 0;
+    this.lips?.speak(open);
   }
 
   update(delta: number): void {
     const {skeleton} = this;
-    this.held += delta;
     this.motion.takeBackOffsets();
     this.state.update(delta);
     this.state.apply(skeleton);
     this.motion.addOffsets(delta);
-    if (this.lips) this.lips.update(delta);
-    else if (this.mouth) {
-      this.shown += (this.open - this.shown) * Math.min(1, delta * 30);
-      this.mouth.pose.scaleY = this.mouth.data.setupPose.scaleY * (1 + MOUTH_STRETCH * this.shown);
-    }
+    this.lips?.update(delta);
     skeleton.update(delta);
     skeleton.updateWorldTransform(Physics.update);
   }

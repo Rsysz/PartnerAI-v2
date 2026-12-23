@@ -3,7 +3,7 @@ const {existsSync, readdirSync, readFileSync, writeFileSync} = require('node:fs'
 const {join} = require('node:path');
 const {nativeImage, screen} = require('electron');
 
-const COAT = '外套', ACCESSORIES = '配件';
+const COAT = '外套', SKIRT = '裙子';
 const TALL = 480;
 
 const clothes = (t) => t.checked('換裝').sort();
@@ -55,8 +55,10 @@ exports.mouse = async (t) => {
   await t.mouse('Moved', 3, at(0.5));
   await t.until('the mouse to pass beside her', () => pet.through === true);
   equal(await touch(middle, 0.9), 'tilt');
+  deepEqual(clothes(t), []);
   equal(await touch(middle, 0.7), 'bounce');
-  deepEqual(clothes(t), [COAT, ACCESSORIES].sort());
+  equal(await touch(middle, 0.5), 'dance');
+  deepEqual(clothes(t), [COAT, SKIRT].sort());
   const {left} = await t.outline(0.15, 0.2);
   equal(await touch(left + 8, 0.18), 'jump');
 
@@ -111,7 +113,7 @@ exports.mouse = async (t) => {
 exports.next = async (t) => {
   const left = JSON.parse(readFileSync(join(t.data, 'left.json'), 'utf8'));
   deepEqual({place: t.pet.getBounds(), clothes: clothes(t)}, left);
-  deepEqual(left.clothes, [COAT, ACCESSORIES].sort());
+  deepEqual(left.clothes, [COAT, SKIRT].sort());
   deepEqual(await t.lines(), [['me', '嗨'], ['her', '收到「嗨」']]);
 };
 
