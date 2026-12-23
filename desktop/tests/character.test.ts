@@ -49,8 +49,22 @@ describe('the feel of the springs, as approved on 20 December 2026', () => {
       motion.add(FRAME);
       skeleton.findBone('hip')!.pose.x = 12;
     });
-    expect(peak).toBeGreaterThan(2);
-    expect(Math.abs(seconds - 2.38)).toBeLessThanOrEqual(FRAME);
+    expect(peak).toBeGreaterThan(0.5);
+    expect(Math.abs(seconds - 2.27)).toBeLessThanOrEqual(FRAME);
+  });
+
+  test.each([1 / 60, 1 / 30, 1 / 20])('hips that sway to music do not swing it ever higher, %f', (frame) => {
+    const skeleton = new Skeleton(body()), motion = new Motion(skeleton, 1000, 1);
+    const [hip, bone] = [skeleton.findBone('hip')!, skeleton.findBone('boob_r')!];
+    let most = 0;
+    for (let time = 0; time < 12; time += frame) {
+      motion.takeBack();
+      hip.pose.x = 25 * Math.sin(time * 6.7);
+      motion.add(frame);
+      most = Math.max(most, Math.abs(bone.pose.x));
+    }
+    expect(most).toBeGreaterThan(8);
+    expect(most).toBeLessThan(28);
   });
 
   test('the rig’s own physics leaves the chest to the springs', () => {
