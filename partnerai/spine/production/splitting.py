@@ -107,8 +107,14 @@ def _over(
         return partial(artist.face, *_canvas(person, settings), costume, words), box
     mask = dressing.region(person, garment.part)
     if garment.part == "accessories":
+        more, head = accessories.raised(settings["seethrough"]["head_box"])
         size = (mask.shape[1], mask.shape[0])
-        box = accessories.crop(settings["seethrough"]["head_box"], size)
+        if more:
+            high = Image.new("RGB", size, "white")
+            high.paste(picture(base), (0, more))
+            base = work.where / "base.png"
+            work.keep(base, png(high))
+        box = accessories.crop(head, size)
         return partial(artist.accessories, base, mask, box, costume, words, garment.avoid), box
     return partial(artist.garment, base, mask, garment.part, words, garment.avoid), None
 

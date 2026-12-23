@@ -15,7 +15,7 @@ from numpy.typing import NDArray
 from PIL import Image
 
 from ..build import PACKED, read
-from ..extras import Piece
+from ..extras import EXTRAS, Extras, Piece
 from ..weights import Placed, _place
 from .pieces import exchange
 
@@ -100,6 +100,12 @@ class View(NamedTuple):
         dx, dy = (x - CLOSE / 2) / self.zoom, (y - CLOSE / 2) / self.zoom
         return self.x + c * dx - s * dy, self.y + s * dx + c * dy
 
+    def into(self, x: float, y: float) -> tuple[float, float]:
+        """From the painting to the picture."""
+        c, s = math.cos(math.radians(self.turn)), math.sin(math.radians(self.turn))
+        dx, dy = (x - self.x) * self.zoom, (y - self.y) * self.zoom
+        return CLOSE / 2 + c * dx + s * dy, CLOSE / 2 - s * dx + c * dy
+
 
 def _bones(person: Path) -> dict[str, Placed]:
     path = person / PACKED / "skeleton.json"
@@ -179,6 +185,17 @@ def _span(alpha: NDArray[np.generic], row: int) -> tuple[int, int] | None:
     return (int(xs[0]), int(xs[-1])) if xs.size else None
 
 
+def _tone(colour: Field, skin: Field, hers: Field) -> Field:
+    """Her own light: the usual tone becomes hers, and the brightest places are no whiter."""
+    out = np.empty_like(colour)
+    for i in range(3):
+        (light, top), (usual, most) = (np.percentile(s[:, i], (50, 98)) for s in (skin, hers))
+        top, most = max(top, light + 1), max(usual, min(most, top * usual / light))
+        above = max(most, 255 - (255 - most) / 2)
+        out[..., i] = np.interp(colour[..., i], (0, light, top, 256), (0, usual, most, above))
+    return out
+
+
 def join(person: Path, shape: Shape, painted: Image.Image) -> Image.Image:
     """The painted hand on her own wrist: as wide, in the same colour, with a soft transition.
     Empty when nothing that fits was painted there."""
@@ -209,10 +226,7 @@ def join(person: Path, shape: Shape, painted: Image.Image) -> Image.Image:
         new, way, size, flags=cv2.INTER_AREA, borderValue=(255, 255, 255)
     ).astype(float)
     alpha = cv2.warpAffine(cv2.GaussianBlur(solid, (3, 3), 0), way, size).astype(float)
-    # Her own light, taken from the middle of all pixels.
-    usual, light = (np.median(c[a > 220], axis=0) for c, a in
-                    ((own[..., :3], own[..., 3]), (colour, alpha)))  # fmt: skip
-    colour = np.clip(colour * usual / light, 0, 255)
+    colour = _tone(colour, colour[alpha > 220], own[..., :3][own[..., 3] > 220])
     rows = np.arange(float(CLOSE))[:, None]
     down = np.clip((rows - (wrist - 52)) / 50, 0, 1)
     down = down * down * (3 - 2 * down)
@@ -228,7 +242,34 @@ def join(person: Path, shape: Shape, painted: Image.Image) -> Image.Image:
 def wear(person: Path, order: Path, shape: str) -> None:
     """The shape for both hands. One of the same name is replaced."""
     with Image.open(order / "painting.png") as image:
-        hand = image.convert("RGBA")
+        _put(person, image.convert("RGBA"), shape)
+
+
+def borrow(person: Path, other: Path) -> list[str]:
+    """All shapes of another body, joined to this wrist. She has the same hands in other clothes,
+    and a good hand is rare enough to be used again."""
+    nothing = {"canvas": (1, 1), "pieces": []}
+    extras = Extras.model_validate(read(other / EXTRAS, otherwise=nothing))
+    seen, ready = view(other), []
+    for piece in extras.pieces:
+        if not piece.shape or piece.side != "r":
+            continue
+        upright = seen._replace(turn=-(piece.turn or 0))
+        x, y = upright.into(*piece.at)
+        with Image.open((other / EXTRAS).with_name(f"{piece.name}.png")) as image:
+            size = round(image.width * seen.zoom), round(image.height * seen.zoom)
+            hand = image.convert("RGBA").resize(size, Image.Resampling.LANCZOS)
+        ground = Image.new("RGBA", (CLOSE, CLOSE), "white")
+        ground.paste(hand, (round(x - size[0] / 2), round(y - size[1] / 2)), hand)
+        ready.append((piece.shape, join(person, Shape(""), ground)))
+    if not ready:
+        raise ValueError(f"「{other.name}」沒有手勢圖")
+    for shape, hand in ready:
+        _put(person, hand, shape)
+    return [shape for shape, _ in ready]
+
+
+def _put(person: Path, hand: Image.Image, shape: str) -> None:
     box = Image.fromarray((np.asarray(hand)[..., 3] > 8).astype(np.uint8) * 255).getbbox()
     if box is None:
         raise ValueError("這張沒有畫出手，請換一張，或排一次同樣的工作再畫四張")

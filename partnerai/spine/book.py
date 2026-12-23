@@ -362,7 +362,8 @@ BOOK: dict[str, Gesture] = {
     },
     # Both cheeks are warm. She turns away, looks back once and hides again.
     "shy": {
-        "hands": [(0, None), (0.7, "cheek"), (3.1, "cheek"), (3.9, None)],
+        "hand_r": [(0, None), (0.7, "cheek"), (3.1, "cheek"), (3.9, None)],
+        "hand_l": [(0, None), (0.7, "far_cheek"), (3.1, "far_cheek"), (3.9, None)],
         "front": [(0, ""), (0.36, "rl"), (3.5, "")],
         "fingers": [(0, 0), (0.7, 0.2), (3.1, 0.16), (3.9, 0)],
         "head_x": [(0, 0), (0.8, 0.6), (1.5, 0.55), (1.95, 0.3), (2.4, 0.3), (2.8, 0.55), (3.9, 0)],
@@ -598,7 +599,8 @@ REACH: dict[str, Target] = {
     "clap": ("chest", 0.006, 0.03, 0.98, "low"),
     "chin": ("mouth", 0.012, -0.03, 0.7, "low"),
     "mouth": ("mouth", 0.012, -0.016, 0.7, "low"),
-    "cheek": ("mouth", 0.052, -0.02, 0.72, "low"),
+    "cheek": ("mouth", 0.044, -0.02, 0.72, "low"),
+    "far_cheek": ("mouth", 0.064, -0.024, 0.72, "low"),  # when she turns toward this hand
     "crown": ("eye", 0.0, 0.085, 0.9, "high"),
     "sky": ("eye", 0.075, 0.2, 1.0, "high"),
     "side": ("hip", 0.076, -0.045, 0.94, "low"),

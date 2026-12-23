@@ -171,12 +171,26 @@ class Queue:
         words = words or hands.SHAPES[shape].words
         return self._over(person, f"{person} {shape}", "hand", words, "", shape)
 
-    def _over(
-        self, person: str, name: str, part: str, costume: str, avoid: str, alias: str | None
-    ) -> Path:
+    def hands(self, person: str, other: str) -> list[str]:
+        """The hand shapes of another finished body, without painting any."""
+        where, giver = self.where(person), self.where(other)
+        self._finished(person)
+        shapes = hands.borrow(where, giver)
+        job = load(where)
+        job.go_to("pack")
+        save(where, job)
+        return shapes
+
+    def _finished(self, person: str) -> Job:
         base = load(self.where(person))
         if base.garment or not base.done:
             raise ValueError(f"「{person}」不是做好的角色")
+        return base
+
+    def _over(
+        self, person: str, name: str, part: str, costume: str, avoid: str, alias: str | None
+    ) -> Path:
+        base = self._finished(person)
         if (self.folder / name).exists():
             where = self.where(name)
             job = load(where)

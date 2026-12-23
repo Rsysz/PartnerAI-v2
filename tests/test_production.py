@@ -223,6 +223,8 @@ def jewellery():
 
 
 def test_the_head_fits_in_the_painting_with_room_for_antlers():
+    assert accessories.raised((642, 160, 1033, 551)) == (16, (642, 176, 1033, 567))
+    assert accessories.raised((40, 20, 80, 60)) == (0, (40, 20, 80, 60))
     assert accessories.crop((642, 160, 1033, 551), (1664, 2432)) == (497, 0, 1177, 680)
     assert accessories.crop((80, 160, 120, 200), SIZE) == (50, 130, 120, 200)
 
@@ -289,6 +291,29 @@ def test_only_the_head_is_split_and_the_pieces_go_straight_on_the_finished_perso
         with Image.open(person / f"extras/{piece.name}.png") as image:
             assert image.size == size
             assert image.getpixel((image.width // 2, image.height // 2)) == colour
+
+
+def test_antlers_may_stand_higher_than_the_painting(tmp_path):
+    queue = Queue(tmp_path)
+    person = queue.new("毛衣", "navy sweater", DRAWING, seed=10)
+    assert Studio(person).make()
+    config = read(person / "config.json")
+    config["seethrough"]["head_box"] = [40, 10, 80, 50]
+    write(person / "config.json", config)
+    where = queue.dress(person.name, "聖誕", "accessories", "red antlers", alias="鹿角")
+    artist = Jeweller(where, jewellery())
+    assert not artist.make() and load(where).choose
+    assert read(where / "config.json")["seethrough"]["head_box"] == [25, 0, 95, 70]
+    queue.pick(where.name, 1)
+    before, after = picture(person / "painting.png"), picture(where / "painting.png")
+    assert after.size == (SIZE[0], SIZE[1] + 8)
+    assert after.crop((0, 68, SIZE[0], after.height)).tobytes() == (
+        before.crop((0, 60, *SIZE)).tobytes()
+    )
+    assert after.getpixel((60, 12)) == (255, 0, 0)
+    assert artist.make()
+    pieces = {p.slot: p for p in Extras.model_validate(read(person / EXTRAS)).pieces}
+    assert pieces["headwear"].at == (60, 3) and pieces["earwear_r"].at == (42, 34)
 
 
 def test_replacing_one_set_keeps_the_other_set_the_hands_and_the_costume(tmp_path):
