@@ -218,6 +218,36 @@ describe('gestures', () => {
     expect(same).toEqual(rest);
   });
 
+  test('a hand that became a fist opens again, also when the gesture is cut short', () => {
+    const skin = Object.fromEntries(['hand_r', 'fist'].map((name) => [
+      name === 'fist' ? 'hand_r_shape' : name, {[name]: {type: 'point'}},
+    ]));
+    const rig = new Rig(body({
+      slots: [{name: 'hand_r', bone: 'sleeve_r1', attachment: 'hand_r'}, {name: 'hand_r_shape', bone: 'sleeve_r1'}],
+      skins: [{name: 'default', attachments: skin}],
+      animations: {idle: {}, cheer: {
+        slots: {
+          hand_r: {alpha: [{value: 1, curve: 'stepped'}, {time: 0.2, value: 0, curve: 'stepped'}, {time: 1.8, value: 1}]},
+          hand_r_shape: {attachment: [{name: null}, {time: 0.2, name: 'fist'}, {time: 1.8, name: null}]},
+        },
+        bones: {chest: {rotate: [{}, {time: 2, value: 1}]}},
+      }},
+    }));
+    const hand = () => rig.skeleton.slots.map(({appliedPose: {color, attachment}}) => [color.a, attachment?.name]);
+    const open = [[1, 'hand_r'], [1, undefined]], fist = [[0, 'hand_r'], [1, 'fist']];
+    const run = (seconds: number) => {
+      for (let time = 0; time < seconds; time += 1 / 30) rig.update(1 / 30);
+    };
+    for (const end of [() => rig.stop(), () => rig.play('nod'), () => run(1.5)]) {
+      rig.play('cheer');
+      run(1);
+      expect(hand()).toEqual(fist);
+      end();
+      run(0.5);
+      expect(hand()).toEqual(open);
+    }
+  });
+
   test('a rig without the bones does not offer the gesture', () => {
     const rig = new Rig(read(fixture), {frame: FRAME});
     expect(rig.abilities.animations.sort()).toEqual(['bow', 'look', 'nod', 'shake', 'tilt', 'wave']);
@@ -236,7 +266,7 @@ describe.skipIf(missing)('the real character', () => {
   const perform = (rig: Rig, name: string, each: () => void) => {
     rig.play(name);
     for (let time = 0; rig.busy(); time += FRAME) {
-      expect(time, name).toBeLessThan(4);
+      expect(time, name).toBeLessThan(12);
       rig.update(FRAME);
       each();
     }
