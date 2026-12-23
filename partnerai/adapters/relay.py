@@ -188,12 +188,12 @@ class Relay:
         box = _parse(text)
         if box is None:
             raise Mismatch("中繼站的內容看不懂，兩邊的版本可能不同")
+        self._end.greet(box.hello)
         self.theirs = box
         for message_id in box.acks:
             self._end.exchange.confirmed(message_id)
         # An ID stays here until the other side has removed the message from its box.
         self._acks = [e.message_id for e in box.envelopes if self._end.exchange.take(e)]
-        self._end.greet(box.hello)
 
     def _box(self) -> Box:
         return Box(

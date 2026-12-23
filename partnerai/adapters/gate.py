@@ -1,9 +1,11 @@
 """T3 · MUSE asks the always-on Mac about the PC and lets it wake the PC (v1's gate.py)."""
 
 import asyncio
+import base64
 import json
 import logging
 import urllib.error
+import urllib.parse
 import urllib.request
 from dataclasses import dataclass
 from typing import Literal
@@ -27,14 +29,21 @@ class Gate:
         return await asyncio.to_thread(self._call, "/wake", {"wait": wait}, wait + 30)
 
     def _call(self, path: str, body: dict[str, int] | None, limit: float) -> State | None:
-        handler = urllib.request.ProxyHandler({"http": self.proxy} if self.proxy else {})
         data = None if body is None else json.dumps(body).encode()
         request = urllib.request.Request(
             f"http://{self.address}{path}", data, {"Content-Type": "application/json"}
         )
+        if self.proxy:  # not by a ProxyHandler, which would leave it out for hosts in NO_PROXY
+            way = urllib.parse.urlsplit(self.proxy)
+            login, _, host = way.netloc.rpartition("@")
+            if login:
+                token = base64.b64encode(urllib.parse.unquote_to_bytes(login)).decode()
+                request.add_unredirected_header("Proxy-Authorization", f"Basic {token}")
+            request.set_proxy(host, way.scheme)
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
         for _ in range(2):  # the first call after a while has to find its way through Tailscale
             try:
-                with urllib.request.build_opener(handler).open(request, timeout=limit) as response:
+                with opener.open(request, timeout=limit) as response:
                     state = json.loads(response.read())["state"]
                     return state if state in ("ready", "awake", "asleep") else None
             except urllib.error.HTTPError as err:

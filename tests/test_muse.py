@@ -207,7 +207,7 @@ def program(remote, tmp_path):  # noqa: F811
 
 
 @asynccontextmanager
-async def listening(end, port=0):
+async def listening(end, port=0, *, allowed=None, met=lambda: None, notice=lambda text: None):
     """The PC's direct route, without Tailscale."""
 
     async def loopback():
@@ -216,7 +216,9 @@ async def listening(end, port=0):
     async def anybody(caller):
         return True
 
-    server = DirectServer(end, address=loopback, port=port, allowed=anybody)
+    server = DirectServer(
+        end, address=loopback, port=port, allowed=allowed or anybody, met=met, notice=notice
+    )
     work = asyncio.create_task(server.run())
     try:
         await until(lambda: server.open_at)
@@ -361,7 +363,7 @@ async def test_the_mac_wakes_the_pc_and_the_game_runs_once(boxes, program, tmp_p
                 pc.end, boxes, now=real_now, direct=lambda: f"127.0.0.1:{port}", gate=gate
             ).round()
             first = await program("play")
-            assert first["problems"] == ["電腦叫不醒"] and first["pc"] == "relay"
+            assert "電腦叫不醒" in first["problems"][0] and first["pc"] == "relay"
             assert [t["state"] for t in first["running"]] == ["queued"] and pc.finished == []
             asleep = False
             last = await program("sync")
@@ -394,5 +396,5 @@ async def test_a_newer_program_on_the_pc_is_said(program, tmp_path):
     assert report["pc"] == "offline" and "版本不同" in report["problems"][0]
     assert [t["state"] for t in report["running"]] == ["queued"] and pc.asked == []
     report = await program("sync", config=f"pc = '{address}'")
-    assert report["pc"] == "offline" and report["problems"][0].startswith("直連不通：")
+    assert report["pc"] == "offline" and report["problems"][0].startswith("直連不通")
     pc.db.close()

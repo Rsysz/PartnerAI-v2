@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Annotated, Any, Literal
 
 from pydantic import (
+    AfterValidator,
     AwareDatetime,
     BaseModel,
     ConfigDict,
@@ -28,7 +29,7 @@ from pydantic import (
 )
 
 from .adapters.database import Database
-from .adapters.direct import dial
+from .adapters.direct import Offline, dial
 from .adapters.gate import Gate
 from .adapters.relay import GitBoxes, Relay
 from .core.contracts import (
@@ -61,7 +62,14 @@ QUIET = 2.0
 ONCE = timedelta(hours=20)
 """A to-do that somebody mentioned rests until the next day."""
 
-Address = Annotated[str, Field(pattern=r"^[\w.-]+:\d+$")]
+
+def _address(value: str) -> str:
+    if not 1 <= int(value.rpartition(":")[2]) <= 65535:
+        raise ValueError("port out of range")
+    return value
+
+
+Address = Annotated[str, Field(pattern=r"^[\w.-]+:[0-9]+$"), AfterValidator(_address)]
 HEARD: TypeAdapter[Spoke | Presence] = TypeAdapter(Spoke | Presence)
 
 
@@ -74,7 +82,7 @@ class Config(BaseModel):
     """The PC in Tailscale. If there is a relay, the PC's box tells its address too."""
     gate: Address | None = None
     """The Mac that can wake the PC. Also in the PC's box."""
-    proxy_port: int | None = None
+    proxy_port: int | None = Field(default=None, ge=1, le=65535, strict=True)
     """MUSE's web proxy leads into the private network too, but on this port (v1)."""
     relay: str | None = None
     """Only if messages shall also wait somewhere while the two are never on together."""
@@ -85,7 +93,7 @@ class Config(BaseModel):
     def read(cls, folder: Path) -> "Config":
         file = folder / "config.toml"
         return cls.model_validate(
-            tomllib.loads(file.read_text(encoding="utf-8")) if file.exists() else {}
+            tomllib.loads(file.read_text(encoding="utf-8-sig")) if file.exists() else {}
         )
 
     def way_out(self) -> str | None:
@@ -93,7 +101,11 @@ class Config(BaseModel):
         if self.proxy_port is None or not proxy:
             return None
         parts = urllib.parse.urlsplit(proxy)
-        host = parts.netloc.removesuffix(f":{parts.port}") if parts.port else parts.netloc
+        if parts.scheme not in ("http", "https") or not parts.hostname:
+            raise ValueError("expected an HTTP proxy")
+        if parts.path not in ("", "/") or parts.query or parts.fragment:
+            raise ValueError("unexpected proxy path")
+        host = parts.netloc.rsplit(":", 1)[0] if parts.port is not None else parts.netloc
         return parts._replace(netloc=f"{host}:{self.proxy_port}").geturl()
 
 
@@ -251,23 +263,33 @@ class Muse:
         mac = config.gate or (box.gate if box else None)
         needed = bool(self.end.requests.open())
         sending = needed or bool(self.end.exchange.waiting())
+        if address is None and relay is None:
+            self.problems.append("還不知道電腦在哪裡，請在 data/config.toml 填 pc")
         if address is None or (self.pc == "relay" and not sending):
             return False
-        gate = Gate(mac, config.way_out()) if mac else None
-        if gate and await gate.state() == "asleep":
+        try:
+            proxy = config.way_out()
+        except ValueError:
+            self.problems.append("代理位址有誤，請檢查 HTTP_PROXY 的格式和連接埠")
+            return False
+        if config.proxy_port is not None and not proxy:
+            self.problems.append("找不到代理，請確認 MUSE 有設定 HTTP_PROXY 或 http_proxy")
+            return False
+        gate = Gate(mac, proxy) if mac else None
+        state = await gate.state() if gate else None
+        if gate and state is None:
+            self.problems.append("連不上 Mac，請檢查代理、gate 的位址，以及 Mac 准不准這台裝置")
+        if gate and state == "asleep":
             if not needed:
                 return False  # nothing here is worth waking it, and it has the rest for later
             if await gate.wake() not in ("ready", "awake"):  # awake: v2 may use another port
-                self.problems.append("電腦叫不醒")
+                self.problems.append("電腦叫不醒，請確認電腦的電源和 Mac")
                 return False
         try:
-            async with dial(self.end, address, config.way_out()) as talk:
+            async with dial(self.end, address, proxy) as talk:
                 await self._until_done(talk, wait)
-        except Mismatch as err:
-            self.problems.append(str(err))
-            return False
-        except OSError as err:
-            if needed:  # otherwise it is normal that the PC is off
+        except (OSError, Mismatch) as err:
+            if needed or state == "ready" or not isinstance(err, Offline):
                 self.problems.append(str(err))
             return False
         return True
@@ -280,7 +302,8 @@ class Muse:
         while time() < end:
             await asyncio.wait({talk}, timeout=0.2)
             if talk.done():
-                return await talk
+                await talk
+                raise ConnectionAbortedError  # Even a clean close here cut the exchange short.
             # A question has to reach the user first. The next call brings the answer.
             busy = self.end.requests.open() and not self._questions()
             if exchange.arrivals != arrivals or busy or exchange.waiting():
