@@ -171,7 +171,6 @@ export const modules = {
   A1: {
     intro: 'Handle direct input, desktop controls, source permissions and immediate cancellation.',
     today: 'The chat window takes typed text and pictures, and Esc stops a reply. A picture is turned upright and made smaller there, and he sees it before it is sent. The microphone opens only when he starts a voice chat, sends each sentence after a second of silence and closes while she speaks. The tray menu lists what she may look at. A question appears above her head with the exact action or record. Its buttons wait 0.6 seconds, so a click meant for something else does not answer it.',
-    next: '“Look at my screen”.',
     boundary: 'Create a turn ID for user input. Route clicks locally to A2. Read only a source with a current grant. A window grant ends when the window closes or the program ends.',
     messages: 'UserInput, Recording, Cancel, SourceGrants, Settings, Sample, ApprovalAnswer, TaskControl and Touched.',
     reuse: 'Input handling and window capture from pet/main.js.',
@@ -226,7 +225,6 @@ export const modules = {
   B4: {
     intro: 'The local agent develops its own voice and mood over time. B4 separates private history from events eligible for X2.',
     today: 'The conversation and her mood stay in SQLite on this PC and survive a restart. For a reply the model sees about the last 20 messages, the open to-dos, the known facts and the rules. When he mentions the past, core/recall.py looks for the moment in the whole conversation, and the model decides whether it is the one that he means.',
-    next: 'Summarize older conversations, and take over the memory of v1.',
     decide: 'No embedding model. On invented conversations it found no more than rare words together with a few similar words from the dialogue model, and unrelated sentences scored just as high.',
     boundary: 'A shared record adds context without replacing the local persona. The conversation is never sent, and observations are never saved.',
     reuse: 'The mood rule from v1, and from chat.py the search for rare pairs of characters.',
@@ -259,7 +257,7 @@ export const modules = {
   },
   C1: {
     intro: 'Save the source material needed to reproduce one character build.',
-    today: 'characters/<name>/job.json holds the description, the seed and the step. A new person is painted four times, and the vision model keeps the best face. Other clothes are painted over a finished person, and the user picks one of four. The skill character.make does the waiting jobs in the background and borrows the whole GPU from B5. When he speaks, it stops, and later it goes on with the same step. Every build records the seed, the image model, the compiler version and a hash of each source.',
+    today: 'characters/<name>/job.json holds the description, the seed and the step. A new person is painted four times, and the vision model keeps the best face. Other clothes, a new face or another shape of her hands are painted over a finished person, and the user picks one of four. The skill character.make does the waiting jobs in the background and borrows the whole GPU from B5. When he speaks, it stops, and later it goes on with the same step. Every build records the seed, the image model, the compiler version and a hash of each source.',
     next: 'Order new characters and clothes in the chat.',
     boundary: 'The job keeps its own copy of the description, so changing character/drawing.json later never mixes two people.',
     reuse: 'The steps, the prompts and the pose from rigging.py, local.py and spine_pipeline, checked picture by picture against v1.',
@@ -267,7 +265,7 @@ export const modules = {
   },
   C2: {
     intro: 'Produce a candidate rig from the pinned inputs.',
-    today: 'Splits the painting with See-through, corrects the layers until they add up to the painting again, measures the joints and compiles with rig-c/parts. The build then adds depth, bending fingers and twenty gestures and lets the coat follow the body. Pictures from extras/, such as a fist, antlers and earrings, join the finished rig without compiling. It names a missing part, a broken reference or a timeline that runs backwards, and stops.',
+    today: 'Splits the painting with See-through, corrects the layers until they add up to the painting again, measures the joints and compiles with rig-c/parts. New faces and clothes skip the long check of her joints. The build then adds depth, bending fingers and twenty gestures and lets the coat follow the body. Pictures from extras/, such as a fist, antlers and earrings, join the finished rig without compiling. It names a missing part, a broken reference or a timeline that runs backwards, and stops.',
     next: 'Bare feet.',
     boundary: 'The same sources always give the same version, and the sources never change.',
     reuse: 'The corrections, joints, depth and gestures from spine_pipeline. Their results are equal to those of v1.',
@@ -275,10 +273,10 @@ export const modules = {
   },
   C3: {
     intro: 'A person inspects the exact candidate version in fixed poses. Structural defects were already rejected during the build.',
-    today: 'The player itself draws every pose and outfit, and the program marks what changed since the version in use. The decision is stored beside the version with a hash of every picture that the person saw.',
+    today: 'The player itself draws every pose and outfit, and the program marks what changed since the version in use. A window with a button for every gesture, face and outfit plays them before anyone approves. The decision is stored beside the version with a hash of every picture that the person saw.',
     boundary: 'Require visual approval for seams, clipping and foot sliding. An approval belongs to one version ID and never carries over to a rebuilt one.',
     reuse: 'Continues validation.py, test_rig.js and try_rig.js from v1.',
-    test: 'tests/test_desktop.py: one wave is calculated anew, and the review reports exactly the two poses that show it.',
+    test: 'tests/test_desktop.py: one wave is calculated anew, and the review reports exactly the two poses that show it. The window to try a version plays gestures and changes clothes.',
   },
   D1: {
     intro: 'Declare which assets, actions, expressions and outfit sets the player can use together.',
